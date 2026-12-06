@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Course;
 use App\Models\Department;
 use App\Models\Module;
 use App\Models\Question;
+use App\Models\QuestionBankItem;
 use App\Models\Result;
 use App\Models\Subtopic;
 use App\Models\Test as StudentTest;
@@ -111,7 +113,7 @@ class StudentDashboardAnalyticsTest extends TestCase
             ->assertViewHas('readinessScore', 25)
             ->assertViewHas('readinessAttemptsCount', 1)
             ->assertViewHas('readinessAssessedQuestionCount', 4)
-            ->assertViewHas('readinessAssessedModuleCount', 2)
+            ->assertViewHas('readinessAssessedModuleCount', 0)
             ->assertSee('Board Exam Readiness')
             ->assertSee('NEEDS FOCUS')
             ->assertSee('75% target')
@@ -130,9 +132,9 @@ class StudentDashboardAnalyticsTest extends TestCase
             ->assertSee('Reset to actual');
 
         $this->assertSame([
-            ['module' => 'Database Systems', 'score' => 0, 'question_count' => 1],
-            ['module' => 'Information Ethics', 'score' => 0, 'question_count' => 1],
-            ['module' => 'Network Security', 'score' => null, 'question_count' => 0],
+            ['module_id' => $databaseModule->id, 'module' => 'Database Systems', 'score' => null, 'question_count' => 0],
+            ['module_id' => $ethicsModule->id, 'module' => 'Information Ethics', 'score' => null, 'question_count' => 0],
+            ['module_id' => $networkModule->id, 'module' => 'Network Security', 'score' => null, 'question_count' => 0],
         ], $response->viewData('readinessModules'));
     }
 
@@ -177,9 +179,10 @@ class StudentDashboardAnalyticsTest extends TestCase
             ->assertViewHas('readinessAttemptsCount', 1)
             ->assertViewHas('readinessAssessedQuestionCount', 30)
             ->assertViewHas('readinessModules', [[
+                'module_id' => $module->id,
                 'module' => 'Science',
-                'score' => 13,
-                'question_count' => 30,
+                'score' => null,
+                'question_count' => 0,
             ]])
             ->assertSee('Latest general-test result: 13% across 30 questions.');
     }
@@ -194,6 +197,7 @@ class StudentDashboardAnalyticsTest extends TestCase
             ->get(route('student.dashboard'))
             ->assertViewHas('readinessScore', null)
             ->assertViewHas('readinessModules', [[
+                'module_id' => $module->id,
                 'module' => $module->title,
                 'score' => null,
                 'question_count' => 0,
@@ -212,7 +216,7 @@ class StudentDashboardAnalyticsTest extends TestCase
             ->assertDontSee('Software Engineering');
     }
 
-    public function test_dashboard_attributes_unlabeled_general_test_answers_to_the_only_available_module(): void
+    public function test_dashboard_does_not_attribute_unlinked_general_test_answers_to_a_module(): void
     {
         $department = Department::create(['name' => 'Science', 'code' => 'SCI']);
         $student = User::factory()->create(['role' => 'student', 'department_id' => $department->id]);
@@ -250,29 +254,48 @@ class StudentDashboardAnalyticsTest extends TestCase
             ->get(route('student.dashboard'))
             ->assertViewHas('readinessScore', 0)
             ->assertViewHas('readinessAssessedQuestionCount', 2)
-            ->assertViewHas('readinessAssessedModuleCount', 1)
+            ->assertViewHas('readinessAssessedModuleCount', 0)
             ->assertSee('Science')
             ->assertSee('Latest general-test result: 0% across 2 questions.')
             ->assertSee('50%');
 
         $this->assertSame([
-            ['module' => $module->title, 'score' => 50, 'question_count' => 2],
+            ['module_id' => $module->id, 'module' => $module->title, 'score' => null, 'question_count' => 0],
         ], $response->viewData('readinessModules'));
     }
 
     public function test_dashboard_uses_general_test_answer_summaries_for_module_scores(): void
     {
         $department = Department::create(['name' => 'Science', 'code' => 'SCI']);
-        $student = User::factory()->create(['role' => 'student', 'department_id' => $department->id]);
-        $module = Module::create(['title' => 'Web Technology', 'department_id' => $department->id]);
-        Subtopic::create(['module_id' => $module->id, 'title' => 'HTTP']);
+        $course = Course::create(['name' => 'Computer Science', 'code' => 'CS', 'department_id' => $department->id]);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $module = Module::create([
+            'title' => 'Web Technology',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $subtopic = Subtopic::create(['module_id' => $module->id, 'title' => 'HTTP']);
         $test = StudentTest::create([
             'title' => 'General Assessment',
             'department_id' => $department->id,
+            'course_id' => $course->id,
             'is_general' => true,
+        ]);
+        $questionBankItem = QuestionBankItem::create([
+            'course_id' => $course->id,
+            'subtopic_id' => $subtopic->id,
+            'question' => 'Which protocol serves web pages?',
+            'options' => ['HTTP', 'FTP', 'SMTP', 'SSH'],
+            'correct_answer' => 'HTTP',
+            'topic' => 'HTTP',
         ]);
         $question = Question::create([
             'test_id' => $test->id,
+            'question_bank_item_id' => $questionBankItem->id,
             'question' => 'Which protocol serves web pages?',
             'options' => ['HTTP', 'FTP', 'SMTP', 'SSH'],
             'correct_answer' => 'HTTP',
@@ -286,6 +309,7 @@ class StudentDashboardAnalyticsTest extends TestCase
             'answers_summary' => [
                 $question->id => [
                     'question' => $question->question,
+                    'question_bank_item_id' => $questionBankItem->id,
                     'student_answer' => 'FTP',
                     'correct_answer' => 'HTTP',
                 ],
@@ -299,14 +323,80 @@ class StudentDashboardAnalyticsTest extends TestCase
             ->assertSee('Web Technology');
 
         $this->assertSame([
-            ['module' => 'Web Technology', 'score' => 0, 'question_count' => 1],
+            ['module_id' => $module->id, 'module' => 'Web Technology', 'score' => 0, 'question_count' => 1],
         ], $response->viewData('readinessModules'));
+    }
+
+    public function test_weakest_module_record_is_resolved_by_id_when_module_titles_are_duplicated(): void
+    {
+        $department = Department::create(['name' => 'Science', 'code' => 'SCI']);
+        $course = Course::create(['name' => 'Computer Science', 'code' => 'CS', 'department_id' => $department->id]);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        Module::create([
+            'title' => 'Networking',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $assessedModule = Module::create([
+            'title' => 'Networking',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $subtopic = Subtopic::create(['module_id' => $assessedModule->id, 'title' => 'TCP']);
+        $questionBankItem = QuestionBankItem::create([
+            'course_id' => $course->id,
+            'subtopic_id' => $subtopic->id,
+            'question' => 'Which protocol is reliable?',
+            'options' => ['TCP', 'UDP'],
+            'correct_answer' => 'TCP',
+        ]);
+        $test = StudentTest::create([
+            'title' => 'General Assessment',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'is_general' => true,
+        ]);
+        Question::create([
+            'test_id' => $test->id,
+            'question_bank_item_id' => $questionBankItem->id,
+            'question' => $questionBankItem->question,
+            'options' => $questionBankItem->options,
+            'correct_answer' => $questionBankItem->correct_answer,
+        ]);
+        Result::create([
+            'user_id' => $student->id,
+            'test_id' => $test->id,
+            'score' => 0,
+            'total_questions' => 1,
+            'answers' => [[
+                'question_bank_item_id' => $questionBankItem->id,
+                'is_correct' => false,
+            ]],
+        ]);
+
+        $this->actingAs($student)
+            ->get(route('student.dashboard'))
+            ->assertViewHas('weakestModuleRecord', fn (?Module $module): bool => $module?->id === $assessedModule->id);
     }
 
     public function test_dashboard_colors_low_passing_and_high_module_scores_distinctly(): void
     {
         $department = Department::create(['name' => 'Science', 'code' => 'SCI']);
-        $student = User::factory()->create(['role' => 'student', 'department_id' => $department->id]);
+        $course = Course::create(['name' => 'Computer Science', 'code' => 'CS', 'department_id' => $department->id]);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $questionBankAuthor = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $moduleScores = [
             'Low Module' => 50,
             'Passing Module' => 75,
@@ -315,27 +405,49 @@ class StudentDashboardAnalyticsTest extends TestCase
         $test = StudentTest::create([
             'title' => 'General Assessment',
             'department_id' => $department->id,
+            'course_id' => $course->id,
             'is_general' => true,
         ]);
         $answers = [];
         $score = 0;
         $totalQuestions = 0;
+        $moduleIds = [];
 
         foreach ($moduleScores as $moduleTitle => $percentage) {
-            Module::create(['title' => $moduleTitle, 'department_id' => $department->id]);
+            $module = Module::create([
+                'title' => $moduleTitle,
+                'department_id' => $department->id,
+                'course_id' => $course->id,
+            ]);
+            $moduleIds[$moduleTitle] = $module->id;
+            $subtopic = Subtopic::create([
+                'module_id' => $module->id,
+                'title' => $moduleTitle.' topic',
+            ]);
 
             for ($index = 0; $index < 20; $index++) {
                 $isCorrect = $index < ($percentage / 5);
+                $questionText = "{$moduleTitle} question {$index}";
+                $questionBankItem = QuestionBankItem::create([
+                    'course_id' => $course->id,
+                    'author_id' => $questionBankAuthor->id,
+                    'subtopic_id' => $subtopic->id,
+                    'question' => $questionText,
+                    'options' => ['A', 'B', 'C', 'D'],
+                    'correct_answer' => 'A',
+                    'topic' => $moduleTitle,
+                ]);
                 Question::create([
                     'test_id' => $test->id,
-                    'question' => "{$moduleTitle} question {$index}",
+                    'question_bank_item_id' => $questionBankItem->id,
+                    'question' => $questionText,
                     'options' => ['A', 'B', 'C', 'D'],
                     'correct_answer' => 'A',
                     'topic' => $moduleTitle,
                 ]);
                 $answers[] = [
-                    'question_text' => "{$moduleTitle} question {$index}",
-                    'topic' => $moduleTitle,
+                    'question_id' => null,
+                    'question_bank_item_id' => $questionBankItem->id,
                     'is_correct' => $isCorrect,
                 ];
                 $score += $isCorrect ? 1 : 0;
@@ -365,24 +477,50 @@ class StudentDashboardAnalyticsTest extends TestCase
         $this->assertSame(1, $response->viewData('readinessAttemptsCount'));
         $this->assertSame(60, $response->viewData('readinessAssessedQuestionCount'));
         $this->assertSame([
-            ['module' => 'High Module', 'score' => 90, 'question_count' => 20],
-            ['module' => 'Low Module', 'score' => 50, 'question_count' => 20],
-            ['module' => 'Passing Module', 'score' => 75, 'question_count' => 20],
+            ['module_id' => $moduleIds['High Module'], 'module' => 'High Module', 'score' => 90, 'question_count' => 20],
+            ['module_id' => $moduleIds['Low Module'], 'module' => 'Low Module', 'score' => 50, 'question_count' => 20],
+            ['module_id' => $moduleIds['Passing Module'], 'module' => 'Passing Module', 'score' => 75, 'question_count' => 20],
         ], $response->viewData('readinessModules'));
     }
 
     public function test_dashboard_colors_readiness_gauge_dark_green_for_high_mastery(): void
     {
         $department = Department::create(['name' => 'Science', 'code' => 'SCI']);
-        $student = User::factory()->create(['role' => 'student', 'department_id' => $department->id]);
-        $module = Module::create(['title' => 'Science', 'department_id' => $department->id]);
+        $course = Course::create(['name' => 'Computer Science', 'code' => 'CS', 'department_id' => $department->id]);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $module = Module::create([
+            'title' => 'Science',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $subtopic = Subtopic::create(['module_id' => $module->id, 'title' => 'Science']);
         $test = StudentTest::create([
             'title' => 'General Assessment',
             'department_id' => $department->id,
+            'course_id' => $course->id,
             'is_general' => true,
+        ]);
+        $questionBankItem = QuestionBankItem::create([
+            'course_id' => $course->id,
+            'author_id' => $faculty->id,
+            'subtopic_id' => $subtopic->id,
+            'question' => 'Science question',
+            'options' => ['A', 'B', 'C', 'D'],
+            'correct_answer' => 'A',
+            'topic' => 'Science',
         ]);
         $question = Question::create([
             'test_id' => $test->id,
+            'question_bank_item_id' => $questionBankItem->id,
             'question' => 'Science question',
             'options' => ['A', 'B', 'C', 'D'],
             'correct_answer' => 'A',
@@ -395,7 +533,8 @@ class StudentDashboardAnalyticsTest extends TestCase
             'total_questions' => 1,
             'answers' => [[
                 'question_text' => $question->question,
-                'topic' => $module->title,
+                'question_id' => $question->id,
+                'question_bank_item_id' => $questionBankItem->id,
                 'is_correct' => true,
             ]],
         ]);

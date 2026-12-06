@@ -657,11 +657,19 @@
                     </div>
                     <div class="row g-2">
                         @forelse ($examHistory as $attempts)
-                            @php($exam = $attempts->first()->test)
+                            @php
+                                $exam = $attempts->first()->test;
+                            @endphp
                             @if ($exam)
-                                @php($retakeGrant = $exam->retakeGrants->first())
+                                @php
+                                    $retakeGrant = $exam->retakeGrants->first();
+                                @endphp
                                 @foreach ($attempts as $result)
-                                    @php($scorePercentage = $result->total_questions > 0 ? (int) round(($result->score / $result->total_questions) * 100) : 0)
+                                    @php
+                                        $scorePercentage = $result->total_questions > 0
+                                            ? (int) round(($result->score / $result->total_questions) * 100)
+                                            : 0;
+                                    @endphp
                                     <div class="col-md-6">
                                         <article class="test-row d-flex align-items-center gap-3 h-100">
                                             <span class="badge rounded-circle bg-warning-subtle text-dark border border-warning-subtle fw-bold d-flex align-items-center justify-content-center flex-shrink-0" style="width: 28px; height: 28px;">
@@ -715,6 +723,92 @@
                             @endif
                         @empty
                             <p class="text-secondary small mb-0 py-3 text-center">No scheduled examination attempts yet.</p>
+                        @endforelse
+                    </div>
+                </section>
+
+                <section class="performance-card mb-4" aria-labelledby="historical-records-title">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div>
+                            <h3 id="historical-records-title" class="h5 fw-bold text-slate-900 mb-1">Historical Student Records</h3>
+                            <p class="text-secondary small mb-0">Review module quiz attempts by academic year and module.</p>
+                        </div>
+                        <span class="badge rounded-pill bg-light text-secondary border">{{ $moduleQuizHistory->count() }} attempts</span>
+                    </div>
+
+                    <form method="GET" action="{{ $performanceRoute }}" class="row g-2 align-items-end mb-3">
+                        <div class="col-md-4">
+                            <label for="historyAcademicYear" class="form-label small fw-semibold">Academic year</label>
+                            <select id="historyAcademicYear" name="academic_year" class="form-select">
+                                <option value="">All years</option>
+                                @foreach($historyTerms->pluck('academic_year')->unique()->values() as $academicYear)
+                                    <option value="{{ $academicYear }}" @selected($selectedHistoryAcademicYear === $academicYear)>{{ $academicYear }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-5">
+                            <label for="historyModule" class="form-label small fw-semibold">Module</label>
+                            <select id="historyModule" name="module_id" class="form-select">
+                                <option value="">All modules</option>
+                                @foreach($historyModules as $historyModule)
+                                    <option value="{{ $historyModule->id }}" @selected($selectedHistoryModuleId === $historyModule->id)>
+                                        {{ $historyModule->title }}
+                                        @if($historyModule->academicTerm)
+                                            · {{ $historyModule->academicTerm->academic_year }}
+                                        @endif
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-3 d-flex gap-2">
+                            <button type="submit" class="btn btn-dark flex-grow-1">Filter</button>
+                            <a href="{{ $performanceRoute }}" class="btn btn-outline-secondary" aria-label="Clear history filters" title="Clear filters">
+                                <i class="bi bi-x-lg" aria-hidden="true"></i>
+                            </a>
+                        </div>
+                    </form>
+
+                    <div class="row g-2">
+                        @forelse($moduleQuizHistory as $result)
+                            @php
+                                $resultModule = $result->test?->subtopic?->module;
+                                $scorePercentage = $result->total_questions > 0
+                                    ? (int) round(($result->score / $result->total_questions) * 100)
+                                    : 0;
+                            @endphp
+                            <div class="col-md-6">
+                                <article class="test-row d-flex align-items-center gap-3 h-100">
+                                    <div class="flex-grow-1 min-w-0">
+                                        <h4 class="small fw-semibold text-slate-900 text-truncate mb-1">
+                                            {{ $result->test?->title ?? 'Module quiz' }}
+                                        </h4>
+                                        <small class="text-secondary d-block">
+                                            {{ $resultModule?->title ?? 'Module not linked' }}
+                                            · {{ $result->academicTerm
+                                                ? $result->academicTerm->academic_year
+                                                : 'Term not assigned' }}
+                                        </small>
+                                        <small class="text-secondary">{{ $result->created_at->format('M d, Y · h:i A') }}</small>
+                                    </div>
+                                    <div class="text-end flex-shrink-0">
+                                        <strong class="{{ $scorePercentage >= 75 ? 'text-success' : 'text-danger' }}">{{ $scorePercentage }}%</strong>
+                                        <small class="d-block text-secondary">{{ $result->score }}/{{ $result->total_questions }}</small>
+                                    </div>
+                                    <a
+                                        class="btn btn-sm btn-outline-primary rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                                        style="width: 36px; height: 36px;"
+                                        href="{{ $isFacultyViewer
+                                            ? route('admin.students.results.show', ['student' => $student, 'result' => $result])
+                                            : route('super-admin.students.results.show', ['student' => $student, 'result' => $result]) }}"
+                                        aria-label="View {{ $result->test?->title ?? 'module quiz' }} results"
+                                        title="View quiz results"
+                                    >
+                                        <i class="bi bi-eye" aria-hidden="true"></i>
+                                    </a>
+                                </article>
+                            </div>
+                        @empty
+                            <p class="text-secondary small mb-0 py-3 text-center">No module quiz attempts match these filters.</p>
                         @endforelse
                     </div>
                 </section>

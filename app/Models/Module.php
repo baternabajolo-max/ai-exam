@@ -16,12 +16,52 @@ class Module extends Model
         'logo_path',
         'department_id',
         'course_id',
+        'academic_term_id',
+        'archived_at',
+        'archived_by',
         'created_by',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'archived_at' => 'datetime',
+        ];
+    }
 
     public function scopeForStudent(Builder $query, User $student): void
     {
         $query->where('department_id', $student->department_id);
+
+        $activeTerm = AcademicTerm::query()
+            ->where('department_id', $student->department_id)
+            ->where('status', AcademicTerm::STATUS_ACTIVE)
+            ->first();
+
+        if ($activeTerm !== null) {
+            $enrollment = $student->studentEnrollments()
+                ->where('academic_term_id', $activeTerm->id)
+                ->where('status', StudentEnrollment::STATUS_ACTIVE)
+                ->first();
+
+            if ($enrollment === null) {
+                $query->whereRaw('1 = 0');
+
+                return;
+            }
+
+            $query->where('course_id', $enrollment->course_id)
+                ->where('academic_term_id', $activeTerm->id)
+                ->whereNull('archived_at');
+
+            return;
+        }
+
+        if (AcademicTerm::query()->where('department_id', $student->department_id)->exists()) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
 
         $courseIds = Course::query()
             ->where('department_id', $student->department_id)
@@ -51,7 +91,8 @@ class Module extends Model
 
     public function scopeForFaculty(Builder $query, User $faculty): void
     {
-        $query->where('department_id', $faculty->department_id);
+        $query->where('department_id', $faculty->department_id)
+            ->whereIn('course_id', $faculty->managedCourseIds());
     }
 
     public function department(): BelongsTo
@@ -64,6 +105,11 @@ class Module extends Model
         return $this->belongsTo(Course::class);
     }
 
+    public function academicTerm(): BelongsTo
+    {
+        return $this->belongsTo(AcademicTerm::class);
+    }
+
     public function subtopics(): HasMany
     {
         return $this->hasMany(Subtopic::class);
@@ -72,5 +118,10 @@ class Module extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function archivedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'archived_by');
     }
 }

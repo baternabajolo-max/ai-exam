@@ -58,4 +58,14 @@ class Course extends Model
     {
         return $this->hasMany(Topic::class);
     }
+
+    public function studentEnrollments(): HasMany
+    {
+        return $this->hasMany(StudentEnrollment::class);
+    }
+
+    public function academicTerms(): BelongsToMany
+    {
+        return $this->belongsToMany(AcademicTerm::class, 'academic_term_courses')->withTimestamps();
+    }
 }

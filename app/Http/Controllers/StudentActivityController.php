@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AcademicTerm;
 use App\Models\Module;
 use App\Models\Result;
 use App\Models\StudySession;
@@ -388,9 +389,10 @@ class StudentActivityController extends Controller
     {
         abort_unless(
             $student->role === 'student'
+                && $student->course_id !== null
                 && ($request->user()->role === 'super-admin'
                     || ($request->user()->role === 'admin'
-                        && $request->user()->department_id === $student->department_id)),
+                        && $request->user()->managesCourse((int) $student->course_id))),
             404,
         );
     }
@@ -405,11 +407,25 @@ class StudentActivityController extends Controller
         $subtopic = Subtopic::query()
             ->whereKey($validated['subtopic_id'])
             ->whereHas('module', fn ($query) => $query->forStudent($student))
+            ->with('module')
             ->firstOrFail();
         $startedAt = now();
 
         $sessionData = DB::transaction(function () use ($student, $subtopic, $startedAt): array {
             User::query()->whereKey($student->id)->lockForUpdate()->firstOrFail();
+            $enrollment = null;
+            if ($subtopic->module->academic_term_id !== null) {
+                AcademicTerm::query()
+                    ->whereKey($subtopic->module->academic_term_id)
+                    ->where('status', AcademicTerm::STATUS_ACTIVE)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $enrollment = $student->studentEnrollments()
+                    ->where('academic_term_id', $subtopic->module->academic_term_id)
+                    ->where('course_id', $subtopic->module->course_id)
+                    ->where('status', 'active')
+                    ->firstOrFail();
+            }
 
             $topicSeconds = $this->topicStudySeconds($student, $subtopic->id);
             StudySession::query()
@@ -435,6 +451,8 @@ class StudentActivityController extends Controller
                 'user_id' => $student->id,
                 'module_id' => $subtopic->module_id,
                 'subtopic_id' => $subtopic->id,
+                'academic_term_id' => $subtopic->module->academic_term_id,
+                'student_enrollment_id' => $enrollment?->id,
                 'activity_date' => $startedAt->toDateString(),
                 'active_seconds' => 0,
                 'started_at' => $startedAt,

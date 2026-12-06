@@ -18,6 +18,8 @@ class StudySession extends Model
         'user_id',
         'module_id',
         'subtopic_id',
+        'academic_term_id',
+        'student_enrollment_id',
         'activity_date',
         'active_seconds',
         'started_at',
@@ -50,6 +52,16 @@ class StudySession extends Model
     public function subtopic(): BelongsTo
     {
         return $this->belongsTo(Subtopic::class);
+    }
+
+    public function academicTerm(): BelongsTo
+    {
+        return $this->belongsTo(AcademicTerm::class);
+    }
+
+    public function studentEnrollment(): BelongsTo
+    {
+        return $this->belongsTo(StudentEnrollment::class);
     }
 
     public function scopeVerifiedByQuiz(Builder $query): Builder

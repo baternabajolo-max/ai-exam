@@ -30,6 +30,11 @@
                 </div>
             @endif
 
+            @if(!$hasActiveTermOfferings)
+                <div class="auth-alert" role="status">
+                    Student registration is temporarily unavailable because no college has an active academic term with offered programs. Please check back later.
+                </div>
+            @else
             <form action="{{ route('register.submit') }}" method="POST">
                 @csrf
                 <div class="auth-field">
@@ -59,12 +64,14 @@
                         <div class="auth-field">
                             <label for="department_id">College</label>
                             <div class="auth-input"><i class="bi bi-building"></i><select id="department_id" name="department_id" data-old-dept="{{ old('department_id') }}" data-old-course="{{ old('course_id') }}" required><option value="">Select college</option>@foreach($departments as $department)<option value="{{ $department->id }}" {{ old('department_id') == $department->id ? 'selected' : '' }}>{{ $department->name }}</option>@endforeach</select></div>
+                            @error('department_id')<small class="text-danger">{{ $message }}</small>@enderror
                         </div>
                     </div>
                     <div class="col-md-6">
                         <div class="auth-field">
                             <label for="course_id">Course / Program</label>
                             <div class="auth-input"><i class="bi bi-mortarboard"></i><select id="course_id" name="course_id" required disabled><option value="">Select college first</option></select></div>
+                            @error('course_id')<small class="text-danger">{{ $message }}</small>@enderror
                         </div>
                     </div>
                 </div>
@@ -76,6 +83,7 @@
             <a href="{{ route('google.redirect') }}" class="auth-google-button">
                 <i class="bi bi-google" aria-hidden="true"></i> Continue with Google
             </a>
+            @endif
         </div>
         <small class="auth-footer">Student access · Academic Support · {{ date('Y') }}</small>
     </section>

@@ -154,12 +154,15 @@ class StudentLearnController extends Controller
         $student = auth()->user();
         $subtopic->loadMissing('module');
         $this->ensureModuleBelongsToAuthenticatedStudent($subtopic->module);
+        $academicTermId = $subtopic->academic_term_id ?? $subtopic->module->academic_term_id;
 
         $test = Test::firstOrCreate(
             [
                 'title' => $subtopic->title.' - Review Quiz',
                 'department_id' => $student->department_id,
                 'course_id' => $student->course_id,
+                'academic_term_id' => $academicTermId,
+                'subtopic_id' => $subtopic->id,
             ],
             [
                 'topic' => $subtopic->title,

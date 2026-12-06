@@ -29,6 +29,7 @@ class ItemAnalysisController extends Controller
         ]);
         $courses = Course::query()
             ->where('department_id', $faculty->department_id)
+            ->whereIn('id', $faculty->managedCourseIds())
             ->orderBy('name')
             ->get(['id', 'name']);
         $selectedCourseId = isset($validated['course_id']) ? (int) $validated['course_id'] : null;
@@ -105,6 +106,7 @@ class ItemAnalysisController extends Controller
         ]);
         $test = Test::query()
             ->where('department_id', $request->user()->department_id)
+            ->whereIn('course_id', $request->user()->managedCourseIds())
             ->where('is_scheduled_exam', true)
             ->where('is_published', true)
             ->findOrFail($validated['test_id']);

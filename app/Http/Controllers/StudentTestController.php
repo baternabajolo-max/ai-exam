@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\ProcessMathPdfJob;
+use App\Models\AcademicTerm;
 use App\Models\Module;
 use App\Models\Question;
 use App\Models\Result;
 use App\Models\Reviewer;
+use App\Models\StudentEnrollment;
 use App\Models\Subtopic;
 use App\Models\Test;
 use App\Models\TestRetakeGrant;
@@ -40,9 +42,30 @@ class StudentTestController extends Controller
     public function exams()
     {
         $student = auth()->user();
+        $activeTerm = $this->activeTermForStudent($student);
+        $enrollment = $activeTerm === null
+            ? null
+            : $this->enrollmentForTerm($student, $activeTerm->id);
         $exams = Test::query()
             ->where('department_id', $student->department_id)
-            ->where('course_id', $student->course_id)
+            ->when($activeTerm !== null, function ($query) use ($activeTerm, $enrollment): void {
+                if ($enrollment === null) {
+                    $query->whereKey([]);
+
+                    return;
+                }
+
+                $query->where('academic_term_id', $activeTerm->id)
+                    ->where('course_id', $enrollment->course_id);
+            }, function ($query) use ($student): void {
+                if ($this->departmentHasAcademicTerms($student)) {
+                    $query->whereKey([]);
+
+                    return;
+                }
+
+                $query->where('course_id', $student->course_id);
+            })
             ->where('is_scheduled_exam', true)
             ->where('approval_status', Test::APPROVAL_STATUS_APPROVED)
             ->where('is_published', true)
@@ -84,6 +107,7 @@ class StudentTestController extends Controller
         }
 
         abort_unless($test->is_scheduled_exam, 404);
+        $this->markAssessmentAttemptStarted($test);
 
         $retakeGrant = $this->startActiveExamRetake($test);
         $timeLimitSeconds = $this->timeLimitSeconds($test);
@@ -107,13 +131,15 @@ class StudentTestController extends Controller
 
         $test = Test::create([
             'department_id' => $user->department_id,
-            'course_id' => $user->course_id,
+            'course_id' => $this->currentCourseId($user),
+            'academic_term_id' => $this->activeTermForStudent($user)?->id,
             'created_by' => $user->id,
             'title' => 'General Assessment - '.now()->format('Y-m-d H:i'),
             'is_general' => true,
             'question_type' => Test::QUESTION_TYPE_MULTIPLE_CHOICE,
             'time_limit' => null,
         ]);
+        $this->markAssessmentAttemptStarted($test);
 
         return redirect()->route('student.tests.show', $test->id);
     }
@@ -126,9 +152,17 @@ class StudentTestController extends Controller
         $user = auth()->user();
         $decodedTopic = $topic ? urldecode($topic) : 'Weak Area Remediation';
 
+        $activeTerm = $this->activeTermForStudent($user);
+        $enrollment = $activeTerm === null ? null : $this->enrollmentForTerm($user, $activeTerm->id);
+        abort_if(
+            ($activeTerm !== null && $enrollment === null)
+                || ($activeTerm === null && $this->departmentHasAcademicTerms($user)),
+            404,
+        );
         $test = Test::create([
             'department_id' => $user->department_id,
-            'course_id' => $user->course_id,
+            'course_id' => $enrollment?->course_id ?? $user->course_id,
+            'academic_term_id' => $activeTerm?->id,
             'created_by' => $user->id,
             'title' => 'Weak Area Remediation: '.$decodedTopic,
             'is_general' => false,
@@ -136,6 +170,7 @@ class StudentTestController extends Controller
             'question_type' => $validated['question_type'] ?? Test::QUESTION_TYPE_MULTIPLE_CHOICE,
             'time_limit' => null,
         ]);
+        $this->markAssessmentAttemptStarted($test);
 
         return redirect()->to(route('student.tests.show', ['test' => $test->id]));
     }
@@ -147,6 +182,8 @@ class StudentTestController extends Controller
             return redirect()->route('student.results.show', $completedResult);
         }
 
+        $test->loadMissing('subtopic');
+        $this->markAssessmentAttemptStarted($test);
         $retakeGrant = $test->is_scheduled_exam ? $this->startActiveExamRetake($test) : null;
         $timeLimitSeconds = $this->timeLimitSeconds($test);
         $remainingSeconds = null;
@@ -193,12 +230,16 @@ class StudentTestController extends Controller
     public function buildQuestions(Test $test)
     {
         $student = auth()->user();
-        if ($test->department_id !== $student->department_id) {
-            return response()->json(['status' => 'error', 'message' => 'Unauthorized department context.'], 403);
+        $completedResult = $this->ensureStudentCanAccessTest($test);
+        if ($completedResult !== null) {
+            return response()->json([
+                'status' => 'already_completed',
+                'result_url' => route('student.results.show', $completedResult),
+            ], 409);
         }
 
         if ($test->is_scheduled_exam) {
-            if ($student->course_id === null || $test->course_id !== $student->course_id) {
+            if ($test->course_id !== $this->courseIdForTest($student, $test)) {
                 abort(404);
             }
             $completedResult = $this->findCompletedScheduledExamResult($test);
@@ -296,7 +337,7 @@ class StudentTestController extends Controller
                 $test->department_id,
                 $test->course_id,
                 $test->subtopic_id,
-                $test->topic,
+                $test->academic_term_id,
                 $user->id,
             );
 
@@ -402,27 +443,25 @@ class StudentTestController extends Controller
         int $departmentId,
         ?int $courseId,
         ?int $subtopicId,
-        ?string $topic,
+        ?int $academicTermId,
         int $userId,
     ): array {
         $results = Result::query()
             ->where('user_id', $userId)
-            ->whereHas('test', function ($query) use ($isGeneral, $departmentId, $courseId, $subtopicId, $topic): void {
+            ->where('academic_term_id', $academicTermId)
+            ->whereHas('test', function ($query) use ($isGeneral, $departmentId, $courseId, $subtopicId, $academicTermId): void {
                 $query->where('is_general', $isGeneral);
+                $academicTermId === null
+                    ? $query->whereNull('academic_term_id')
+                    : $query->where('academic_term_id', $academicTermId);
 
                 if ($isGeneral) {
                     $query->where('department_id', $departmentId)
                         ->where('course_id', $courseId);
                 } elseif ($subtopicId !== null) {
-                    $query->where(function ($subtopicQuery) use ($subtopicId, $topic): void {
-                        $subtopicQuery->where('subtopic_id', $subtopicId)
-                            ->orWhere(function ($legacyQuery) use ($topic): void {
-                                $legacyQuery->whereNull('subtopic_id')
-                                    ->where('topic', $topic);
-                            });
-                    });
+                    $query->where('subtopic_id', $subtopicId);
                 } else {
-                    $query->where('topic', $topic);
+                    $query->whereRaw('1 = 0');
                 }
             })
             ->latest()
@@ -761,6 +800,10 @@ class StudentTestController extends Controller
                 $newResult = new Result;
                 $newResult->user_id = auth()->id();
                 $newResult->test_id = $test->id;
+                $newResult->academic_term_id = $test->academic_term_id;
+                $newResult->student_enrollment_id = $test->academic_term_id === null
+                    ? null
+                    : $this->enrollmentForTerm(auth()->user(), (int) $test->academic_term_id)?->id;
                 $newResult->score = $score;
                 $newResult->total_questions = count($quizSnapshot);
                 $newResult->passed = count($quizSnapshot) > 0
@@ -887,7 +930,7 @@ class StudentTestController extends Controller
                 $user->department_id,
                 $user->course_id,
                 $subtopic->id,
-                $subtopic->title,
+                $subtopic->academic_term_id ?? $subtopic->module->academic_term_id,
                 $user->id,
             );
             $generatedQuestions = $aiService->generateSubtopicQuiz(
@@ -906,12 +949,14 @@ class StudentTestController extends Controller
             'title' => $subtopic->title.' - Review Quiz',
             'topic' => $subtopic->title,
             'department_id' => $user->department_id ?? 1,
-            'course_id' => $user->course_id,
+            'course_id' => $this->currentCourseId($user),
+            'academic_term_id' => $this->activeTermForStudent($user)?->id,
             'created_by' => $user->id,
             'is_general' => false,
             'question_type' => $questionType,
             'subtopic_id' => $subtopic->id,
         ]);
+        $this->markAssessmentAttemptStarted($test);
 
         // 6. Save the generated questions
         foreach ($generatedQuestions as $qData) {
@@ -940,9 +985,36 @@ class StudentTestController extends Controller
         $student = auth()->user();
         abort_unless($test->department_id === $student->department_id, 403, 'Unauthorized department context.');
 
+        if ($test->academic_term_id !== null) {
+            $enrollment = $this->enrollmentForTerm($student, (int) $test->academic_term_id);
+            $termIsActive = AcademicTerm::query()
+                ->whereKey($test->academic_term_id)
+                ->where('status', AcademicTerm::STATUS_ACTIVE)
+                ->exists();
+            $attemptWasStarted = session()->has($this->assessmentAttemptSessionKey($test));
+
+            abort_unless(
+                $enrollment !== null
+                    && $enrollment->course_id === $test->course_id
+                    && ($termIsActive || $attemptWasStarted),
+                404,
+            );
+        } else {
+            $attemptWasStarted = session()->has($this->assessmentAttemptSessionKey($test))
+                || session()->has($this->examTimerSessionKey($test));
+            abort_unless(
+                (! $this->departmentHasAcademicTerms($student) || $attemptWasStarted),
+                404,
+            );
+            abort_unless(
+                $test->course_id === null || $test->course_id === $student->course_id,
+                404,
+            );
+        }
+
         if ($test->is_scheduled_exam) {
             abort_unless(
-                $student->course_id !== null && $test->course_id === $student->course_id,
+                $test->course_id !== null && $test->course_id === $this->courseIdForTest($student, $test),
                 404,
             );
             $completedResult = $this->findCompletedScheduledExamResult($test);
@@ -953,6 +1025,57 @@ class StudentTestController extends Controller
         }
 
         return null;
+    }
+
+    private function activeTermForStudent(User $student): ?AcademicTerm
+    {
+        return AcademicTerm::query()
+            ->where('department_id', $student->department_id)
+            ->where('status', AcademicTerm::STATUS_ACTIVE)
+            ->first();
+    }
+
+    private function enrollmentForTerm(User $student, int $termId): ?StudentEnrollment
+    {
+        return $student->studentEnrollments()
+            ->where('academic_term_id', $termId)
+            ->where('status', StudentEnrollment::STATUS_ACTIVE)
+            ->first();
+    }
+
+    private function currentCourseId(User $student): ?int
+    {
+        $term = $this->activeTermForStudent($student);
+        $enrollment = $term === null ? null : $this->enrollmentForTerm($student, $term->id);
+
+        return $enrollment?->course_id ?? $student->course_id;
+    }
+
+    private function departmentHasAcademicTerms(User $student): bool
+    {
+        return AcademicTerm::query()->where('department_id', $student->department_id)->exists();
+    }
+
+    private function courseIdForTest(User $student, Test $test): ?int
+    {
+        if ($test->academic_term_id !== null) {
+            return $this->enrollmentForTerm($student, (int) $test->academic_term_id)?->course_id;
+        }
+
+        return $student->course_id;
+    }
+
+    private function markAssessmentAttemptStarted(Test $test): void
+    {
+        $key = $this->assessmentAttemptSessionKey($test);
+        if (! session()->has($key)) {
+            session()->put($key, now()->timestamp);
+        }
+    }
+
+    private function assessmentAttemptSessionKey(Test $test): string
+    {
+        return 'assessment_attempt_started_'.$test->id;
     }
 
     private function findCompletedScheduledExamResult(Test $test): ?Result

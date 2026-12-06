@@ -682,7 +682,7 @@
                             class="form-select form-select-sm"
                             onchange="this.form.requestSubmit()"
                         >
-                            <option value="">All programs in your college</option>
+                            <option value="">All assigned programs</option>
                             @foreach ($facultyCourses as $course)
                                 <option value="{{ $course->id }}" @selected((string) $selectedCourseId === (string) $course->id)>{{ $course->name }}</option>
                             @endforeach

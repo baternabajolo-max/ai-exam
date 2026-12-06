@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Course;
 use App\Models\QuestionBankItem;
 use App\Services\AiService;
 use Illuminate\Http\RedirectResponse;
@@ -26,13 +25,7 @@ class TestGenerationController extends Controller
             'question_count' => ['required', 'integer', 'min:1', 'max:20'],
             'difficulty' => ['required', 'string', 'in:easy,medium,hard'],
         ]);
-        abort_unless(
-            Course::query()
-                ->whereKey($validated['course_id'])
-                ->where('department_id', $faculty->department_id)
-                ->exists(),
-            404,
-        );
+        abort_unless($faculty->managesCourse((int) $validated['course_id']), 404);
 
         try {
             $questions = $this->aiService->generateTestQuestions(

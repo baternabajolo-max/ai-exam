@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademicTerm;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\User as Account;
@@ -20,6 +21,14 @@ class GoogleAuthenticationTest extends TestCase
 
     public function test_registration_page_shows_student_fields_before_optional_google_registration(): void
     {
+        $department = Department::create(['name' => 'Science', 'code' => 'SCI']);
+        $course = Course::create([
+            'name' => 'Biology',
+            'code' => 'BIO',
+            'department_id' => $department->id,
+        ]);
+        $this->createActiveTerm($department, $course);
+
         $response = $this->get(route('register'))
             ->assertOk()
             ->assertSee(route('google.redirect'))
@@ -106,6 +115,7 @@ class GoogleAuthenticationTest extends TestCase
             'code' => 'BIO',
             'department_id' => $department->id,
         ]);
+        $term = $this->createActiveTerm($department, $course);
         Notification::fake();
 
         $this->post(route('register.submit'), [
@@ -130,6 +140,12 @@ class GoogleAuthenticationTest extends TestCase
             'email_verification_required' => true,
         ]);
         Notification::assertSentTo($student, VerifyEmail::class);
+        $this->assertDatabaseHas('student_enrollments', [
+            'user_id' => $student->id,
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'status' => 'active',
+        ]);
         $student->forceFill([
             'email_verified_at' => now(),
             'email_verification_required' => false,
@@ -181,6 +197,7 @@ class GoogleAuthenticationTest extends TestCase
             'code' => 'BIO',
             'department_id' => $department->id,
         ]);
+        $term = $this->createActiveTerm($department, $course);
         $this->configureGoogle();
         Socialite::fake('google', User::fake([
             'id' => 'google-student-1001',
@@ -218,6 +235,11 @@ class GoogleAuthenticationTest extends TestCase
             'student_id_number' => null,
         ]);
         $this->assertNotNull($student->email_verified_at);
+        $this->assertDatabaseHas('student_enrollments', [
+            'user_id' => $student->id,
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+        ]);
     }
 
     public function test_unverified_google_email_cannot_register(): void
@@ -378,5 +400,44 @@ class GoogleAuthenticationTest extends TestCase
             'services.google.client_secret' => 'test-client-secret',
             'services.google.redirect' => 'http://localhost/auth/google/callback',
         ]);
+    }
+
+    public function test_student_registration_is_blocked_without_an_active_term_offering(): void
+    {
+        $department = Department::create(['name' => 'Science', 'code' => 'SCI']);
+        $course = Course::create([
+            'name' => 'Biology',
+            'code' => 'BIO',
+            'department_id' => $department->id,
+        ]);
+
+        $this->get(route('register'))
+            ->assertSee('no college has an active academic term')
+            ->assertDontSee('name="course_id"', false);
+
+        $this->from(route('register'))->post(route('register.submit'), [
+            'name' => 'Taylor Student',
+            'email' => 'taylor@example.test',
+            'password' => 'StudentPass!',
+            'password_confirmation' => 'StudentPass!',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ])->assertRedirect(route('register'))
+            ->assertSessionHasErrors('department_id');
+
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('student_enrollments', 0);
+    }
+
+    private function createActiveTerm(Department $department, Course $course): AcademicTerm
+    {
+        $term = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2026-2027',
+            'status' => AcademicTerm::STATUS_ACTIVE,
+        ]);
+        $term->courses()->attach($course->id);
+
+        return $term;
     }
 }

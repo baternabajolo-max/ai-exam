@@ -205,6 +205,7 @@ class StudentTestControllerTest extends TestCase
         $faculty = User::factory()->create([
             'role' => 'admin',
             'department_id' => $department->id,
+            'course_id' => $course->id,
         ]);
         $student = User::factory()->create([
             'role' => 'student',

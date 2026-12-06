@@ -17,6 +17,7 @@ class Topic extends Model
 
     protected $fillable = [
         'course_id',
+        'academic_term_id',
         'created_by',
         'is_folder',
         'name',
@@ -40,6 +41,11 @@ class Topic extends Model
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
+    }
+
+    public function academicTerm(): BelongsTo
+    {
+        return $this->belongsTo(AcademicTerm::class);
     }
 
     public function createdBy(): BelongsTo

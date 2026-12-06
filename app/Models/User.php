@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class User extends Authenticatable implements MustVerifyEmailContract
@@ -140,9 +141,42 @@ class User extends Authenticatable implements MustVerifyEmailContract
         return $this->belongsToMany(Course::class)->orderBy('courses.name');
     }
 
-    public function scopeInFacultyCollege(Builder $query, User $faculty): void
+    /**
+     * @return Collection<int, int>
+     */
+    public function managedCourseIds(): Collection
     {
-        $query->where('department_id', $faculty->department_id);
+        $courseIds = $this->handledCourses()
+            ->where('courses.department_id', $this->department_id)
+            ->pluck('courses.id');
+
+        if ($this->course_id !== null && ! $courseIds->contains($this->course_id)) {
+            $primaryCourseIsInCollege = Course::query()
+                ->whereKey($this->course_id)
+                ->where('department_id', $this->department_id)
+                ->exists();
+
+            if ($primaryCourseIsInCollege) {
+                $courseIds->push((int) $this->course_id);
+            }
+        }
+
+        return $courseIds->map(static fn (int|string $courseId): int => (int) $courseId)
+            ->unique()
+            ->values();
+    }
+
+    public function managesCourse(int $courseId): bool
+    {
+        return $this->role === 'admin'
+            && $this->department_id !== null
+            && $this->managedCourseIds()->contains($courseId);
+    }
+
+    public function scopeInFacultyPrograms(Builder $query, User $faculty): void
+    {
+        $query->where('department_id', $faculty->department_id)
+            ->whereIn('course_id', $faculty->managedCourseIds());
     }
 
     public function questionBankItems(): HasMany
@@ -161,6 +195,11 @@ class User extends Authenticatable implements MustVerifyEmailContract
     public function results()
     {
         return $this->hasMany(Result::class);
+    }
+
+    public function studentEnrollments(): HasMany
+    {
+        return $this->hasMany(StudentEnrollment::class);
     }
 
     public function studySessions(): HasMany

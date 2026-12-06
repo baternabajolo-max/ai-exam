@@ -20,19 +20,28 @@ use App\Http\Controllers\StudentController;
 use App\Http\Controllers\StudentLearnController;
 use App\Http\Controllers\StudentResultController;
 use App\Http\Controllers\StudentTestController;
+use App\Http\Controllers\SuperAdmin\AcademicTermController;
 use App\Http\Controllers\SuperAdminController;
 use App\Http\Controllers\TestController;
 use App\Http\Controllers\TestGenerationController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VerifyStudentEmailController;
 use App\Http\Middleware\TrackFacultyActivity;
+use App\Models\AcademicTerm;
 use App\Models\Department;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 
 Route::get('/api/departments/{department}/courses', function (Department $department) {
-    return response()->json($department->courses);
+    $activeTerm = AcademicTerm::query()
+        ->where('department_id', $department->id)
+        ->where('status', AcademicTerm::STATUS_ACTIVE)
+        ->first();
+
+    return response()->json(
+        $activeTerm?->courses()->orderBy('name')->get(['courses.id', 'courses.name']) ?? collect(),
+    );
 });
 
 Route::get('/', function () {
@@ -87,6 +96,16 @@ Route::middleware(['auth'])->group(function () {
 // Super Admin Group
 Route::middleware(['auth', 'role:super-admin'])->prefix('super-admin')->name('super-admin.')->group(function () {
     Route::get('/dashboard', [SuperAdminController::class, 'dashboard'])->name('dashboard');
+    Route::get('/academic-terms', [AcademicTermController::class, 'index'])->name('academic-terms.index');
+    Route::post('/academic-terms', [AcademicTermController::class, 'store'])->name('academic-terms.store');
+    Route::post('/academic-terms/{academicTerm}/activate', [AcademicTermController::class, 'activate'])
+        ->name('academic-terms.activate');
+    Route::post('/academic-terms/{academicTerm}/archive', [AcademicTermController::class, 'archive'])
+        ->name('academic-terms.archive');
+    Route::delete('/academic-terms/{academicTerm}', [AcademicTermController::class, 'destroy'])
+        ->name('academic-terms.destroy');
+    Route::post('/academic-terms/{academicTerm}/reopen', [AcademicTermController::class, 'reopen'])
+        ->name('academic-terms.reopen');
     Route::get('/leaderboard', fn () => redirect()->route('super-admin.results.index', [
         'college_id' => request('department_id'),
     ]))->name('leaderboard');
@@ -252,6 +271,10 @@ Route::middleware(['auth', 'role:admin', TrackFacultyActivity::class])->prefix('
     // Module Management
     Route::get('/modules', [ModuleController::class, 'index'])->name('modules.index');
     Route::post('/modules', [ModuleController::class, 'store'])->name('modules.store');
+    Route::get('/modules/{module}/edit', [ModuleController::class, 'edit'])->name('modules.edit');
+    Route::put('/modules/{module}', [ModuleController::class, 'update'])->name('modules.update');
+    Route::post('/modules/{module}/archive', [ModuleController::class, 'archive'])->name('modules.archive');
+    Route::post('/modules/{module}/copy', [ModuleController::class, 'copy'])->name('modules.copy');
     Route::get('/modules/{module}', [ModuleController::class, 'show'])->name('modules.show');
     Route::get('/modules/{module}/students/{student}/overview', [StudentActivityController::class, 'adminModuleStudentOverview'])
         ->name('modules.students.overview');

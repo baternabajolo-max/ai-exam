@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AcademicTerm;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\Question;
@@ -57,8 +58,13 @@ class TestController extends Controller
                 abort_unless($filterCourses->contains('id', $selectedCourseId), 404);
             }
         } elseif ($user->role === 'admin' && $user->department_id !== null) {
+            $termSetupExists = AcademicTerm::query()->where('department_id', $user->department_id)->exists();
             $facultyCourses = Course::query()
                 ->where('department_id', $user->department_id)
+                ->whereIn('id', $user->managedCourseIds())
+                ->when($termSetupExists, fn ($query) => $query
+                    ->whereHas('academicTerms', fn ($termQuery) => $termQuery
+                        ->where('status', AcademicTerm::STATUS_ACTIVE)))
                 ->orderBy('name')
                 ->get(['id', 'name']);
             if ($request->filled('course_id')) {
@@ -126,6 +132,12 @@ class TestController extends Controller
                 ? collect()
                 : Course::query()
                     ->where('department_id', $user->department_id)
+                    ->whereIn('id', $user->managedCourseIds())
+                    ->when(
+                        AcademicTerm::query()->where('department_id', $user->department_id)->exists(),
+                        fn ($query) => $query->whereHas('academicTerms', fn ($termQuery) => $termQuery
+                            ->where('status', AcademicTerm::STATUS_ACTIVE)),
+                    )
                     ->with('department:id,name')
                     ->orderBy('name')
                     ->get())
@@ -244,6 +256,20 @@ class TestController extends Controller
             $creator->role === 'admin' && ! $this->facultyCanUseCourse($creator, $course->id),
             404,
         );
+        $activeTerm = $creator->role === 'admin'
+            ? AcademicTerm::query()
+                ->where('department_id', $course->department_id)
+                ->where('status', AcademicTerm::STATUS_ACTIVE)
+                ->first()
+            : null;
+        $termSetupExists = $creator->role === 'admin'
+            && AcademicTerm::query()->where('department_id', $course->department_id)->exists();
+        if ($creator->role === 'admin' && $termSetupExists
+            && ($activeTerm === null || ! $activeTerm->courses()->where('courses.id', $course->id)->exists())) {
+            throw ValidationException::withMessages([
+                'course_id' => 'This program must be offered in an active academic term before an examination can be created.',
+            ]);
+        }
         $items = QuestionBankItem::query()
             ->where('course_id', $course->id)
             ->whereIn('id', $validated['question_bank_item_ids'])
@@ -274,7 +300,7 @@ class TestController extends Controller
             : null;
 
         $isFacultyRequest = $creator->role === 'admin';
-        $test = DB::transaction(function () use ($creator, $course, $validated, $items, $topicLabel, $startsAt, $closesAt, $isFacultyRequest): Test {
+        $test = DB::transaction(function () use ($creator, $course, $activeTerm, $validated, $items, $topicLabel, $startsAt, $closesAt, $isFacultyRequest): Test {
             $test = Test::create([
                 'title' => $validated['title'],
                 'description' => $validated['description'] ?? null,
@@ -283,6 +309,7 @@ class TestController extends Controller
                 'duration_minutes' => (int) $validated['time_limit'],
                 'department_id' => $course->department_id,
                 'course_id' => $course->id,
+                'academic_term_id' => $activeTerm?->id,
                 'created_by' => $creator->id,
                 'question_type' => 'multiple_choice',
                 'is_general' => false,
@@ -551,18 +578,21 @@ class TestController extends Controller
         abort_unless(
             in_array($user->role, ['admin', 'super-admin'], true)
                 && $test->isEditableBy($user)
-                && ($user->role !== 'admin' || $this->facultyCanUseCourse($user, $test->course_id)),
+                && ($user->role !== 'admin'
+                    || ($this->facultyCanUseCourse($user, $test->course_id)
+                        && ($test->academic_term_id === null
+                            ? ! AcademicTerm::query()->where('department_id', $test->department_id)->exists()
+                            : AcademicTerm::query()
+                                ->whereKey($test->academic_term_id)
+                                ->where('status', AcademicTerm::STATUS_ACTIVE)
+                                ->exists()))),
             404,
         );
     }
 
     private function facultyCanUseCourse(User $faculty, int $courseId): bool
     {
-        return $faculty->department_id !== null
-            && Course::query()
-                ->whereKey($courseId)
-                ->where('department_id', $faculty->department_id)
-                ->exists();
+        return $faculty->managesCourse($courseId);
     }
 
     private function notifyFacultyOfDecision(Test $test, string $decision): void

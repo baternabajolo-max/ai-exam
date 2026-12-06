@@ -36,6 +36,7 @@ class Test extends Model
         'topic',
         'department_id',
         'course_id',
+        'academic_term_id',
         'created_by',
         'is_general',
         'is_scheduled_exam',
@@ -70,6 +71,11 @@ class Test extends Model
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
+    }
+
+    public function academicTerm(): BelongsTo
+    {
+        return $this->belongsTo(AcademicTerm::class);
     }
 
     public function subtopic(): BelongsTo

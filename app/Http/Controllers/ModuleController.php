@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\ProcessMathPdfJob;
-use App\Models\Achievement;
+use App\Models\AcademicTerm;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\Module;
@@ -20,7 +20,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use RuntimeException;
+use Throwable;
 
 class ModuleController extends Controller
 {
@@ -284,25 +288,81 @@ class ModuleController extends Controller
     {
         $faculty = $request->user();
         $departmentId = $faculty->department_id;
+        $validated = $request->validate([
+            'course_id' => ['nullable', 'integer'],
+            'academic_term_id' => ['nullable', 'integer'],
+            'status' => ['nullable', 'in:active,archived,all'],
+        ]);
         $courses = Course::query()
             ->where('department_id', $departmentId)
+            ->whereIn('id', $faculty->managedCourseIds())
             ->orderBy('name')
             ->get();
-        $selectedCourseId = $request->integer('course_id') ?: ($courses->count() === 1 ? $courses->first()->id : null);
+        $selectedCourseId = isset($validated['course_id'])
+            ? (int) $validated['course_id']
+            : ($courses->count() === 1 ? $courses->first()->id : null);
 
         if ($selectedCourseId !== null && ! $courses->contains('id', $selectedCourseId)) {
             abort(404);
         }
+        $terms = AcademicTerm::query()
+            ->where('department_id', $departmentId)
+            ->whereHas('courses', fn ($query) => $query->whereIn('courses.id', $courses->modelKeys()))
+            ->orderByDesc('academic_year')
+            ->get();
+        $selectedAcademicTermId = isset($validated['academic_term_id'])
+            ? (int) $validated['academic_term_id']
+            : null;
+        if ($selectedAcademicTermId !== null && ! $terms->contains('id', $selectedAcademicTermId)) {
+            abort(404);
+        }
+        $moduleStatus = $validated['status'] ?? 'active';
+        $activeTerm = $this->activeTermForDepartment((int) $departmentId);
+        $termSetupExists = AcademicTerm::query()->where('department_id', $departmentId)->exists();
+        $copyAvailableCourseIds = $activeTerm === null
+            ? []
+            : $activeTerm->courses()
+                ->whereIn('courses.id', $courses->modelKeys())
+                ->pluck('courses.id')
+                ->map(static fn (int|string $courseId): int => (int) $courseId)
+                ->all();
 
         $modules = Module::query()
-            ->with('course:id,name')
+            ->with([
+                'course:id,name',
+                'academicTerm:id,academic_year',
+            ])
             ->withCount('subtopics')
             ->forFaculty($faculty)
+            ->when($selectedAcademicTermId !== null, fn ($query) => $query
+                ->where('academic_term_id', $selectedAcademicTermId))
+            ->when($moduleStatus === 'archived', fn ($query) => $query->whereNotNull('archived_at'))
+            ->when($moduleStatus === 'active', function ($query) use ($selectedAcademicTermId, $activeTerm): void {
+                $query->whereNull('archived_at');
+                if ($selectedAcademicTermId === null) {
+                    $query->where(function ($termQuery) use ($activeTerm): void {
+                        $termQuery->whereNull('academic_term_id');
+                        if ($activeTerm !== null) {
+                            $termQuery->orWhere('academic_term_id', $activeTerm->id);
+                        }
+                    });
+                }
+            })
             ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId))
             ->latest()
             ->get();
 
-        return view('admin.modules.index', compact('modules', 'courses', 'selectedCourseId'));
+        return view('admin.modules.index', compact(
+            'modules',
+            'courses',
+            'selectedCourseId',
+            'terms',
+            'selectedAcademicTermId',
+            'moduleStatus',
+            'copyAvailableCourseIds',
+            'activeTerm',
+            'termSetupExists',
+        ));
     }
 
     public function store(Request $request): RedirectResponse
@@ -318,6 +378,19 @@ class ModuleController extends Controller
             ->whereKey($validated['course_id'])
             ->where('department_id', $admin->department_id)
             ->firstOrFail();
+        abort_unless($admin->managesCourse($course->id), 404);
+        $activeTerm = $this->activeTermForDepartment((int) $admin->department_id);
+        $termSetupExists = AcademicTerm::query()->where('department_id', $admin->department_id)->exists();
+        if ($activeTerm === null && $termSetupExists) {
+            throw ValidationException::withMessages([
+                'academic_term' => 'Create and activate an academic term before adding modules.',
+            ]);
+        }
+        if ($activeTerm !== null && ! $activeTerm->courses()->where('courses.id', $course->id)->exists()) {
+            throw ValidationException::withMessages([
+                'course_id' => 'This program is not offered in the active academic term.',
+            ]);
+        }
 
         $logoPath = null;
         if ($request->hasFile('logo')) {
@@ -330,12 +403,191 @@ class ModuleController extends Controller
             'logo_path' => $logoPath,
             'department_id' => $admin->department_id,
             'course_id' => $course->id,
+            'academic_term_id' => $activeTerm?->id,
             'created_by' => $admin->id,
         ]);
 
         return redirect()
             ->route('admin.modules.index', ['course_id' => $course->id])
             ->with('success', 'Module created successfully.');
+    }
+
+    public function edit(Module $module): View
+    {
+        $this->ensureModuleCanBeModified($module);
+
+        return view('admin.modules.edit', compact('module'));
+    }
+
+    public function update(Request $request, Module $module): RedirectResponse
+    {
+        $this->ensureModuleCanBeModified($module);
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string'],
+            'logo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
+        ]);
+
+        $newLogoPath = $request->hasFile('logo')
+            ? $request->file('logo')->store('modules/logos', 'public')
+            : null;
+        $previousLogoPath = $module->logo_path;
+        $activeTerm = $module->academic_term_id === null
+            ? $this->activeTermForDepartment((int) $module->department_id)
+            : null;
+        $termSetupExists = AcademicTerm::query()->where('department_id', $module->department_id)->exists();
+        if ($module->academic_term_id === null && $activeTerm === null && $termSetupExists) {
+            throw ValidationException::withMessages([
+                'academic_term' => 'Activate an academic term before assigning this legacy module.',
+            ]);
+        }
+        if ($module->academic_term_id === null && $activeTerm !== null
+            && ! $activeTerm->courses()->where('courses.id', $module->course_id)->exists()) {
+            throw ValidationException::withMessages([
+                'academic_term' => 'The module’s program is not offered in the active academic term.',
+            ]);
+        }
+
+        DB::transaction(function () use ($module, $validated, $newLogoPath, $previousLogoPath, $activeTerm): void {
+            $module->update([
+                'title' => $validated['title'],
+                'description' => $validated['description'] ?? null,
+                'logo_path' => $newLogoPath ?? $previousLogoPath,
+                'academic_term_id' => $module->academic_term_id ?? $activeTerm?->id,
+            ]);
+
+            if ($module->academic_term_id !== null) {
+                $module->subtopics()->whereNull('academic_term_id')->update([
+                    'academic_term_id' => $module->academic_term_id,
+                ]);
+            }
+        });
+
+        if ($newLogoPath !== null && $previousLogoPath !== null) {
+            Storage::disk('public')->delete($previousLogoPath);
+        }
+
+        return redirect()->route('admin.modules.show', $module)
+            ->with('success', 'Module updated successfully.');
+    }
+
+    public function archive(Module $module): RedirectResponse
+    {
+        $this->ensureModuleBelongsToAuthenticatedAdmin($module);
+
+        if ($module->archived_at === null) {
+            $module->update([
+                'archived_at' => now(),
+                'archived_by' => auth()->id(),
+            ]);
+        }
+
+        return redirect()->route('admin.modules.index')
+            ->with('success', 'Module archived. Its learning and assessment history has been preserved.');
+    }
+
+    public function copy(Module $module): RedirectResponse
+    {
+        $faculty = auth()->user();
+        abort_unless($faculty->role === 'admin', 404);
+        $this->ensureModuleBelongsToAuthenticatedAdmin($module);
+
+        $activeTerm = $this->activeTermForDepartment((int) $module->department_id);
+        if ($activeTerm === null) {
+            throw ValidationException::withMessages([
+                'academic_term' => 'Activate an academic term before copying a module.',
+            ]);
+        }
+
+        abort_if($module->academic_term_id === $activeTerm->id, 404);
+        abort_unless(
+            $activeTerm->courses()->where('courses.id', $module->course_id)->exists(),
+            404,
+        );
+
+        $module->load('subtopics');
+        $publicDisk = Storage::disk('public');
+        $copiedFilePaths = [];
+        $copyStoredFile = function (?string $sourcePath, string $directory) use ($publicDisk, &$copiedFilePaths): ?string {
+            if ($sourcePath === null) {
+                return null;
+            }
+
+            if (! $publicDisk->exists($sourcePath)) {
+                throw ValidationException::withMessages([
+                    'module' => 'A module or reviewer file is missing. Nothing was copied.',
+                ]);
+            }
+
+            $destinationPath = $directory.'/'.Str::uuid().'-'.basename($sourcePath);
+            $copiedFilePaths[] = $destinationPath;
+            if (! $publicDisk->copy($sourcePath, $destinationPath)) {
+                throw ValidationException::withMessages([
+                    'module' => 'A module or reviewer file could not be copied. Nothing was copied.',
+                ]);
+            }
+
+            return $destinationPath;
+        };
+
+        try {
+            $logoPath = $copyStoredFile($module->logo_path, 'modules/logos/copies');
+            $copiedSubtopics = $module->subtopics->map(function (Subtopic $subtopic) use ($copyStoredFile): array {
+                return [
+                    'source' => $subtopic,
+                    'file_path' => $copyStoredFile($subtopic->file_path, 'modules/subtopics/copies'),
+                ];
+            });
+
+            DB::transaction(function () use ($module, $faculty, $activeTerm, $logoPath, $copiedSubtopics): void {
+                $targetTerm = AcademicTerm::query()
+                    ->whereKey($activeTerm->id)
+                    ->where('department_id', $module->department_id)
+                    ->where('status', AcademicTerm::STATUS_ACTIVE)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                if (! $targetTerm->courses()->where('courses.id', $module->course_id)->exists()) {
+                    throw ValidationException::withMessages([
+                        'academic_term' => 'The module’s program is no longer offered in the active academic term.',
+                    ]);
+                }
+
+                $newModule = Module::create([
+                    'title' => $module->title,
+                    'description' => $module->description,
+                    'logo_path' => $logoPath,
+                    'department_id' => $module->department_id,
+                    'course_id' => $module->course_id,
+                    'academic_term_id' => $targetTerm->id,
+                    'created_by' => $faculty->id,
+                ]);
+
+                foreach ($copiedSubtopics as $copiedSubtopic) {
+                    /** @var Subtopic $sourceSubtopic */
+                    $sourceSubtopic = $copiedSubtopic['source'];
+                    $newModule->subtopics()->create([
+                        'academic_term_id' => $targetTerm->id,
+                        'title' => $sourceSubtopic->title,
+                        'description' => $sourceSubtopic->description,
+                        'file_path' => $copiedSubtopic['file_path'],
+                        'extracted_text' => $sourceSubtopic->extracted_text,
+                        'text_extraction_status' => $sourceSubtopic->text_extraction_status,
+                        'needs_revision' => $sourceSubtopic->needs_revision,
+                        'created_by' => $faculty->id,
+                    ]);
+                }
+
+            });
+        } catch (Throwable $exception) {
+            if ($copiedFilePaths !== [] && ! $publicDisk->delete($copiedFilePaths)) {
+                throw new RuntimeException('Partial module copy files could not be removed.', previous: $exception);
+            }
+
+            throw $exception;
+        }
+
+        return redirect()->route('admin.modules.index', ['course_id' => $module->course_id])
+            ->with('success', 'Module copied into the active academic term without its student history.');
     }
 
     public function show(Module $module): View
@@ -350,6 +602,9 @@ class ModuleController extends Controller
                 ->where('role', 'student')
                 ->where('department_id', $module->department_id)
                 ->where('course_id', $module->course_id)
+                ->when($module->academic_term_id !== null, fn ($query) => $query
+                    ->whereHas('studentEnrollments', fn ($enrollmentQuery) => $enrollmentQuery
+                        ->where('academic_term_id', $module->academic_term_id)))
                 ->orderBy('name')
                 ->get(['id', 'name']);
         $attemptStatsByStudentTopic = collect();
@@ -363,6 +618,8 @@ class ModuleController extends Controller
                 ->where('tests.department_id', $module->department_id)
                 ->where('tests.course_id', $module->course_id)
                 ->where('tests.is_general', false)
+                ->when($module->academic_term_id !== null, fn ($query) => $query
+                    ->where('tests.academic_term_id', $module->academic_term_id))
                 ->where('results.total_questions', '>', 0)
                 ->selectRaw('results.user_id, tests.subtopic_id')
                 ->selectRaw('SUM(ROUND(results.score * 50.0 / results.total_questions, 2)) as total_points')
@@ -379,6 +636,8 @@ class ModuleController extends Controller
                 ->where('module_id', $module->id)
                 ->whereIn('user_id', $students->modelKeys())
                 ->whereIn('subtopic_id', $subtopicIds)
+                ->when($module->academic_term_id !== null, fn ($query) => $query
+                    ->where('academic_term_id', $module->academic_term_id))
                 ->selectRaw('user_id, subtopic_id, SUM(active_seconds) as active_seconds')
                 ->selectRaw('MAX(last_heartbeat_at) as last_session_at')
                 ->groupBy('user_id', 'subtopic_id')
@@ -517,39 +776,61 @@ class ModuleController extends Controller
             $student->role === 'student'
                 && $student->department_id === $module->department_id
                 && $module->course_id !== null
-                && $student->course_id === $module->course_id,
+                && $student->course_id === $module->course_id
+                && ($module->academic_term_id === null
+                    || $student->studentEnrollments()
+                        ->where('academic_term_id', $module->academic_term_id)
+                        ->where('course_id', $module->course_id)
+                        ->exists()),
             404,
         );
     }
 
-    public function destroy(Module $module)
+    public function destroy(Module $module): RedirectResponse
     {
         $this->ensureModuleBelongsToAuthenticatedAdmin($module);
 
-        // 1. Delete the module's logo file if it exists
-        if ($module->logo_path && Storage::disk('public')->exists($module->logo_path)) {
-            Storage::disk('public')->delete($module->logo_path);
+        $module->load('subtopics:id,module_id,file_path');
+        $subtopicIds = $module->subtopics->modelKeys();
+        $hasAssessmentHistory = Test::query()
+            ->whereIn('subtopic_id', $subtopicIds)
+            ->exists();
+        $hasStudyHistory = StudySession::query()->where('module_id', $module->id)->exists();
+        if ($hasAssessmentHistory || $hasStudyHistory) {
+            throw ValidationException::withMessages([
+                'module' => 'This module has assessment or study history. Archive it to preserve student records.',
+            ]);
         }
 
-        // 2. Loop through all subtopics and delete their physical files
-        foreach ($module->subtopics as $subtopic) {
-            if ($subtopic->file_path && Storage::disk('public')->exists($subtopic->file_path)) {
-                Storage::disk('public')->delete($subtopic->file_path);
-            }
+        $filePaths = $module->subtopics->pluck('file_path')->filter()->all();
+        if ($module->logo_path !== null) {
+            $filePaths[] = $module->logo_path;
         }
 
-        // 3. Delete the subtopic records from the database
-        $module->subtopics()->delete();
+        DB::transaction(function () use ($module): void {
+            $lockedModule = Module::query()->whereKey($module->id)->lockForUpdate()->firstOrFail();
+            $lockedModule->subtopics()->delete();
+            $lockedModule->delete();
+        });
 
-        // 4. Finally, delete the module itself
-        $module->delete();
+        foreach ($filePaths as $filePath) {
+            Storage::disk('public')->delete($filePath);
+        }
 
-        return redirect()->route('admin.modules.index')->with('success', 'Module and all its topics were deleted successfully.');
+        return redirect()->route('admin.modules.index')
+            ->with('success', 'Empty module deleted successfully.');
     }
 
     public function storeSubtopic(Request $request, Module $module)
     {
-        $this->ensureModuleBelongsToAuthenticatedAdmin($module);
+        $this->ensureModuleCanBeModified($module);
+        if ($module->academic_term_id === null
+            && AcademicTerm::query()->where('department_id', $module->department_id)->exists()
+            && $this->activeTermForDepartment((int) $module->department_id) !== null) {
+            throw ValidationException::withMessages([
+                'academic_term' => 'Assign this legacy module to the active term before adding new topics.',
+            ]);
+        }
 
         $request->validate([
             'title' => 'required|string|max:255',
@@ -562,6 +843,7 @@ class ModuleController extends Controller
             'title' => $request->title,
             'file_path' => $filePath,
             'created_by' => $request->user()->id,
+            'academic_term_id' => $module->academic_term_id,
             'needs_revision' => false,
             'text_extraction_status' => $this->isPdf($filePath)
                 ? Subtopic::TEXT_EXTRACTION_PENDING
@@ -577,35 +859,29 @@ class ModuleController extends Controller
 
     public function destroySubtopic(Subtopic $subtopic)
     {
-        $this->ensureModuleBelongsToAuthenticatedAdmin($subtopic->module);
-
-        if ($subtopic->file_path && Storage::disk('public')->exists($subtopic->file_path)) {
-            Storage::disk('public')->delete($subtopic->file_path);
-        }
+        $this->ensureModuleCanBeModified($subtopic->module);
+        $filePath = $subtopic->file_path;
 
         DB::transaction(function () use ($subtopic): void {
-            $tests = Test::query()
-                ->where('course_id', $subtopic->module->course_id)
-                ->where(function ($query) use ($subtopic) {
-                    $query->where('topic', 'like', '%'.$subtopic->title.'%')
-                        ->orWhere('title', 'like', '%'.$subtopic->title.'%');
-                })
-                ->get();
+            $lockedSubtopic = Subtopic::query()
+                ->whereKey($subtopic->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            $affectedUserIds = [];
-            foreach ($tests as $test) {
-                $affectedUserIds = array_merge($affectedUserIds, Result::where('test_id', $test->id)->pluck('user_id')->all());
-                $test->delete();
+            if ($lockedSubtopic->tests()->exists()
+                || $lockedSubtopic->studySessions()->exists()
+                || $lockedSubtopic->questionBankItems()->exists()) {
+                throw ValidationException::withMessages([
+                    'subtopic' => 'This topic has assessment, study, or question-bank history. Archive its module to preserve those records.',
+                ]);
             }
 
-            $subtopic->delete();
-
-            $this->recalculateStudentPoints(
-                array_unique($affectedUserIds),
-                $subtopic->module->department_id,
-                (int) $subtopic->module->course_id,
-            );
+            $lockedSubtopic->delete();
         });
+
+        if ($filePath !== null) {
+            Storage::disk('public')->delete($filePath);
+        }
 
         return redirect()->back()->with('success', 'Topic deleted successfully.');
     }
@@ -615,7 +891,7 @@ class ModuleController extends Controller
      */
     public function updateSubtopic(Request $request, Subtopic $subtopic)
     {
-        $this->ensureModuleBelongsToAuthenticatedAdmin($subtopic->module);
+        $this->ensureModuleCanBeModified($subtopic->module);
 
         $request->validate([
             'title' => 'required|string|max:255',
@@ -663,39 +939,35 @@ class ModuleController extends Controller
 
         abort_unless(
             $user->role === 'super-admin'
-                || ($user->role === 'admin' && $module->department_id === $user->department_id),
+                || ($user->role === 'admin'
+                    && $module->department_id === $user->department_id
+                    && $module->course_id !== null
+                    && $user->managesCourse((int) $module->course_id)),
             404,
         );
     }
 
-    /**
-     * Rebuild point totals from the remaining quiz results so deleted content
-     * cannot leave stale leaderboard or achievement totals behind.
-     *
-     * @param  array<int, int>  $userIds
-     */
-    private function recalculateStudentPoints(array $userIds, int $departmentId, int $courseId): void
+    private function ensureModuleCanBeModified(Module $module): void
     {
-        if ($userIds === []) {
-            return;
-        }
+        $this->ensureModuleBelongsToAuthenticatedAdmin($module);
+        abort_unless($module->archived_at === null, 404);
 
-        $subtopics = Subtopic::whereHas('module', fn ($query) => $query
+        if ($module->academic_term_id !== null) {
+            abort_unless(
+                AcademicTerm::query()
+                    ->whereKey($module->academic_term_id)
+                    ->where('status', AcademicTerm::STATUS_ACTIVE)
+                    ->exists(),
+                404,
+            );
+        }
+    }
+
+    private function activeTermForDepartment(int $departmentId): ?AcademicTerm
+    {
+        return AcademicTerm::query()
             ->where('department_id', $departmentId)
-            ->where('course_id', $courseId))
-            ->get();
-
-        foreach (User::whereIn('id', $userIds)->get() as $user) {
-            $totalPoints = 0;
-
-            foreach ($subtopics as $subtopic) {
-                $totalPoints += $subtopic->earnedPointsForUser($user->id);
-            }
-
-            $user->update(['total_points' => $totalPoints]);
-            $user->achievements()
-                ->where('required_points', '>', $totalPoints)
-                ->detach();
-        }
+            ->where('status', AcademicTerm::STATUS_ACTIVE)
+            ->first();
     }
 }

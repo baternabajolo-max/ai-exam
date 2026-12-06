@@ -65,6 +65,7 @@ class ExamResultsController extends Controller
                 ? collect()
                 : Course::query()
                     ->where('department_id', $faculty->department_id)
+                    ->whereIn('id', $faculty->managedCourseIds())
                     ->orderBy('name')
                     ->orderBy('id')
                     ->get(['id', 'name', 'department_id']);
@@ -249,12 +250,8 @@ class ExamResultsController extends Controller
         } else {
             $faculty = $request->user();
             abort_unless(
-                $faculty->department_id !== null
-                    && (int) $exam->department_id === (int) $faculty->department_id
-                    && Course::query()
-                        ->whereKey($exam->course_id)
-                        ->where('department_id', $faculty->department_id)
-                        ->exists(),
+                $faculty->managesCourse((int) $exam->course_id)
+                    && (int) $exam->department_id === (int) $faculty->department_id,
                 404,
             );
         }

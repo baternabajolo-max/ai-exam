@@ -436,14 +436,14 @@ class RoleDashboardAnalyticsTest extends TestCase
             ->assertSee('id="readiness-slider-list"', false)
             ->assertSee('Simulate module scores to see how they could affect the student&#039;s weighted readiness.', false)
             ->assertSee('data-readiness-slider', false)
-            ->assertSee(route('admin.modules.show', $module), false)
             ->assertViewHas('readinessScore', 50)
-            ->assertViewHas('readinessAssessedModuleCount', 1)
+            ->assertViewHas('readinessAssessedModuleCount', 0)
             ->assertViewHas('readinessAssessedQuestionCount', 2)
             ->assertViewHas('readinessModules', [[
+                'module_id' => $module->id,
                 'module' => 'Database Systems',
-                'score' => 50,
-                'question_count' => 2,
+                'score' => null,
+                'question_count' => 0,
             ]]);
     }
 
@@ -731,6 +731,7 @@ class RoleDashboardAnalyticsTest extends TestCase
 
         $response = $this->actingAs(User::factory()->create(['role' => 'super-admin']))
             ->get(route('super-admin.dashboard', [
+                'college_id' => $department->id,
                 'course_id' => $course->id,
                 'period' => 7,
                 'student_search' => 'Alpha',
@@ -768,7 +769,11 @@ class RoleDashboardAnalyticsTest extends TestCase
             'last_heartbeat_at' => '2026-03-20 10:10:00',
         ]);
         $this->actingAs(User::factory()->create(['role' => 'super-admin']))
-            ->get(route('super-admin.dashboard', ['course_id' => $course->id, 'period' => 7]))
+            ->get(route('super-admin.dashboard', [
+                'college_id' => $department->id,
+                'course_id' => $course->id,
+                'period' => 7,
+            ]))
             ->assertViewHas('activeStudentCount', 1);
     }
 

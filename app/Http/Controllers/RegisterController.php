@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AcademicTerm;
 use App\Models\Department;
+use App\Models\StudentEnrollment;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -11,6 +13,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
@@ -19,9 +22,15 @@ class RegisterController extends Controller
     public function showRegistrationForm(): View
     {
         $googleRegistration = session('google_registration');
-        $departments = Department::with('courses')->orderBy('name')->get();
+        $departments = Department::query()
+            ->whereHas('academicTerms', fn ($query) => $query
+                ->where('status', AcademicTerm::STATUS_ACTIVE)
+                ->whereHas('courses'))
+            ->orderBy('name')
+            ->get(['id', 'name']);
+        $hasActiveTermOfferings = $departments->isNotEmpty();
 
-        return view('auth.register', compact('departments', 'googleRegistration'));
+        return view('auth.register', compact('departments', 'googleRegistration', 'hasActiveTermOfferings'));
     }
 
     public function register(Request $request): RedirectResponse
@@ -48,6 +57,28 @@ class RegisterController extends Controller
             && Str::lower($googleRegistration['email']) === $validated['email'];
 
         $student = DB::transaction(function () use ($googleRegistration, $hasVerifiedGoogleRegistration, $validated): User {
+            Department::query()
+                ->whereKey($validated['department_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+            $activeTerm = AcademicTerm::query()
+                ->where('department_id', $validated['department_id'])
+                ->where('status', AcademicTerm::STATUS_ACTIVE)
+                ->lockForUpdate()
+                ->first();
+
+            if ($activeTerm === null) {
+                throw ValidationException::withMessages([
+                    'department_id' => 'Registration is unavailable because this college has no active academic term.',
+                ]);
+            }
+
+            if (! $activeTerm->courses()->where('courses.id', $validated['course_id'])->exists()) {
+                throw ValidationException::withMessages([
+                    'course_id' => 'This program is not offered in the active academic term.',
+                ]);
+            }
+
             $student = User::create([
                 'name' => trim($validated['name']),
                 'email' => $validated['email'],
@@ -67,6 +98,15 @@ class RegisterController extends Controller
             } else {
                 $student->forceFill(['email_verification_required' => true])->save();
             }
+
+            StudentEnrollment::create([
+                'user_id' => $student->id,
+                'department_id' => $activeTerm->department_id,
+                'course_id' => $validated['course_id'],
+                'academic_term_id' => $activeTerm->id,
+                'status' => StudentEnrollment::STATUS_ACTIVE,
+                'enrolled_at' => now(),
+            ]);
 
             return $student;
         });

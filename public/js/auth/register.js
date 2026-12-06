@@ -37,7 +37,9 @@ document.addEventListener('DOMContentLoaded', function() {
         fetch(`/api/departments/${departmentId}/courses`)
             .then(res => res.json())
             .then(data => {
-                courseSelect.innerHTML = '<option value="">Select Course</option>';
+                courseSelect.innerHTML = data.length > 0
+                    ? '<option value="">Select program</option>'
+                    : '<option value="">No programs offered for the active term</option>';
                 data.forEach(course => {
                     let option = document.createElement('option');
                     option.value = course.id;
@@ -47,7 +49,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                     courseSelect.appendChild(option);
                 });
-                courseSelect.disabled = false;
+                courseSelect.disabled = data.length === 0;
             })
             .catch(err => {
                 console.error('Course load error:', err);

@@ -9,18 +9,21 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 class StudentReadinessService
 {
     /**
-     * @return array{0: array<int, array{module: string, score: int|null, question_count: int}>, 1: int|null, 2: int, 3: int, 4: int}
+     * @return array{0: array<int, array{module_id: int, module: string, score: int|null, question_count: int}>, 1: int|null, 2: int, 3: int, 4: int}
      */
     public function forStudent(User $student, EloquentCollection $modules): array
     {
         $results = Result::query()
             ->where('user_id', $student->id)
             ->whereHas('test', fn ($query) => $query->where('is_general', true))
-            ->with('test.questions:id,test_id,question,topic')
+            ->with([
+                'test.questions:id,test_id,question_bank_item_id',
+                'test.questions.questionBankItem:id,subtopic_id',
+                'test.questions.questionBankItem.subtopic:id,module_id',
+            ])
             ->latest()
             ->take(1)
             ->get(['id', 'test_id', 'score', 'total_questions', 'answers', 'answers_summary']);
-        $moduleTopicIds = [];
         $moduleStats = [];
 
         foreach ($modules as $module) {
@@ -29,25 +32,8 @@ class StudentReadinessService
                 'question_count' => 0,
                 'correct_count' => 0,
             ];
-
-            foreach ([$module->title, ...$module->subtopics->pluck('title')->all()] as $topicLabel) {
-                $normalizedTopic = $this->normalizeQuestion($topicLabel);
-                if ($normalizedTopic === '') {
-                    continue;
-                }
-
-                if (array_key_exists($normalizedTopic, $moduleTopicIds)
-                    && $moduleTopicIds[$normalizedTopic] !== $module->id) {
-                    $moduleTopicIds[$normalizedTopic] = null;
-
-                    continue;
-                }
-
-                $moduleTopicIds[$normalizedTopic] = $module->id;
-            }
         }
 
-        $unmatchedAnswerModuleId = count($moduleStats) === 1 ? array_key_first($moduleStats) : null;
         $latestAnswerCount = 0;
         foreach ($results as $result) {
             $test = $result->test;
@@ -69,10 +55,17 @@ class StudentReadinessService
             }
 
             $latestAnswerCount = count($answers);
-            $questionTopics = [];
+            $questionModuleIds = [];
             foreach ($test->questions as $question) {
-                $questionTopics['id:'.$question->id] = $question->topic;
-                $questionTopics['text:'.$this->normalizeQuestion($question->question)] = $question->topic;
+                $moduleId = $question->questionBankItem?->subtopic?->module_id;
+                if ($moduleId === null || ! array_key_exists($moduleId, $moduleStats)) {
+                    continue;
+                }
+
+                $questionModuleIds['question:'.$question->id] = $moduleId;
+                if ($question->question_bank_item_id !== null) {
+                    $questionModuleIds['bank:'.$question->question_bank_item_id] = $moduleId;
+                }
             }
 
             foreach ($answers as $answerKey => $answer) {
@@ -80,17 +73,12 @@ class StudentReadinessService
                     continue;
                 }
 
-                $questionText = (string) ($answer['question_text'] ?? $answer['question'] ?? '');
-                $answerTopic = $answer['topic']
-                    ?? $questionTopics['id:'.$answerKey]
-                    ?? $questionTopics['text:'.$this->normalizeQuestion($questionText)]
-                    ?? '';
-                $topic = trim((string) $answerTopic);
-                $normalizedTopic = mb_strtolower($topic) === 'general'
-                    ? ''
-                    : $this->normalizeQuestion($topic);
-                $moduleId = $normalizedTopic === '' ? null : ($moduleTopicIds[$normalizedTopic] ?? null);
-                $moduleId ??= $unmatchedAnswerModuleId;
+                $questionId = $answer['question_id'] ?? $answerKey;
+                $questionBankItemId = $answer['question_bank_item_id'] ?? null;
+                $moduleId = $questionBankItemId === null
+                    ? null
+                    : ($questionModuleIds['bank:'.$questionBankItemId] ?? null);
+                $moduleId ??= $questionModuleIds['question:'.$questionId] ?? null;
                 if ($moduleId === null) {
                     continue;
                 }
@@ -112,17 +100,19 @@ class StudentReadinessService
             }
         }
 
-        $readinessModules = array_map(static function (array $stats): array {
+        $readinessModules = [];
+        foreach ($moduleStats as $moduleId => $stats) {
             $isAssessed = $stats['question_count'] > 0;
 
-            return [
+            $readinessModules[] = [
+                'module_id' => (int) $moduleId,
                 'module' => $stats['module'],
                 'score' => $isAssessed
                     ? (int) round(($stats['correct_count'] / $stats['question_count']) * 100)
                     : null,
                 'question_count' => $stats['question_count'],
             ];
-        }, array_values($moduleStats));
+        }
 
         $latestResult = $results->first();
         $assessedQuestionCount = $latestResult === null
@@ -138,10 +128,5 @@ class StudentReadinessService
         ));
 
         return [$readinessModules, $readinessScore, $results->count(), $assessedModuleCount, $assessedQuestionCount];
-    }
-
-    private function normalizeQuestion(string $question): string
-    {
-        return preg_replace('/[^\pL\pN]+/u', '', mb_strtolower(trim($question))) ?? '';
     }
 }

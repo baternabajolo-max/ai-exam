@@ -13,6 +13,8 @@ class Result extends Model
     protected $fillable = [
         'user_id',
         'test_id',
+        'academic_term_id',
+        'student_enrollment_id',
         'score',
         'total_questions',
         'passed',
@@ -38,5 +40,15 @@ class Result extends Model
     public function test(): BelongsTo
     {
         return $this->belongsTo(Test::class);
+    }
+
+    public function academicTerm(): BelongsTo
+    {
+        return $this->belongsTo(AcademicTerm::class);
+    }
+
+    public function studentEnrollment(): BelongsTo
+    {
+        return $this->belongsTo(StudentEnrollment::class);
     }
 }

@@ -33,7 +33,9 @@ class ModuleCourseSeparationTest extends TestCase
         $admin = User::factory()->create([
             'role' => 'admin',
             'department_id' => $department->id,
+            'course_id' => $course->id,
         ]);
+        $admin->handledCourses()->attach([$course->id, $otherCourse->id]);
 
         $this->actingAs($admin)
             ->get(route('admin.modules.index'))
@@ -70,7 +72,7 @@ class ModuleCourseSeparationTest extends TestCase
         $this->assertDatabaseMissing('modules', ['title' => 'Foreign Module']);
     }
 
-    public function test_admin_can_create_and_filter_modules_by_course(): void
+    public function test_faculty_can_create_and_filter_modules_in_an_assigned_program(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $softwareEngineering = Course::create([
@@ -83,7 +85,11 @@ class ModuleCourseSeparationTest extends TestCase
             'code' => 'IS',
             'department_id' => $department->id,
         ]);
-        $admin = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $softwareEngineering->id,
+        ]);
 
         $response = $this->actingAs($admin)->post(route('admin.modules.store'), [
             'title' => 'Software Design',
@@ -189,7 +195,11 @@ class ModuleCourseSeparationTest extends TestCase
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $admin = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $quizStudent = User::factory()->create([
             'name' => 'Quiz Student',
             'role' => 'student',
@@ -260,7 +270,11 @@ class ModuleCourseSeparationTest extends TestCase
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $admin = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $student = User::factory()->create([
             'role' => 'student',
             'department_id' => $department->id,
@@ -325,7 +339,11 @@ class ModuleCourseSeparationTest extends TestCase
         $otherDepartment = Department::create(['name' => 'Education', 'code' => 'EDU']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
         $otherCourse = Course::create(['name' => 'Teaching', 'code' => 'TEACH', 'department_id' => $otherDepartment->id]);
-        $admin = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $student = User::factory()->create([
             'role' => 'student',
             'department_id' => $department->id,
@@ -425,7 +443,7 @@ class ModuleCourseSeparationTest extends TestCase
         ]);
     }
 
-    public function test_faculty_sees_modules_from_across_their_college(): void
+    public function test_faculty_only_sees_modules_in_assigned_programs(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create([
@@ -433,7 +451,11 @@ class ModuleCourseSeparationTest extends TestCase
             'code' => 'SE',
             'department_id' => $department->id,
         ]);
-        $admin = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $otherCourse = Course::create([
             'name' => 'Information Systems',
             'code' => 'IS',
@@ -453,26 +475,33 @@ class ModuleCourseSeparationTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.modules.index'))
             ->assertSee('Modules')
-            ->assertSee('Choose Program')
+            ->assertSee($course->name)
             ->assertSee('Add New Module')
             ->assertSee('id="createModuleModal"', false)
             ->assertSee($module->title)
-            ->assertSee($otherModule->title);
+            ->assertDontSee($otherModule->title);
 
         $this->get(route('admin.modules.index', ['course_id' => $course->id]))
             ->assertSee($module->title)
             ->assertSee('Add New Module')
             ->assertSee('id="createModuleModal"', false);
+
+        $this->get(route('admin.modules.index', ['course_id' => $otherCourse->id]))
+            ->assertNotFound();
     }
 
-    public function test_faculty_can_create_modules_in_any_program_in_their_college(): void
+    public function test_faculty_can_create_modules_only_in_assigned_programs(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $otherDepartment = Department::create(['name' => 'Education', 'code' => 'EDU']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        Course::create(['name' => 'Information Systems', 'code' => 'IS', 'department_id' => $department->id]);
+        $otherCourse = Course::create(['name' => 'Information Systems', 'code' => 'IS', 'department_id' => $department->id]);
         $foreignCourse = Course::create(['name' => 'Teaching', 'code' => 'TEACH', 'department_id' => $otherDepartment->id]);
-        $admin = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
 
         $this->actingAs($admin)
             ->post(route('admin.modules.store'), ['title' => 'Assigned Course Module', 'course_id' => $course->id])
@@ -483,10 +512,16 @@ class ModuleCourseSeparationTest extends TestCase
         ]);
 
         $this->post(route('admin.modules.store'), [
+            'title' => 'Unassigned Program Module',
+            'course_id' => $otherCourse->id,
+        ])->assertNotFound();
+
+        $this->post(route('admin.modules.store'), [
             'title' => 'Foreign Course Module',
             'course_id' => $foreignCourse->id,
         ])->assertNotFound();
 
+        $this->assertDatabaseMissing('modules', ['title' => 'Unassigned Program Module']);
         $this->assertDatabaseMissing('modules', ['title' => 'Foreign Course Module']);
     }
 

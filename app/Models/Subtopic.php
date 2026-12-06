@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Subtopic extends Model
 {
@@ -19,6 +20,7 @@ class Subtopic extends Model
 
     protected $fillable = [
         'module_id',
+        'academic_term_id',
         'title',
         'description',
         'file_path',
@@ -35,7 +37,7 @@ class Subtopic extends Model
         ];
     }
 
-    public function module()
+    public function module(): BelongsTo
     {
         return $this->belongsTo(Module::class);
     }
@@ -43,6 +45,26 @@ class Subtopic extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function academicTerm(): BelongsTo
+    {
+        return $this->belongsTo(AcademicTerm::class);
+    }
+
+    public function tests(): HasMany
+    {
+        return $this->hasMany(Test::class);
+    }
+
+    public function studySessions(): HasMany
+    {
+        return $this->hasMany(StudySession::class);
+    }
+
+    public function questionBankItems(): HasMany
+    {
+        return $this->hasMany(QuestionBankItem::class);
     }
 
     /**
@@ -61,49 +83,46 @@ class Subtopic extends Model
             return 0;
         }
 
-        // 1. Find ALL test IDs where the title or topic contains the subtopic name
-        // (This allows "ggs - Review Quiz" to perfectly match "ggs")
-        $departmentId = $this->module?->department_id;
-        $courseId = $this->module?->course_id;
-        $testIds = Test::when($departmentId !== null, fn ($query) => $query->where('department_id', $departmentId))
-            ->when($courseId !== null, fn ($query) => $query->where('course_id', $courseId))
-            ->where(function ($query) {
-                $query->where('title', 'LIKE', '%'.$this->title.'%')
-                    ->orWhere('topic', 'LIKE', '%'.$this->title.'%');
+        $latestResult = Result::query()
+            ->where('user_id', $userId)
+            ->where(function ($ownershipQuery) use ($userId): void {
+                $ownershipQuery
+                    ->where(function ($legacyQuery): void {
+                        $legacyQuery->whereNull('academic_term_id')
+                            ->whereNull('student_enrollment_id');
+                    })
+                    ->orWhereHas('studentEnrollment', fn ($enrollmentQuery) => $enrollmentQuery
+                        ->where('user_id', $userId)
+                        ->whereColumn('student_enrollments.academic_term_id', 'results.academic_term_id'));
             })
-            ->pluck('id');
-
-        if ($testIds->isEmpty()) {
-            return 0; // No tests generated for this subtopic yet
-        }
-
-        // 2. Find the student's most recent result across these matching tests.
-        $bestResult = Result::where('user_id', $userId)
-            ->whereIn('test_id', $testIds)
+            ->whereHas('test', function ($query): void {
+                $query->where('subtopic_id', $this->id);
+                if ($this->academic_term_id !== null) {
+                    $query->where('academic_term_id', $this->academic_term_id);
+                }
+            })
             ->latest('created_at')
             ->latest('id')
             ->first();
 
-        if (! $bestResult) {
-            return 0; // The test exists, but the user hasn't submitted it yet
+        if (! $latestResult) {
+            return 0;
         }
 
-        // 3. Count total questions directly from the saved snapshot to guarantee 100% accuracy
-        $snapshot = $bestResult->answers;
+        $snapshot = $latestResult->answers;
         $questionsData = is_string($snapshot) ? json_decode($snapshot, true) : json_decode(json_encode($snapshot), true);
         $totalQuestions = is_array($questionsData) ? count($questionsData) : 0;
+        $totalQuestions = $totalQuestions ?: (int) $latestResult->total_questions;
 
-        // Emergency fallback just in case the snapshot is empty
         if ($totalQuestions === 0) {
-            $totalQuestions = Question::where('test_id', $bestResult->test_id)->count();
+            $totalQuestions = Question::where('test_id', $latestResult->test_id)->count();
         }
 
         if ($totalQuestions === 0) {
-            return 0; // Prevent divide-by-zero errors
+            return 0;
         }
 
-        // 4. Calculate points (e.g., 8 / 10 = 0.80 * 30 = 24)
-        $percentage = $bestResult->score / $totalQuestions;
+        $percentage = $latestResult->score / $totalQuestions;
 
         return round($percentage * 30);
     }

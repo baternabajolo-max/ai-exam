@@ -48,7 +48,7 @@ class ItemAnalysisControllerTest extends TestCase
             ->assertSee('overflow-y: auto;', false)
             ->assertSee('data-faculty-exam-option', false)
             ->assertSee('data-course-id="'.$course->id.'"', false)
-            ->assertSee('data-course-id="'.$otherCourse->id.'"', false)
+            ->assertDontSee('data-course-id="'.$otherCourse->id.'"', false)
             ->assertSee($exam->title);
 
         $selectedResponse = $this->actingAs($faculty)

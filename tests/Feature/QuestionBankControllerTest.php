@@ -25,16 +25,21 @@ class QuestionBankControllerTest extends TestCase
     public function test_question_bank_uses_the_program_dropdown_without_a_duplicate_choose_program_button(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
-        Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        Course::create(['name' => 'Information Systems', 'code' => 'IS', 'department_id' => $department->id]);
+        $softwareEngineering = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
+        $informationSystems = Course::create(['name' => 'Information Systems', 'code' => 'IS', 'department_id' => $department->id]);
+        $unassignedCourse = Course::create(['name' => 'Data Science', 'code' => 'DS', 'department_id' => $department->id]);
         $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty->handledCourses()->attach([$softwareEngineering->id, $informationSystems->id]);
 
         $this->actingAs($faculty)
             ->get(route('admin.question-bank.index'))
             ->assertOk()
             ->assertSee('id="faculty-question-course"', false)
-            ->assertSee('id="faculty-question-faculty"', false)
+            ->assertDontSee('id="faculty-question-faculty"', false)
             ->assertSee('Filter by program')
+            ->assertSee($softwareEngineering->name)
+            ->assertSee($informationSystems->name)
+            ->assertDontSee($unassignedCourse->name)
             ->assertDontSee('data-bs-target="#createTopicModal"', false)
             ->assertDontSee('data-focus-program', false)
             ->assertDontSee('> Choose a program</button>', false)
@@ -56,7 +61,11 @@ class QuestionBankControllerTest extends TestCase
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
 
         $response = $this->actingAs($faculty)
             ->post(route('admin.question-bank.topics.store'), [
@@ -84,7 +93,11 @@ class QuestionBankControllerTest extends TestCase
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $topic = $this->createTopic($course, $faculty, 'Network Security');
         $otherDepartment = Department::create(['name' => 'Education', 'code' => 'EDU']);
         $otherCourse = Course::create(['name' => 'Teaching', 'code' => 'TEACH', 'department_id' => $otherDepartment->id]);
@@ -114,7 +127,11 @@ class QuestionBankControllerTest extends TestCase
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $firstTopic = $this->createTopic($course, $faculty, 'Network Security');
         $secondTopic = $this->createTopic($course, $faculty, 'Databases');
 
@@ -143,7 +160,11 @@ class QuestionBankControllerTest extends TestCase
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $historicalTopic = Topic::create([
             'course_id' => $course->id,
             'created_by' => $faculty->id,
@@ -199,7 +220,11 @@ class QuestionBankControllerTest extends TestCase
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $networkTopic = $this->createTopic($course, $faculty, 'Network Security');
         $databaseTopic = $this->createTopic($course, $faculty, 'Databases');
         $networkQuestion = $this->createQuestionBankItem($course, $faculty, $networkTopic, 'Network question?');
@@ -222,7 +247,11 @@ class QuestionBankControllerTest extends TestCase
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $topic = $this->createTopic($course, $faculty, 'Network Security');
         $easyQuestion = $this->createQuestionBankItem($course, $faculty, $topic, 'Easy question?');
         $mediumQuestion = $this->createQuestionBankItem($course, $faculty, $topic, 'Medium question?');
@@ -263,7 +292,11 @@ class QuestionBankControllerTest extends TestCase
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $topic = $this->createTopic($course, $faculty, 'Network Security');
         $item = $this->createQuestionBankItem($course, $faculty, $topic, 'Which protocol secures web traffic?');
         $exam = Exam::create([
@@ -353,7 +386,11 @@ class QuestionBankControllerTest extends TestCase
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $otherFaculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
         $topic = $this->createTopic($course, $faculty, 'Network Security');
         $item = $this->createQuestionBankItem($course, $faculty, $topic, 'Question available for new exams?');
@@ -452,7 +489,11 @@ class QuestionBankControllerTest extends TestCase
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $student = User::factory()->create(['role' => 'student', 'department_id' => $department->id]);
         $topic = $this->createTopic($course, $faculty, 'Network security');
         $item = $this->createQuestionBankItem($course, $faculty, $topic, 'Which choice is correct?');
@@ -559,8 +600,13 @@ class QuestionBankControllerTest extends TestCase
             'name' => 'Question creator',
             'role' => 'admin',
             'department_id' => $department->id,
+            'course_id' => $course->id,
         ]);
-        $peerFaculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $peerFaculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $otherCollege = Department::create(['name' => 'Education', 'code' => 'EDU']);
         $outsideFaculty = User::factory()->create(['role' => 'admin', 'department_id' => $otherCollege->id]);
         $superAdmin = User::factory()->create(['role' => 'super-admin']);
@@ -691,7 +737,11 @@ class QuestionBankControllerTest extends TestCase
         Storage::fake('public');
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $topic = $this->createTopic($course, $faculty, 'Algebra');
         $oldImagePath = 'question-bank-images/old-equation.png';
         Storage::disk('public')->put($oldImagePath, 'old image');
@@ -869,8 +919,16 @@ class QuestionBankControllerTest extends TestCase
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $folderCreator = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $folderCreator = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $topic = $this->createTopic($course, $folderCreator, 'Network security');
         $creatorItem = QuestionBankItem::create([
             'course_id' => $course->id,

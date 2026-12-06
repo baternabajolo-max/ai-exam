@@ -348,7 +348,11 @@ class StudentActivityControllerTest extends TestCase
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
         $otherCourse = Course::create(['name' => 'Information Systems', 'code' => 'IS', 'department_id' => $department->id]);
-        $admin = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $student = User::factory()->create([
             'role' => 'student',
             'department_id' => $department->id,
@@ -470,7 +474,11 @@ class StudentActivityControllerTest extends TestCase
         $otherDepartment = Department::create(['name' => 'Education', 'code' => 'EDU']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
         $otherCourse = Course::create(['name' => 'Teaching', 'code' => 'TEACH', 'department_id' => $otherDepartment->id]);
-        $admin = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $student = User::factory()->create([
             'role' => 'student',
             'department_id' => $department->id,
@@ -569,15 +577,17 @@ class StudentActivityControllerTest extends TestCase
             ->assertRedirect(route('student.dashboard'));
     }
 
-    public function test_admin_result_view_rejects_results_outside_the_selected_student_and_department(): void
+    public function test_admin_result_view_rejects_results_outside_the_faculty_program_student_and_department(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $otherDepartment = Department::create(['name' => 'Education', 'code' => 'EDU']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
+        $unassignedCourse = Course::create(['name' => 'Information Systems', 'code' => 'IS', 'department_id' => $department->id]);
         $foreignCourse = Course::create(['name' => 'Teaching', 'code' => 'TEACH', 'department_id' => $otherDepartment->id]);
         $admin = User::factory()->create(['role' => 'admin', 'department_id' => $department->id, 'course_id' => $course->id]);
         $student = User::factory()->create(['role' => 'student', 'department_id' => $department->id, 'course_id' => $course->id]);
         $otherStudent = User::factory()->create(['role' => 'student', 'department_id' => $department->id, 'course_id' => $course->id]);
+        $unassignedStudent = User::factory()->create(['role' => 'student', 'department_id' => $department->id, 'course_id' => $unassignedCourse->id]);
         $foreignStudent = User::factory()->create(['role' => 'student', 'department_id' => $otherDepartment->id, 'course_id' => $foreignCourse->id]);
         $test = StudentTest::create([
             'title' => 'Normalization Quiz',
@@ -597,12 +607,30 @@ class StudentActivityControllerTest extends TestCase
             'score' => 7,
             'total_questions' => 10,
         ]);
+        $unassignedTest = StudentTest::create([
+            'title' => 'Data Modeling Quiz',
+            'department_id' => $department->id,
+            'course_id' => $unassignedCourse->id,
+            'is_general' => false,
+        ]);
+        $unassignedResult = Result::create([
+            'user_id' => $unassignedStudent->id,
+            'test_id' => $unassignedTest->id,
+            'score' => 8,
+            'total_questions' => 10,
+        ]);
 
         $this->actingAs($admin)
             ->get(route('admin.students.results.show', [
                 'student' => $student,
                 'result' => $otherStudentResult,
             ]))
+            ->assertNotFound();
+
+        $this->get(route('admin.students.results.show', [
+            'student' => $unassignedStudent,
+            'result' => $unassignedResult,
+        ]))
             ->assertNotFound();
 
         $this->get(route('admin.students.results.show', [

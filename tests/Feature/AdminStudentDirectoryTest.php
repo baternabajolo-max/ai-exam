@@ -2,9 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademicTerm;
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Module;
 use App\Models\Result;
+use App\Models\StudentEnrollment;
+use App\Models\Subtopic;
 use App\Models\Test as StudentTest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -265,6 +269,140 @@ class AdminStudentDirectoryTest extends TestCase
         $this->actingAs($superAdmin)
             ->get(route('super-admin.students.show', $faculty))
             ->assertNotFound();
+    }
+
+    public function test_student_history_filters_module_quizzes_by_explicit_term_and_module_ids(): void
+    {
+        $department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
+        $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+        $firstTerm = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2025-2026',
+            'status' => AcademicTerm::STATUS_ARCHIVED,
+        ]);
+        $secondTerm = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2026-2027',
+            'status' => AcademicTerm::STATUS_ARCHIVED,
+        ]);
+        $firstTerm->courses()->attach($course);
+        $secondTerm->courses()->attach($course);
+        $firstEnrollment = StudentEnrollment::create([
+            'user_id' => $student->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $firstTerm->id,
+            'status' => StudentEnrollment::STATUS_COMPLETED,
+        ]);
+        $secondEnrollment = StudentEnrollment::create([
+            'user_id' => $student->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $secondTerm->id,
+            'status' => StudentEnrollment::STATUS_COMPLETED,
+        ]);
+        $firstModule = Module::create([
+            'title' => 'Data Systems',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $firstTerm->id,
+            'archived_at' => now(),
+        ]);
+        $secondModule = Module::create([
+            'title' => 'Data Systems',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $secondTerm->id,
+            'archived_at' => now(),
+        ]);
+        $firstSubtopic = Subtopic::create([
+            'module_id' => $firstModule->id,
+            'academic_term_id' => $firstTerm->id,
+            'title' => 'Normalization',
+        ]);
+        $secondSubtopic = Subtopic::create([
+            'module_id' => $secondModule->id,
+            'academic_term_id' => $secondTerm->id,
+            'title' => 'Normalization',
+        ]);
+        $firstQuiz = StudentTest::create([
+            'title' => 'Normalization - Review Quiz',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $firstTerm->id,
+            'subtopic_id' => $firstSubtopic->id,
+            'is_general' => false,
+        ]);
+        $secondQuiz = StudentTest::create([
+            'title' => 'Normalization - Review Quiz',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $secondTerm->id,
+            'subtopic_id' => $secondSubtopic->id,
+            'is_general' => false,
+        ]);
+        $firstResult = Result::create([
+            'user_id' => $student->id,
+            'test_id' => $firstQuiz->id,
+            'academic_term_id' => $firstTerm->id,
+            'student_enrollment_id' => $firstEnrollment->id,
+            'score' => 8,
+            'total_questions' => 10,
+        ]);
+        Result::create([
+            'user_id' => $student->id,
+            'test_id' => $secondQuiz->id,
+            'academic_term_id' => $secondTerm->id,
+            'student_enrollment_id' => $secondEnrollment->id,
+            'score' => 4,
+            'total_questions' => 10,
+        ]);
+        $unassignedModule = Module::create([
+            'title' => 'Legacy Data Systems',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $unassignedSubtopic = Subtopic::create([
+            'module_id' => $unassignedModule->id,
+            'title' => 'Legacy Normalization',
+        ]);
+        $unassignedQuiz = StudentTest::create([
+            'title' => 'Legacy Normalization - Review Quiz',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'subtopic_id' => $unassignedSubtopic->id,
+            'is_general' => false,
+        ]);
+        Result::create([
+            'user_id' => $student->id,
+            'test_id' => $unassignedQuiz->id,
+            'score' => 6,
+            'total_questions' => 10,
+        ]);
+
+        $this->actingAs($superAdmin)
+            ->get(route('super-admin.students.show', [
+                'student' => $student,
+                'academic_year' => '2025-2026',
+                'module_id' => $firstModule->id,
+            ]))
+            ->assertViewHas('moduleQuizHistory', fn ($history): bool => $history->count() === 1
+                && $history->first()->id === $firstResult->id)
+            ->assertViewHas('selectedHistoryAcademicYear', '2025-2026')
+            ->assertViewHas('selectedHistoryModuleId', $firstModule->id)
+            ->assertSee('Historical Student Records')
+            ->assertSee('Data Systems')
+            ->assertSee('Normalization - Review Quiz');
+
+        $this->get(route('super-admin.students.show', $student))
+            ->assertViewHas('moduleQuizHistory', fn ($history): bool => $history->count() === 3
+                && $history->contains(fn (Result $result): bool => $result->academic_term_id === null));
     }
 
     public function test_faculty_and_super_admin_profiles_show_every_general_test_response(): void

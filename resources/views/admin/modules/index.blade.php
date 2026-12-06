@@ -181,12 +181,27 @@
 </style>
 
 <div class="container pt-2 pb-5 animate-entrance">
+    @if(session('success'))
+        <div class="alert alert-success" role="status">{{ session('success') }}</div>
+    @endif
+    @if($errors->any())
+        <div class="alert alert-danger" role="alert">
+            <ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+        </div>
+    @endif
     
     {{-- Modern Header Section (Flushed UP to remove gap) --}}
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4 pb-3 border-bottom">
         <div>
             <h2 class="fw-extrabold mb-1 text-slate-900 tracking-tightest h3">Modules</h2>
             <p class="text-secondary small mb-0 font-medium">Manage comprehensive learning tracks made up of bite-sized labs.</p>
+            @if($activeTerm)
+                <p class="text-secondary small mb-0 mt-1">Active academic year: <strong>{{ $activeTerm->academic_year }}</strong></p>
+            @elseif($termSetupExists)
+                <p class="text-warning-emphasis small mb-0 mt-1">No active academic term. Content changes are paused until a term is activated.</p>
+            @else
+                <p class="text-secondary small mb-0 mt-1">Academic terms are not configured yet. New modules will remain unassigned legacy content.</p>
+            @endif
         </div>
         <div class="d-flex flex-wrap gap-2">
             @if($courses->count() >= 2)
@@ -203,12 +218,19 @@
                     <ul class="dropdown-menu dropdown-menu-end shadow" aria-labelledby="chooseCourseDropdown">
                         <li>
                             <a class="dropdown-item {{ $selectedCourseId === null ? 'active' : '' }}"
-                               href="{{ route('admin.modules.index') }}">All programs</a>
+                               href="{{ route('admin.modules.index', array_filter([
+                                    'academic_term_id' => $selectedAcademicTermId,
+                                    'status' => $moduleStatus,
+                               ])) }}">All programs</a>
                         </li>
                         @foreach($courses as $course)
                             <li>
                                 <a class="dropdown-item {{ $selectedCourseId === $course->id ? 'active' : '' }}"
-                                   href="{{ route('admin.modules.index', ['course_id' => $course->id]) }}">
+                                   href="{{ route('admin.modules.index', array_filter([
+                                        'course_id' => $course->id,
+                                        'academic_term_id' => $selectedAcademicTermId,
+                                        'status' => $moduleStatus,
+                                   ])) }}">
                                     {{ $course->name }}
                                 </a>
                             </li>
@@ -216,7 +238,7 @@
                     </ul>
                 </div>
             @endif
-            @if($courses->isNotEmpty())
+            @if($courses->isNotEmpty() && ($activeTerm || !$termSetupExists))
                 <button class="btn btn-burgundy-gold fw-bold px-4 py-2.5 rounded-pill d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#createModuleModal">
                     <i class="bi bi-plus-lg text-warning"></i>
                     <span>Add New Module</span>
@@ -225,15 +247,59 @@
         </div>
     </div>
 
+    <form method="GET" action="{{ route('admin.modules.index') }}" class="row g-2 align-items-end mb-4">
+        @if($selectedCourseId !== null)
+            <input type="hidden" name="course_id" value="{{ $selectedCourseId }}">
+        @endif
+        <div class="col-sm-5 col-lg-4">
+            <label for="moduleAcademicTerm" class="form-label small fw-semibold mb-1">Academic term</label>
+            <select id="moduleAcademicTerm" name="academic_term_id" class="form-select">
+                <option value="">Current term and legacy modules</option>
+                @foreach($terms as $term)
+                    <option value="{{ $term->id }}" @selected($selectedAcademicTermId === $term->id)>
+                        {{ $term->academic_year }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
+        <div class="col-sm-4 col-lg-3">
+            <label for="moduleStatus" class="form-label small fw-semibold mb-1">Module status</label>
+            <select id="moduleStatus" name="status" class="form-select">
+                <option value="active" @selected($moduleStatus === 'active')>Active</option>
+                <option value="archived" @selected($moduleStatus === 'archived')>Archived</option>
+                <option value="all" @selected($moduleStatus === 'all')>All</option>
+            </select>
+        </div>
+        <div class="col-sm-3 col-lg-2">
+            <button type="submit" class="btn btn-outline-dark w-100">Apply filters</button>
+        </div>
+    </form>
+
     {{-- Modules Grid with 3D Perspective Scene --}}
     <div class="modules-grid modules-perspective-scene">
         @forelse($modules ?? [] as $module)
             <div class="module-card-3d">
                 
-                {{-- Absolute Delete Button triggering Dialog Modal --}}
-                <button type="button" class="delete-btn-absolute shadow-sm" data-bs-toggle="modal" data-bs-target="#deleteModuleModal{{ $module->id }}" onclick="event.preventDefault(); event.stopPropagation();" title="Delete Module">
-                    <i class="bi bi-x-lg"></i>
-                </button>
+                <div class="position-absolute top-0 end-0 d-flex gap-2 p-3" style="z-index: 10;">
+                    @if($activeTerm && $module->academic_term_id !== $activeTerm->id && in_array($module->course_id, $copyAvailableCourseIds, true))
+                        <form action="{{ route('admin.modules.copy', $module) }}" method="POST" class="m-0">
+                            @csrf
+                            <button type="submit" class="btn btn-sm btn-success rounded-circle shadow-sm" aria-label="Copy {{ $module->title }} into the active term" title="Copy to active term">
+                                <i class="bi bi-copy"></i>
+                            </button>
+                        </form>
+                    @endif
+                    @if($module->archived_at === null)
+                        <a href="{{ route('admin.modules.edit', $module) }}" class="btn btn-sm btn-light rounded-circle shadow-sm" aria-label="Edit {{ $module->title }}" title="Edit module"><i class="bi bi-pencil"></i></a>
+                        <form action="{{ route('admin.modules.archive', $module) }}" method="POST" class="m-0">
+                            @csrf
+                            <button type="submit" class="btn btn-sm btn-warning rounded-circle shadow-sm" aria-label="Archive {{ $module->title }}" title="Archive module"><i class="bi bi-archive"></i></button>
+                        </form>
+                        <button type="button" class="btn btn-sm btn-danger rounded-circle shadow-sm" data-bs-toggle="modal" data-bs-target="#deleteModuleModal{{ $module->id }}" aria-label="Delete {{ $module->title }}" title="Delete empty module">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    @endif
+                </div>
 
                 {{-- Entire card links to module detail view --}}
                 <a href="{{ route('admin.modules.show', $module) }}" class="module-card-link text-decoration-none">
@@ -255,6 +321,11 @@
                     <span class="badge rounded-pill {{ $module->course_id ? 'text-bg-primary' : 'text-bg-secondary' }}">
                         {{ $module->course?->name ?? 'Program not assigned' }}
                     </span>
+                    @if($module->academicTerm)
+                        <span class="small text-secondary">{{ $module->academicTerm->academic_year }}</span>
+                    @elseif($module->archived_at)
+                        <span class="small text-secondary">Term not assigned</span>
+                    @endif
                 </div>
             </div>
 
@@ -288,7 +359,7 @@
                     </div>
                     <h5 class="fw-bold text-slate-900 mb-2">Are you sure?</h5>
                     <p class="text-secondary small mb-0 px-2">
-                        This will permanently delete the <strong>{{ $module->title }}</strong> module and all of its associated topic files. This action cannot be undone.
+                        This permanently removes the empty <strong>{{ $module->title }}</strong> module. Modules with assessment or study history must be archived instead.
                     </p>
                 </div>
                 <div class="modal-footer bg-light border-top-0 px-4 pb-4 justify-content-center gap-2">
@@ -304,7 +375,7 @@
 @endforeach
 
 {{-- Create Module Modal with Logo Upload --}}
-@if($courses->isNotEmpty())
+@if($courses->isNotEmpty() && ($activeTerm || !$termSetupExists))
     <div class="modal fade" id="createModuleModal" tabindex="-1" aria-labelledby="createModuleModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">

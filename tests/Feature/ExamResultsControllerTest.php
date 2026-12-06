@@ -14,7 +14,7 @@ class ExamResultsControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
-    public function test_faculty_sees_all_college_programs_and_ranked_results_for_the_selected_exam(): void
+    public function test_faculty_sees_assigned_programs_and_ranked_results_for_the_selected_exam(): void
     {
         [$college, $program] = $this->createProgram('College of Science', 'SCI', 'Biology', 'BIO');
         [, $otherProgram] = $this->createProgram('College of Education', 'EDU', 'Teaching', 'TEACH');
@@ -60,8 +60,8 @@ class ExamResultsControllerTest extends TestCase
             ->assertSee('id="admin-nav-student-search"', false)
             ->assertSee('data-suggestions-url="'.route('admin.students.search-suggestions').'"', false)
             ->assertDontSee('Load examinations')
-            ->assertSee('value="'.$unassignedProgram->id.'"', false)
-            ->assertSee('Bsce')
+            ->assertDontSee('value="'.$unassignedProgram->id.'"', false)
+            ->assertDontSee('Bsce')
             ->assertDontSee('BSCE46')
             ->assertSee($exam->title)
             ->assertSee('About participation rate')
@@ -109,7 +109,7 @@ class ExamResultsControllerTest extends TestCase
             ->assertDontSee('Avery Student');
     }
 
-    public function test_faculty_can_open_unassigned_programs_in_their_college_but_not_other_colleges(): void
+    public function test_faculty_cannot_open_unassigned_or_other_college_programs(): void
     {
         [$college, $program] = $this->createProgram('College of Science', 'SCI', 'Biology', 'BIO');
         [$otherCollege, $otherProgram] = $this->createProgram('College of Education', 'EDU', 'Teaching', 'TEACH');
@@ -140,14 +140,12 @@ class ExamResultsControllerTest extends TestCase
                 'course_id' => $unassignedProgram->id,
                 'test_id' => $unassignedExam->id,
             ]))
-            ->assertOk()
-            ->assertSee($unassignedExam->title)
-            ->assertSee($unassignedStudent->name);
+            ->assertNotFound();
 
         $this->get(route('faculty.results.student', [
             'exam' => $unassignedExam->id,
             'student' => $unassignedStudent->id,
-        ]))->assertOk();
+        ]))->assertNotFound();
 
         $this->get(route('faculty.results.index', ['course_id' => $otherProgram->id]))
             ->assertNotFound();

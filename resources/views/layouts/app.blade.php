@@ -608,6 +608,11 @@
                                         </a>
                                     </li>
                                     <li class="nav-item">
+                                        <a class="nav-link {{ request()->routeIs('super-admin.academic-terms*') ? 'active fw-semibold' : '' }}" href="{{ route('super-admin.academic-terms.index') }}" aria-label="Academic terms" data-sidebar-label="Academic terms">
+                                            <i class="bi bi-calendar3 sidebar-nav-icon" aria-hidden="true"></i><span class="sidebar-nav-label">Academic terms</span>
+                                        </a>
+                                    </li>
+                                    <li class="nav-item">
                                         <a class="nav-link {{ request()->routeIs('super-admin.users*') ? 'active fw-semibold' : '' }}" href="{{ route('super-admin.users.index') }}" aria-label="Faculty" data-sidebar-label="Faculty">
                                             <i class="bi bi-person-badge sidebar-nav-icon" aria-hidden="true"></i><span class="sidebar-nav-label">Faculty</span>
                                         </a>

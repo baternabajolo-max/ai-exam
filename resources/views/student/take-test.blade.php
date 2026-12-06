@@ -347,7 +347,7 @@
                         </a>
                     @else
                         @php
-                            $currentSubtopic = \App\Models\Subtopic::where('title', $test->topic)->first();
+                            $currentSubtopic = $test->subtopic;
                         @endphp
 
                         @if($currentSubtopic)

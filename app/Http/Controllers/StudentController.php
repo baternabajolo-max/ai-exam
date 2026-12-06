@@ -76,12 +76,8 @@ class StudentController extends Controller
             ->orderBy('title')
             ->get();
         $subtopics = $modules->flatMap->subtopics;
-        $subtopicTitles = $subtopics->pluck('title');
-        $subtopicTests = Test::where('department_id', $student->department_id)
-            ->where(function ($query) use ($subtopicTitles) {
-                $query->whereIn('topic', $subtopicTitles)
-                    ->orWhereIn('title', $subtopicTitles->map(fn (string $title): string => $title.' - Review Quiz'));
-            })
+        $subtopicTests = Test::query()
+            ->whereIn('subtopic_id', $subtopics->pluck('id'))
             ->withCount('questions')
             ->get();
         $latestScores = Result::where('user_id', $student->id)
@@ -92,7 +88,7 @@ class StudentController extends Controller
             ->groupBy('test_id')
             ->map(fn ($results): int => (int) $results->first()->score);
         $completedSubtopics = $subtopics->filter(function ($subtopic) use ($subtopicTests, $latestScores): bool {
-            $tests = $subtopicTests->filter(fn (Test $test): bool => $test->topic === $subtopic->title || $test->title === $subtopic->title.' - Review Quiz');
+            $tests = $subtopicTests->where('subtopic_id', $subtopic->id);
             $latestPoints = $tests->max(function (Test $test) use ($latestScores): int {
                 $questions = max(0, (int) $test->questions_count);
                 $score = (int) ($latestScores[$test->id] ?? 0);
@@ -158,7 +154,7 @@ class StudentController extends Controller
             ->first();
         $weakestModuleRecord = $weakestModule === null
             ? null
-            : $modules->first(fn (Module $module): bool => $module->title === $weakestModule['module']);
+            : $modules->first(fn (Module $module): bool => $module->id === $weakestModule['module_id']);
 
         return view('student.dashboard', compact(
             'student',

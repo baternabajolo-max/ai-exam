@@ -11,7 +11,9 @@ use App\Models\Topic;
 use App\Models\User;
 use App\Notifications\FacultyExamApprovalDecisionNotification;
 use App\Notifications\FacultyExamApprovalRequestedNotification;
+use App\Services\AiService;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Mockery\MockInterface;
 use Tests\TestCase;
 
 class TestControllerTest extends TestCase
@@ -136,14 +138,54 @@ class TestControllerTest extends TestCase
             ->assertSee($faculty->name);
     }
 
-    public function test_faculty_can_prepare_an_exam_from_any_program_in_their_college(): void
+    public function test_faculty_cannot_generate_questions_for_an_unassigned_program(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $assignedCourse = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $unassignedCourse = Course::create([
+            'name' => 'Information Systems',
+            'code' => 'IS',
+            'department_id' => $department->id,
+        ]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $assignedCourse->id,
+        ]);
+        $this->mock(AiService::class, function (MockInterface $mock): void {
+            $mock->shouldNotReceive('generateTestQuestions');
+        });
+
+        $this->actingAs($faculty)
+            ->post(route('admin.tests.store'), [
+                'course_id' => $unassignedCourse->id,
+                'title' => 'Network Security',
+                'topic' => 'Network security',
+                'question_count' => 5,
+                'difficulty' => 'medium',
+            ])
+            ->assertNotFound();
+
+        $this->assertDatabaseCount('question_bank_items', 0);
+    }
+
+    public function test_faculty_can_prepare_an_exam_from_assigned_programs_in_their_college(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $otherDepartment = Department::create(['name' => 'Education', 'code' => 'EDU']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
         $anotherSameCollegeCourse = Course::create(['name' => 'Computer Science', 'code' => 'CS', 'department_id' => $department->id]);
         $otherCourse = Course::create(['name' => 'Teaching', 'code' => 'TEACH', 'department_id' => $otherDepartment->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $faculty->handledCourses()->attach($anotherSameCollegeCourse->id);
         $otherFaculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
         $ownItem = QuestionBankItem::create([
             'course_id' => $course->id,
@@ -207,7 +249,11 @@ class TestControllerTest extends TestCase
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $activeItem = QuestionBankItem::create([
             'course_id' => $course->id,
             'author_id' => $faculty->id,
@@ -247,23 +293,35 @@ class TestControllerTest extends TestCase
         $this->assertDatabaseMissing('tests', ['title' => 'Exam with disabled question']);
     }
 
-    public function test_faculty_can_submit_an_exam_for_any_program_in_their_college(): void
+    public function test_faculty_can_submit_an_exam_only_for_assigned_programs(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
         $anotherCourse = Course::create(['name' => 'Computer Science', 'code' => 'CS', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $item = QuestionBankItem::create([
+            'course_id' => $course->id,
+            'author_id' => $faculty->id,
+            'question' => 'Question in my assigned program?',
+            'options' => ['A', 'B', 'C', 'D'],
+            'correct_answer' => 'A',
+        ]);
+        $unassignedItem = QuestionBankItem::create([
             'course_id' => $anotherCourse->id,
             'author_id' => $faculty->id,
-            'question' => 'Question in another program in my college?',
+            'question' => 'Question in an unassigned program?',
             'options' => ['A', 'B', 'C', 'D'],
             'correct_answer' => 'A',
         ]);
 
         $this->actingAs($faculty)
             ->post(route('admin.tests.store-manual'), [
-                'course_id' => $anotherCourse->id,
-                'title' => 'College-wide program exam',
+                'course_id' => $course->id,
+                'title' => 'Assigned program exam',
                 'topic' => 'Topic',
                 'available_from' => now()->addDay()->toDateTimeLocalString(),
                 'time_limit' => 60,
@@ -274,9 +332,20 @@ class TestControllerTest extends TestCase
             ->assertSessionHas('success', 'Examination request submitted for Admin approval.');
 
         $this->assertDatabaseHas('tests', [
-            'title' => 'College-wide program exam',
-            'course_id' => $anotherCourse->id,
+            'title' => 'Assigned program exam',
+            'course_id' => $course->id,
         ]);
+
+        $this->post(route('admin.tests.store-manual'), [
+            'course_id' => $anotherCourse->id,
+            'title' => 'Unassigned program exam',
+            'topic' => 'Topic',
+            'available_from' => now()->addDay()->toDateTimeLocalString(),
+            'time_limit' => 60,
+            'question_count' => 1,
+            'question_bank_item_ids' => [$unassignedItem->id],
+        ])->assertNotFound();
+        $this->assertDatabaseMissing('tests', ['title' => 'Unassigned program exam']);
     }
 
     public function test_faculty_cannot_submit_an_exam_for_a_program_outside_their_college(): void
@@ -284,7 +353,10 @@ class TestControllerTest extends TestCase
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $otherDepartment = Department::create(['name' => 'Education', 'code' => 'EDU']);
         $course = Course::create(['name' => 'Teaching', 'code' => 'TEACH', 'department_id' => $otherDepartment->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+        ]);
         $faculty->handledCourses()->attach($course);
         $item = QuestionBankItem::create([
             'course_id' => $course->id,
@@ -323,7 +395,7 @@ class TestControllerTest extends TestCase
         $this->assertDatabaseMissing('tests', ['title' => 'Outside college exam']);
     }
 
-    public function test_faculty_exam_list_is_scoped_and_filtered_by_college(): void
+    public function test_faculty_exam_list_is_scoped_and_filtered_by_assigned_program(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $firstCourse = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
@@ -331,7 +403,12 @@ class TestControllerTest extends TestCase
         $thirdCourse = Course::create(['name' => 'Information Systems', 'code' => 'IS', 'department_id' => $department->id]);
         $otherDepartment = Department::create(['name' => 'Education', 'code' => 'EDU']);
         $otherCourse = Course::create(['name' => 'Teaching', 'code' => 'TEACH', 'department_id' => $otherDepartment->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $firstCourse->id,
+        ]);
+        $faculty->handledCourses()->attach([$secondCourse->id, $thirdCourse->id]);
         $admin = User::factory()->create(['role' => 'super-admin']);
 
         foreach (range(1, 11) as $examNumber) {
@@ -393,7 +470,7 @@ class TestControllerTest extends TestCase
             ->assertDontSee('Program: Software Engineering')
             ->assertDontSee('Other college exam')
             ->assertDontSee('College: Computing')
-            ->assertSee('All programs in your college')
+            ->assertSee('All assigned programs')
             ->assertSee(route('admin.tests.index', ['view_all' => 1]), false);
 
         $this->get(route('admin.tests.index', ['view_all' => 1]))
@@ -530,7 +607,11 @@ class TestControllerTest extends TestCase
         $this->travelTo('2026-03-20 10:00:00');
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $questionOwner = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
         $admin = User::factory()->create(['role' => 'super-admin']);
         $topic = Topic::create([
@@ -611,7 +692,11 @@ class TestControllerTest extends TestCase
         $this->travelTo('2026-03-20 10:00:00');
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $otherFaculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
         $admin = User::factory()->create(['role' => 'super-admin']);
         $networkTopic = Topic::create([
@@ -726,7 +811,11 @@ class TestControllerTest extends TestCase
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
         $admin = User::factory()->create(['role' => 'super-admin']);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $item = QuestionBankItem::create([
             'course_id' => $course->id,
             'author_id' => $faculty->id,
@@ -756,7 +845,11 @@ class TestControllerTest extends TestCase
         $this->travelTo('2026-03-20 10:00:00');
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $topic = Topic::create([
             'course_id' => $course->id,
             'created_by' => $faculty->id,
@@ -793,7 +886,11 @@ class TestControllerTest extends TestCase
         $this->travelTo('2026-03-20 10:00:00');
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $item = QuestionBankItem::create([
             'course_id' => $course->id,
             'author_id' => $faculty->id,
@@ -830,7 +927,11 @@ class TestControllerTest extends TestCase
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $exam = Exam::create([
             'title' => 'Published examination',
             'topic' => 'Topic',
@@ -1104,7 +1205,11 @@ class TestControllerTest extends TestCase
         $this->travelTo('2026-03-20 10:00:00');
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $admin = User::factory()->create(['role' => 'super-admin']);
         $item = QuestionBankItem::create([
             'course_id' => $course->id,
@@ -1178,8 +1283,16 @@ class TestControllerTest extends TestCase
         $this->travelTo('2026-03-20 10:00:00');
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
-        $otherFaculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $otherFaculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $futureExam = Exam::create([
             'title' => 'Another faculty future exam',
             'topic' => 'Topic',
@@ -1246,7 +1359,11 @@ class TestControllerTest extends TestCase
         $this->travelTo('2026-03-20 10:00:00');
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $exam = Exam::create([
             'title' => 'Future exam to delete',
             'topic' => 'Topic',
@@ -1272,7 +1389,11 @@ class TestControllerTest extends TestCase
     {
         $department = Department::create(['name' => 'College of Engineering', 'code' => 'COE']);
         $course = Course::create(['name' => 'Civil Engineering', 'code' => 'CE', 'department_id' => $department->id]);
-        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $item = QuestionBankItem::create([
             'course_id' => $course->id,
             'author_id' => $faculty->id,

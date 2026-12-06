@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AcademicTerm;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\Question;
@@ -91,6 +92,7 @@ class QuestionBankController extends Controller
                 ? collect()
                 : Course::query()
                     ->where('department_id', $user->department_id)
+                    ->whereIn('id', $user->managedCourseIds())
                     ->orderBy('name')
                     ->get(['id', 'name', 'department_id']);
         }
@@ -119,8 +121,8 @@ class QuestionBankController extends Controller
             : $filterFaculty->firstWhere('id', $selectedFacultyId);
         $canFlagQuestions = $readOnly || (
             $user->role === 'admin'
-            && $user->department_id !== null
-            && $course?->department_id === $user->department_id
+            && $course !== null
+            && $user->managesCourse((int) $course->id)
         );
         abort_if($selectedCourseId !== null && ! $courses->contains('id', $selectedCourseId), 404);
         abort_if($readOnly && $selectedCourseId !== null && $selectedDepartmentId === null, 404);
@@ -134,11 +136,21 @@ class QuestionBankController extends Controller
         $selectedHealth = $validated['health'] ?? 'all';
         abort_if($selectedTopicId !== null && $selectedCourseId === null, 404);
 
+        $activeTerm = $user->role === 'admin' && $user->department_id !== null
+            ? AcademicTerm::query()
+                ->where('department_id', $user->department_id)
+                ->where('status', AcademicTerm::STATUS_ACTIVE)
+                ->first()
+            : null;
         $topics = $selectedCourseId === null
             ? collect()
             : Topic::query()
                 ->where('course_id', $selectedCourseId)
                 ->where('is_folder', true)
+                ->when($activeTerm !== null, fn ($query) => $query
+                    ->where(fn ($termQuery) => $termQuery
+                        ->whereNull('academic_term_id')
+                        ->orWhere('academic_term_id', $activeTerm->id)))
                 ->with('createdBy:id,name')
                 ->withCount([
                     'bankItems as questions_count' => fn ($query) => $query
@@ -237,6 +249,23 @@ class QuestionBankController extends Controller
         ]);
         $courseId = (int) $validated['course_id'];
         $this->ensureFacultyCanUseCourse($faculty, $courseId);
+        $activeTerm = $faculty->department_id === null
+            ? null
+            : AcademicTerm::query()
+                ->where('department_id', $faculty->department_id)
+                ->where('status', AcademicTerm::STATUS_ACTIVE)
+                ->first();
+        $termSetupExists = $faculty->department_id !== null
+            && AcademicTerm::query()->where('department_id', $faculty->department_id)->exists();
+        if ($activeTerm === null && $termSetupExists) {
+            throw ValidationException::withMessages([
+                'academic_term' => 'Create and activate an academic term before adding question-bank topics.',
+            ]);
+        }
+        abort_unless(
+            $activeTerm === null || $activeTerm->courses()->where('courses.id', $courseId)->exists(),
+            404,
+        );
 
         $name = trim($validated['name']);
         if ($name === '') {
@@ -249,6 +278,8 @@ class QuestionBankController extends Controller
         if (
             Topic::query()
                 ->where('course_id', $courseId)
+                ->when($activeTerm !== null, fn ($query) => $query->where('academic_term_id', $activeTerm->id))
+                ->when($activeTerm === null, fn ($query) => $query->whereNull('academic_term_id'))
                 ->where('is_folder', true)
                 ->where('name_key', $nameKey)
                 ->exists()
@@ -260,6 +291,7 @@ class QuestionBankController extends Controller
 
         $topic = Topic::create([
             'course_id' => $courseId,
+            'academic_term_id' => $activeTerm?->id,
             'created_by' => $faculty->id,
             'is_folder' => true,
             'name' => $name,
@@ -273,6 +305,22 @@ class QuestionBankController extends Controller
     public function updateTopic(Request $request, Topic $topic): RedirectResponse
     {
         $this->ensureFacultyOwnsTopic($request->user(), $topic);
+        $activeTerm = AcademicTerm::query()
+            ->where('department_id', $request->user()->department_id)
+            ->where('status', AcademicTerm::STATUS_ACTIVE)
+            ->first();
+        $termSetupExists = AcademicTerm::query()
+            ->where('department_id', $request->user()->department_id)
+            ->exists();
+        if ($activeTerm === null && $termSetupExists) {
+            throw ValidationException::withMessages([
+                'academic_term' => 'Activate an academic term before editing question-bank topics.',
+            ]);
+        }
+        abort_unless(
+            $activeTerm === null || $activeTerm->courses()->where('courses.id', $topic->course_id)->exists(),
+            404,
+        );
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
         ]);
@@ -284,9 +332,12 @@ class QuestionBankController extends Controller
         }
 
         $nameKey = mb_strtolower($name, 'UTF-8');
+        $targetTermId = $topic->academic_term_id ?? $activeTerm?->id;
         if (
             Topic::query()
                 ->where('course_id', $topic->course_id)
+                ->when($targetTermId !== null, fn ($query) => $query->where('academic_term_id', $targetTermId))
+                ->when($targetTermId === null, fn ($query) => $query->whereNull('academic_term_id'))
                 ->where('is_folder', true)
                 ->where('name_key', $nameKey)
                 ->where('id', '!=', $topic->id)
@@ -297,8 +348,9 @@ class QuestionBankController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($topic, $name): void {
+        DB::transaction(function () use ($topic, $name, $activeTerm): void {
             $topic->name = $name;
+            $topic->academic_term_id ??= $activeTerm?->id;
             $topic->save();
             $topic->bankItems()->update(['topic' => $name]);
         });
@@ -517,15 +569,7 @@ class QuestionBankController extends Controller
 
     private function ensureFacultyCanUseCourse(User $faculty, int $courseId): void
     {
-        abort_unless(
-            $faculty->role === 'admin'
-                && $faculty->department_id !== null
-                && Course::query()
-                    ->whereKey($courseId)
-                    ->where('department_id', $faculty->department_id)
-                    ->exists(),
-            404,
-        );
+        abort_unless($faculty->managesCourse($courseId), 404);
     }
 
     private function storeQuestionImage(UploadedFile $image): string
@@ -554,9 +598,8 @@ class QuestionBankController extends Controller
     {
         abort_unless(
             $faculty->role === 'admin'
-                && $faculty->department_id !== null
                 && $questionBankItem->author_id === $faculty->id
-                && $questionBankItem->course()->where('department_id', $faculty->department_id)->exists(),
+                && $faculty->managesCourse((int) $questionBankItem->course_id),
             404,
         );
     }
@@ -567,10 +610,7 @@ class QuestionBankController extends Controller
             && (int) $questionBankItem->author_id === (int) $user->getKey();
         $isSuperAdmin = $user->role === 'super-admin';
         $isFacultyInSameDepartment = $user->role === 'admin'
-            && $user->department_id !== null
-            && $questionBankItem->course()
-                ->where('department_id', $user->department_id)
-                ->exists();
+            && $user->managesCourse((int) $questionBankItem->course_id);
 
         abort_unless(! $isQuestionAuthor && ($isSuperAdmin || $isFacultyInSameDepartment), 404);
     }
@@ -579,5 +619,12 @@ class QuestionBankController extends Controller
     {
         $this->ensureFacultyCanUseCourse($faculty, $topic->course_id);
         abort_unless($topic->is_folder && $topic->created_by === $faculty->id, 404);
+        if ($topic->academic_term_id !== null) {
+            abort_unless(AcademicTerm::query()
+                ->whereKey($topic->academic_term_id)
+                ->where('department_id', $faculty->department_id)
+                ->where('status', AcademicTerm::STATUS_ACTIVE)
+                ->exists(), 404);
+        }
     }
 }

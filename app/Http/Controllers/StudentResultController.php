@@ -49,10 +49,17 @@ class StudentResultController extends Controller
         $isSuperAdminViewer = $request->user()->role === 'super-admin';
 
         abort_unless(
-            (($isFacultyViewer && $request->user()->department_id === $student->department_id) || $isSuperAdminViewer)
+            (($isFacultyViewer
+                && $student->course_id !== null
+                && $request->user()->managesCourse((int) $student->course_id)) || $isSuperAdminViewer)
             && $student->role === 'student'
             && $result->user_id === $student->id
-            && $result->test()->where('department_id', $student->department_id)->exists(),
+            && $result->test()
+                ->where('department_id', $student->department_id)
+                ->when($isFacultyViewer, fn ($query) => $query
+                    ->where('course_id', $student->course_id)
+                    ->whereIn('course_id', $request->user()->managedCourseIds()))
+                ->exists(),
             404,
         );
 

@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AcademicTerm;
+use App\Models\Department;
 use App\Models\Module;
 use App\Models\Result;
+use App\Models\StudentEnrollment;
 use App\Models\StudentNotification;
 use App\Models\Subtopic;
 use App\Models\Test;
@@ -26,6 +29,7 @@ class AdminController extends Controller
     {
         $user = auth()->user();
         $departmentId = $user->department_id;
+        $managedCourseIds = $user->managedCourseIds();
         $programName = $user->department?->name ?? 'College not assigned';
 
         $validatedPeriod = $request->validate([
@@ -61,26 +65,29 @@ class AdminController extends Controller
             : 'in the last '.$periodDays.' days';
         $periodDateRange = $periodStart->format('M j, Y').' – '.$periodEnd->format('M j, Y');
         $departmentStudents = User::query()
-            ->inFacultyCollege($user)
+            ->inFacultyPrograms($user)
             ->where('role', 'student')
             ->count();
         $departmentStudentQuery = User::query()
-            ->inFacultyCollege($user)
+            ->inFacultyPrograms($user)
             ->where('role', 'student')
-            ->where(function ($query) use ($departmentId, $periodStart, $periodEnd): void {
+            ->where(function ($query) use ($departmentId, $periodStart, $periodEnd, $managedCourseIds): void {
                 $query->whereHas('results', fn ($resultQuery) => $resultQuery
                     ->whereBetween('created_at', [$periodStart, $periodEnd])
                     ->whereHas('test', fn ($testQuery) => $testQuery
-                        ->where('department_id', $departmentId)))
+                        ->where('department_id', $departmentId)
+                        ->whereIn('course_id', $managedCourseIds)))
                     ->orWhereHas('studySessions', fn ($sessionQuery) => $sessionQuery
                         ->whereBetween('started_at', [$periodStart, $periodEnd])
-                        ->where('active_seconds', '>', 0));
+                        ->where('active_seconds', '>', 0)
+                        ->whereHas('module', fn ($moduleQuery) => $moduleQuery
+                            ->whereIn('course_id', $managedCourseIds)));
             });
         $activeStudentsCount = (clone $departmentStudentQuery)->count();
         $inactiveStudentsCount = max(0, $departmentStudents - $activeStudentsCount);
         $studentSearch = trim($request->string('student_search')->toString());
         $matchingStudents = User::query()
-            ->inFacultyCollege($user)
+            ->inFacultyPrograms($user)
             ->where('role', 'student')
             ->when($studentSearch !== '', function ($query) use ($studentSearch) {
                 $query->where(function ($query) use ($studentSearch) {
@@ -95,9 +102,10 @@ class AdminController extends Controller
             ->whereBetween('created_at', [$periodStart, $periodEnd])
             ->whereHas('test', fn ($query) => $query
                 ->where('department_id', $departmentId)
+                ->whereIn('course_id', $managedCourseIds)
                 ->where('is_general', true))
             ->whereHas('user', fn ($query) => $query
-                ->inFacultyCollege($user)
+                ->inFacultyPrograms($user)
                 ->where('role', 'student')
             )
             ->with(['test:id,title', 'user:id,name,email'])
@@ -144,15 +152,18 @@ class AdminController extends Controller
             }
         }
         $studentsWithoutRecentActivity = User::query()
-            ->inFacultyCollege($user)
+            ->inFacultyPrograms($user)
             ->where('role', 'student')
             ->whereDoesntHave('results', fn ($query) => $query
                 ->whereBetween('created_at', [$periodStart, $periodEnd])
                 ->whereHas('test', fn ($testQuery) => $testQuery
-                    ->where('department_id', $departmentId)))
+                    ->where('department_id', $departmentId)
+                    ->whereIn('course_id', $managedCourseIds)))
             ->whereDoesntHave('studySessions', fn ($query) => $query
                 ->whereBetween('started_at', [$periodStart, $periodEnd])
-                ->where('active_seconds', '>', 0))
+                ->where('active_seconds', '>', 0)
+                ->whereHas('module', fn ($moduleQuery) => $moduleQuery
+                    ->whereIn('course_id', $managedCourseIds)))
             ->oldest()
             ->limit(8)
             ->get(['id', 'name', 'email']);
@@ -196,14 +207,14 @@ class AdminController extends Controller
     {
         $admin = auth()->user();
         $pendingStudents = User::query()
-            ->inFacultyCollege($admin)
+            ->inFacultyPrograms($admin)
             ->where('role', 'student')
             ->where('status', 'pending')
             ->with(['department', 'course'])
             ->get();
 
         $approvedStudents = User::query()
-            ->inFacultyCollege($admin)
+            ->inFacultyPrograms($admin)
             ->where('role', 'student')
             ->where('status', 'approved')
             ->with(['department', 'course'])
@@ -234,7 +245,7 @@ class AdminController extends Controller
             });
 
         if ($request->user()->role === 'admin') {
-            $studentQuery->inFacultyCollege($request->user());
+            $studentQuery->inFacultyPrograms($request->user());
         } elseif (isset($validated['college_id'])) {
             $studentQuery->where('department_id', $validated['college_id']);
         }
@@ -270,7 +281,7 @@ class AdminController extends Controller
         $students = $admin->department_id === null
             ? collect()
             : User::query()
-                ->inFacultyCollege($admin)
+                ->inFacultyPrograms($admin)
                 ->where('role', 'student')
                 ->get();
 
@@ -284,7 +295,7 @@ class AdminController extends Controller
         $leaders = $admin->department_id === null
             ? collect()
             : User::query()
-                ->inFacultyCollege($admin)
+                ->inFacultyPrograms($admin)
                 ->where('role', 'student')
                 ->with('department')
                 ->orderByDesc('total_points')
@@ -311,7 +322,9 @@ class AdminController extends Controller
         $actor = $request->user();
         abort_unless(
             $actor->role === 'super-admin'
-                || ($actor->role === 'admin' && (int) $actor->department_id === (int) $test->department_id),
+                || ($actor->role === 'admin'
+                    && (int) $actor->department_id === (int) $test->department_id
+                    && $actor->managesCourse((int) $test->course_id)),
             404,
         );
 
@@ -374,12 +387,51 @@ class AdminController extends Controller
         ]);
     }
 
-    public function approveStudent(User $student)
+    public function approveStudent(User $student): RedirectResponse
     {
         $admin = auth()->user();
         if ($student->department_id === $admin->department_id
+            && $student->course_id !== null
+            && $admin->managesCourse((int) $student->course_id)
             && $student->role === 'student') {
-            $student->update(['status' => 'approved']);
+            $enrollment = DB::transaction(function () use ($student): ?StudentEnrollment {
+                Department::query()
+                    ->whereKey($student->department_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $activeTerm = AcademicTerm::query()
+                    ->where('department_id', $student->department_id)
+                    ->where('status', AcademicTerm::STATUS_ACTIVE)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($activeTerm === null
+                    || ! $activeTerm->courses()->where('courses.id', $student->course_id)->exists()) {
+                    return null;
+                }
+
+                $enrollment = StudentEnrollment::query()->firstOrCreate(
+                    [
+                        'user_id' => $student->id,
+                        'academic_term_id' => $activeTerm->id,
+                    ],
+                    [
+                        'department_id' => $student->department_id,
+                        'course_id' => $student->course_id,
+                        'status' => StudentEnrollment::STATUS_ACTIVE,
+                        'enrolled_at' => now(),
+                    ],
+                );
+                $student->update(['status' => 'approved']);
+
+                return $enrollment;
+            });
+
+            if ($enrollment === null) {
+                return back()->withErrors([
+                    'student' => 'The student cannot be approved until their program is offered in an active academic term.',
+                ]);
+            }
 
             return back()->with('success', 'Student approved successfully.');
         }
@@ -391,6 +443,8 @@ class AdminController extends Controller
     {
         $admin = auth()->user();
         if ($student->department_id === $admin->department_id
+            && $student->course_id !== null
+            && $admin->managesCourse((int) $student->course_id)
             && $student->role === 'student') {
             $student->delete();
 
@@ -465,6 +519,93 @@ class AdminController extends Controller
             'course',
             'achievements' => fn ($query) => $query->wherePivotNotNull('claimed_at'),
         ]);
+        $validatedHistoryFilters = $request->validate([
+            'academic_year' => ['nullable', 'string', 'max:20'],
+            'module_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $selectedHistoryAcademicYear = $validatedHistoryFilters['academic_year'] ?? null;
+        $selectedHistoryModuleId = isset($validatedHistoryFilters['module_id'])
+            ? (int) $validatedHistoryFilters['module_id']
+            : null;
+        $historyTerms = AcademicTerm::query()
+            ->where('department_id', $student->department_id)
+            ->whereHas('results', fn ($query) => $query
+                ->where('user_id', $student->id)
+                ->whereHas('studentEnrollment', fn ($enrollmentQuery) => $enrollmentQuery
+                    ->where('user_id', $student->id)
+                    ->whereColumn('student_enrollments.academic_term_id', 'results.academic_term_id'))
+                ->whereHas('test', fn ($testQuery) => $testQuery
+                    ->where('is_general', false)
+                    ->whereNotNull('subtopic_id')
+                    ->where('department_id', $student->department_id)
+                    ->where('course_id', $student->course_id)
+                    ->whereHas('subtopic.module', fn ($moduleQuery) => $moduleQuery
+                        ->where('department_id', $student->department_id)
+                        ->where('course_id', $student->course_id))))
+            ->orderByDesc('academic_year')
+            ->get(['id', 'academic_year']);
+        $historyModules = Module::query()
+            ->where('department_id', $student->department_id)
+            ->where('course_id', $student->course_id)
+            ->whereHas('subtopics', fn ($query) => $query->whereHas('tests', fn ($testQuery) => $testQuery
+                ->where('is_general', false)
+                ->where('department_id', $student->department_id)
+                ->where('course_id', $student->course_id)
+                ->whereHas('subtopic.module', fn ($moduleQuery) => $moduleQuery
+                    ->where('department_id', $student->department_id)
+                    ->where('course_id', $student->course_id))
+                ->whereHas('results', fn ($resultQuery) => $resultQuery
+                    ->where('user_id', $student->id)
+                    ->where(function ($ownershipQuery) use ($student): void {
+                        $ownershipQuery
+                            ->where(function ($legacyQuery): void {
+                                $legacyQuery->whereNull('academic_term_id')
+                                    ->whereNull('student_enrollment_id');
+                            })
+                            ->orWhereHas('studentEnrollment', fn ($enrollmentQuery) => $enrollmentQuery
+                                ->where('user_id', $student->id)
+                                ->whereColumn('student_enrollments.academic_term_id', 'results.academic_term_id'));
+                    }))))
+            ->with('academicTerm:id,academic_year')
+            ->orderBy('title')
+            ->get(['id', 'title', 'academic_term_id']);
+        $moduleQuizHistory = Result::query()
+            ->where('user_id', $student->id)
+            ->where(function ($ownershipQuery) use ($student): void {
+                $ownershipQuery
+                    ->where(function ($legacyQuery): void {
+                        $legacyQuery->whereNull('academic_term_id')
+                            ->whereNull('student_enrollment_id');
+                    })
+                    ->orWhereHas('studentEnrollment', fn ($enrollmentQuery) => $enrollmentQuery
+                        ->where('user_id', $student->id)
+                        ->whereColumn('student_enrollments.academic_term_id', 'results.academic_term_id'));
+            })
+            ->whereHas('test', fn ($query) => $query
+                ->where('is_general', false)
+                ->whereNotNull('subtopic_id')
+                ->where('department_id', $student->department_id)
+                ->where('course_id', $student->course_id)
+                ->whereHas('subtopic.module', fn ($moduleQuery) => $moduleQuery
+                    ->where('department_id', $student->department_id)
+                    ->where('course_id', $student->course_id)))
+            ->when(
+                $selectedHistoryAcademicYear !== null,
+                fn ($query) => $query->whereHas('academicTerm', fn ($termQuery) => $termQuery
+                    ->where('academic_year', $selectedHistoryAcademicYear)),
+            )
+            ->when($selectedHistoryModuleId !== null, fn ($query) => $query->whereHas(
+                'test.subtopic.module',
+                fn ($moduleQuery) => $moduleQuery->whereKey($selectedHistoryModuleId),
+            ))
+            ->with([
+                'academicTerm:id,academic_year',
+                'test.subtopic.module:id,title,academic_term_id',
+                'test.subtopic.module.academicTerm:id,academic_year',
+            ])
+            ->latest('created_at')
+            ->latest('id')
+            ->get();
         $modules = Module::forStudent($student)
             ->with('subtopics')
             ->orderBy('title')
@@ -543,11 +684,16 @@ class AdminController extends Controller
             ->first();
         $weakestModuleRecord = $weakestModule === null
             ? null
-            : $modules->first(fn (Module $module): bool => $module->title === $weakestModule['module']);
+            : $modules->first(fn (Module $module): bool => $module->id === $weakestModule['module_id']);
 
         return view('admin.students.show', compact(
             'student',
             'modules',
+            'historyTerms',
+            'historyModules',
+            'moduleQuizHistory',
+            'selectedHistoryAcademicYear',
+            'selectedHistoryModuleId',
             'moduleProgress',
             'generalTestHistory',
             'examHistory',
@@ -598,7 +744,8 @@ class AdminController extends Controller
     {
         abort_unless(
             $student->role === 'student'
-                && $student->department_id === auth()->user()->department_id,
+                && $student->course_id !== null
+                && auth()->user()->managesCourse((int) $student->course_id),
             404,
         );
     }
@@ -714,12 +861,21 @@ class AdminController extends Controller
     private function studentSubtopicPoints(User $student, Subtopic $subtopic): int
     {
         $latestResult = Result::where('user_id', $student->id)
+            ->where(function ($ownershipQuery) use ($student): void {
+                $ownershipQuery
+                    ->where(function ($legacyQuery): void {
+                        $legacyQuery->whereNull('academic_term_id')
+                            ->whereNull('student_enrollment_id');
+                    })
+                    ->orWhereHas('studentEnrollment', fn ($enrollmentQuery) => $enrollmentQuery
+                        ->where('user_id', $student->id)
+                        ->whereColumn('student_enrollments.academic_term_id', 'results.academic_term_id'));
+            })
             ->whereHas('test', fn ($query) => $query
                 ->where('course_id', $student->course_id)
-                ->where(function ($query) use ($subtopic): void {
-                    $query->where('topic', $subtopic->title)
-                        ->orWhere('title', 'like', '%'.$subtopic->title.'%');
-                }))
+                ->where('subtopic_id', $subtopic->id)
+                ->when($subtopic->academic_term_id !== null, fn ($testQuery) => $testQuery
+                    ->where('academic_term_id', $subtopic->academic_term_id)))
             ->latest('created_at')
             ->latest('id')
             ->first();

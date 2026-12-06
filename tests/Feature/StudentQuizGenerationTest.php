@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademicTerm;
+use App\Models\Course;
 use App\Models\Department;
 use App\Models\Module;
 use App\Models\Question;
 use App\Models\Result;
+use App\Models\StudentEnrollment;
 use App\Models\Subtopic;
 use App\Models\Test as StudentTest;
 use App\Models\User;
@@ -609,6 +612,99 @@ class StudentQuizGenerationTest extends TestCase
         $this->assertSame(StudentTest::QUESTION_TYPE_IDENTIFICATION, $firstQuestion->question_type);
         $this->assertSame([], $firstQuestion->options);
         $this->assertSame('PHOTOSYNTHESIS', $firstQuestion->correct_answer);
+    }
+
+    public function test_same_named_review_quizzes_stay_scoped_to_their_subtopic_and_term(): void
+    {
+        $department = Department::create(['name' => 'Science', 'code' => 'SCI']);
+        $course = Course::create(['name' => 'Biology', 'code' => 'BIO', 'department_id' => $department->id]);
+        $oldTerm = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2025-2026',
+            'status' => AcademicTerm::STATUS_ARCHIVED,
+        ]);
+        $activeTerm = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2026-2027',
+            'status' => AcademicTerm::STATUS_ACTIVE,
+        ]);
+        $oldTerm->courses()->attach($course);
+        $activeTerm->courses()->attach($course);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $enrollment = StudentEnrollment::create([
+            'user_id' => $student->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+        ]);
+        $oldModule = Module::create([
+            'title' => 'Cell Biology',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $oldTerm->id,
+            'archived_at' => now(),
+        ]);
+        $activeModule = Module::create([
+            'title' => 'Cell Biology',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+        ]);
+        $oldSubtopic = Subtopic::create([
+            'module_id' => $oldModule->id,
+            'academic_term_id' => $oldTerm->id,
+            'title' => 'Photosynthesis',
+        ]);
+        $activeSubtopic = Subtopic::create([
+            'module_id' => $activeModule->id,
+            'academic_term_id' => $activeTerm->id,
+            'title' => 'Photosynthesis',
+        ]);
+        $oldQuiz = StudentTest::create([
+            'title' => 'Photosynthesis - Review Quiz',
+            'topic' => 'Photosynthesis',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $oldTerm->id,
+            'is_general' => false,
+            'subtopic_id' => $oldSubtopic->id,
+        ]);
+        $activeQuiz = StudentTest::create([
+            'title' => 'Photosynthesis - Review Quiz',
+            'topic' => 'Photosynthesis',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+            'is_general' => false,
+            'subtopic_id' => $activeSubtopic->id,
+        ]);
+
+        foreach ([$oldQuiz, $activeQuiz] as $quiz) {
+            foreach (range(1, 10) as $number) {
+                Question::create([
+                    'test_id' => $quiz->id,
+                    'question' => 'Question '.$number,
+                    'options' => ['A', 'B', 'C', 'D'],
+                    'correct_answer' => 'A',
+                ]);
+            }
+        }
+
+        $this->actingAs($student)
+            ->get(route('student.learn.quiz', $activeSubtopic))
+            ->assertViewHas('test', fn (StudentTest $test): bool => $test->subtopic_id === $activeSubtopic->id
+                && $test->academic_term_id === $activeTerm->id
+                && ! $test->is($oldQuiz));
+
+        $this->assertModelExists($oldQuiz);
+        $this->assertModelExists($activeQuiz);
+        $this->assertSame($activeTerm->id, $enrollment->academic_term_id);
     }
 
     public function test_submitting_a_review_quiz_redirects_to_its_result_without_creating_another_quiz(): void
