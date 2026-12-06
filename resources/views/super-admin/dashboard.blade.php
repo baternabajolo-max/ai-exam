@@ -143,7 +143,7 @@
             </section>
         @endif
 
-        <section class="row row-cols-1 row-cols-sm-2 row-cols-xl-3 g-3 mb-4" aria-label="Institution summary">
+        <section class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3 mb-4" aria-label="Institution summary">
             <div class="col">
                 <article class="system-kpi h-100">
                     <span class="system-kpi-icon"><i class="bi bi-buildings" aria-hidden="true"></i></span>

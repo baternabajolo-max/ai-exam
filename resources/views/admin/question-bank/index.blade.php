@@ -190,11 +190,23 @@
     }
 
     .faculty-question-bank__metric-card {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
         background: var(--bs-tertiary-bg);
         border: 1px solid var(--bs-border-color);
         border-radius: .85rem;
         min-height: 7.25rem;
         padding: 1rem;
+    }
+
+    .faculty-question-bank__metric-grid > .col {
+        display: flex;
+    }
+
+    .faculty-question-bank__metric-heading {
+        align-items: flex-start;
+        min-height: 2.5rem;
     }
 
     .faculty-question-bank__metric-info {
@@ -498,17 +510,7 @@
                                     <option value="{{ $availableCourse->id }}" @selected($selectedCourseId === $availableCourse->id)>{{ $availableCourse->name }}</option>
                                 @endforeach
                             </select>
-                            <label class="visually-hidden" for="faculty-question-faculty">Faculty filter</label>
-                            <select class="form-select form-select-lg" id="faculty-question-faculty" name="faculty_id"
-                                    @disabled($selectedCourseId === null)
-                                    onchange="this.form.submit()">
-                                <option value="">All faculty</option>
-                                @foreach($filterFaculty as $availableFaculty)
-                                    <option value="{{ $availableFaculty->id }}" @selected($selectedFacultyId === $availableFaculty->id)>
-                                        {{ $availableFaculty->name }}
-                                    </option>
-                                @endforeach
-                            </select>
+                                                        </select>
                             @if ($course !== null)
                                 <button class="btn btn-primary btn-lg rounded-pill px-4 faculty-question-bank__add-button ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#createTopicModal">
                                     <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Create Topic
@@ -1048,10 +1050,10 @@
                                     <p class="small text-muted mt-3 mb-0"><strong>Explanation:</strong> {{ $item->explanation }}</p>
                                 @endif
                             </div>
-                            <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3 mb-4">
+                            <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3 mb-4 faculty-question-bank__metric-grid">
                                 <div class="col">
                                     <section class="faculty-question-bank__metric-card h-100">
-                                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                        <div class="faculty-question-bank__metric-heading d-flex justify-content-between gap-2 mb-2">
                                             <h3 class="small fw-semibold mb-0">Quality Status</h3>
                                             <button
                                                 class="faculty-question-bank__metric-info"
@@ -1073,7 +1075,7 @@
                                 </div>
                                 <div class="col">
                                     <section class="faculty-question-bank__metric-card h-100">
-                                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                        <div class="faculty-question-bank__metric-heading d-flex justify-content-between gap-2 mb-2">
                                             <h3 class="small fw-semibold mb-0">Student Pass Rate</h3>
                                             <button
                                                 class="faculty-question-bank__metric-info"
@@ -1097,7 +1099,7 @@
                                 </div>
                                 <div class="col">
                                     <section class="faculty-question-bank__metric-card h-100">
-                                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                        <div class="faculty-question-bank__metric-heading d-flex justify-content-between gap-2 mb-2">
                                             <h3 class="small fw-semibold mb-0">Difficulty Match</h3>
                                             <button
                                                 class="faculty-question-bank__metric-info"
@@ -1125,7 +1127,7 @@
                                 </div>
                                 <div class="col">
                                     <section class="faculty-question-bank__metric-card h-100">
-                                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                        <div class="faculty-question-bank__metric-heading d-flex justify-content-between gap-2 mb-2">
                                             <h3 class="small fw-semibold mb-0">Exam Reuse &amp; Exposure</h3>
                                             <button
                                                 class="faculty-question-bank__metric-info"
