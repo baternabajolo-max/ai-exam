@@ -45,8 +45,12 @@
     .faculty-analysis__modal {
         border: 0;
         border-radius: 1.1rem;
-        max-height: min(90dvh, 42rem);
+        max-height: min(92dvh, 58rem);
         overflow: hidden;
+    }
+
+    .faculty-analysis__question-review-modal {
+        border-radius: .9rem;
     }
 
     .faculty-analysis__modal .modal-header {
@@ -60,6 +64,16 @@
         padding: 1.5rem;
     }
 
+    .faculty-analysis__question-review-modal .modal-header {
+        background: #fff;
+        border-bottom: 1px solid #e8edf5;
+        padding: .75rem 1.25rem;
+    }
+
+    .faculty-analysis__question-review-modal .modal-body {
+        padding: 1rem 1.25rem;
+    }
+
     .faculty-analysis__modal .modal-footer {
         background: #f8fafc;
         border-top: 1px solid #e2e8f0;
@@ -67,7 +81,331 @@
     }
 
     .faculty-analysis__question-dialog {
-        --bs-modal-width: 70rem;
+        --bs-modal-width: 74rem;
+    }
+
+    .faculty-analysis__question-card,
+    .faculty-analysis__response-summary {
+        background: #fff;
+        border: 1px solid #e1e7f2;
+        border-radius: .75rem;
+        box-shadow: 0 .25rem .8rem rgb(15 23 42 / 3%);
+    }
+
+    .faculty-analysis__question-card {
+        background: linear-gradient(145deg, #f9faff, #f2f5fc);
+        padding: .75rem;
+    }
+
+    .faculty-analysis__question-eyebrow {
+        align-items: center;
+        background: #eaf2ff;
+        border: 1px solid #d7e6ff;
+        border-radius: 999px;
+        color: #1762c4;
+        display: inline-flex;
+        font-size: .64rem;
+        gap: .35rem;
+        letter-spacing: .03em;
+        padding: .25rem .55rem;
+    }
+
+    .faculty-analysis__question-layout {
+        align-items: stretch;
+        display: grid;
+        gap: .85rem;
+        grid-template-columns: minmax(0, 1fr) minmax(11rem, 12.75rem);
+    }
+
+    .faculty-analysis__section-label {
+        color: #64748b;
+        font-size: .66rem;
+        font-weight: 800;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+    }
+
+    .faculty-analysis__question-options {
+        display: grid;
+        gap: .08rem;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .faculty-analysis__question-option {
+        border: 1px solid transparent;
+        border-radius: .55rem;
+        color: #334155;
+        padding: .12rem .25rem;
+    }
+
+    .faculty-analysis__answer-key {
+        align-items: flex-start;
+        background: linear-gradient(145deg, #e9f0ff, #dfeaff);
+        border: 1px solid #d3e2ff;
+        border-radius: .8rem;
+        color: #183b78;
+        display: flex;
+        gap: .55rem;
+        height: 100%;
+        padding: .8rem;
+    }
+
+    .faculty-analysis__answer-key-icon {
+        align-items: center;
+        background: #059669;
+        border-radius: 50%;
+        color: #fff;
+        display: inline-flex;
+        flex: 0 0 1.4rem;
+        height: 1.4rem;
+        justify-content: center;
+    }
+
+    .faculty-analysis__answer-key-label {
+        color: #16834f;
+        font-size: .78rem;
+        font-weight: 750;
+    }
+
+    .faculty-analysis__answer-key-value {
+        color: #1e376d;
+        font-size: .82rem;
+        font-weight: 750;
+    }
+
+    .faculty-analysis__response-summary {
+        padding: .7rem .8rem;
+    }
+
+    .faculty-analysis__response-summary-layout {
+        align-items: center;
+        display: grid;
+        gap: 1rem;
+        grid-template-columns: minmax(0, .87fr) minmax(0, 1fr);
+    }
+
+    .faculty-analysis__response-distribution {
+        border-right: 1px solid #e3e8f1;
+        min-width: 0;
+        padding-left: .9rem;
+        padding-right: 1rem;
+    }
+
+    .faculty-analysis__response-chart {
+        align-items: center;
+        display: flex;
+        gap: 2rem;
+        min-width: 0;
+    }
+
+    .faculty-analysis__response-summary-results {
+        min-width: 0;
+        padding-left: .2rem;
+    }
+
+    .faculty-analysis__response-summary-title {
+        font-size: .875rem;
+        line-height: 1.2;
+    }
+
+    .faculty-analysis__response-summary-metrics {
+        display: grid;
+        gap: .45rem;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .faculty-analysis__response-summary-metric {
+        align-items: center;
+        background: #f1f5f9;
+        border: 1px solid #dce3ed;
+        border-radius: .5rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-height: 4.1rem;
+        padding: .55rem .35rem;
+        text-align: center;
+    }
+
+    .faculty-analysis__response-summary-metric[data-result="correct"] {
+        background: #e8f7f0;
+        border-color: #b6e6d1;
+        color: #087443;
+    }
+
+    .faculty-analysis__response-summary-metric[data-result="incorrect"] {
+        background: #fff0f1;
+        border-color: #ffc9ce;
+        color: #be123c;
+    }
+
+    .faculty-analysis__response-summary-metric[data-result="unanswered"] {
+        background: #f0f3fa;
+        border-color: #d7deec;
+        color: #334155;
+    }
+
+    .faculty-analysis__response-summary-count {
+        font-size: 1.25rem;
+        font-variant-numeric: tabular-nums;
+        font-weight: 800;
+        line-height: 1.1;
+    }
+
+    .faculty-analysis__response-summary-label {
+        font-size: .7rem;
+        font-weight: 700;
+        margin-top: .2rem;
+    }
+
+    .faculty-analysis__response-summary-label i {
+        font-size: .65rem;
+        margin-left: .15rem;
+        vertical-align: .04em;
+    }
+
+    .faculty-analysis__student-toolbar {
+        align-items: center;
+        display: grid;
+        gap: .5rem;
+        grid-template-columns: minmax(11rem, 1fr) auto minmax(9rem, 10.125rem);
+        min-height: 3.25rem;
+    }
+
+    .faculty-analysis__student-response-heading h3 {
+        font-size: 1.125rem;
+        line-height: 1.2;
+    }
+
+    .faculty-analysis__student-response-heading > span {
+        font-size: .9rem;
+        line-height: 1.2;
+    }
+
+    .faculty-analysis__student-search {
+        min-width: 0;
+        position: relative;
+    }
+
+    .faculty-analysis__student-search .form-control {
+        border-color: #d8deed;
+        height: 1.9rem;
+        line-height: 1.2;
+        border-radius: 999px;
+        padding: .15rem .6rem .15rem 1.8rem;
+        font-size: .72rem;
+    }
+
+    .faculty-analysis__student-search-icon {
+        color: #64748b;
+        font-size: .72rem;
+        left: .65rem;
+        pointer-events: none;
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+    }
+
+    .faculty-analysis__student-avatar {
+        align-items: center;
+        background: #dbeafe;
+        border-radius: 50%;
+        color: #1d4ed8;
+        display: inline-flex;
+        flex: 0 0 1.65rem;
+        font-size: .75rem;
+        font-weight: 800;
+        height: 1.65rem;
+        justify-content: center;
+        width: 1.65rem;
+    }
+
+    .faculty-analysis__student-responses {
+        border-color: #e0e6f0 !important;
+        border-radius: .7rem !important;
+    }
+
+    .faculty-analysis__student-responses thead th {
+        background: #e9edf8;
+        color: #53617f;
+        font-size: .62rem;
+        font-weight: 800;
+        letter-spacing: .04em;
+        padding: .55rem .9rem;
+        text-transform: uppercase;
+    }
+
+    .faculty-analysis__student-responses tbody td {
+        border-color: #edf0f6;
+        font-size: .76rem;
+        padding: .45rem .9rem;
+    }
+
+    .faculty-analysis__student-responses tbody tr:nth-child(even):not([data-faculty-response-empty]) td {
+        background: #fafbff;
+    }
+
+    .faculty-analysis__student-responses tbody small {
+        font-size: .68rem;
+    }
+
+    .faculty-analysis__student-result-badge {
+        align-items: center;
+        border: 1px solid transparent;
+        border-radius: .55rem;
+        display: inline-flex;
+        font-size: .7rem;
+        font-weight: 750;
+        gap: .3rem;
+        padding: .3rem .55rem;
+        white-space: nowrap;
+    }
+
+    .faculty-analysis__student-result-badge[data-result="correct"] {
+        background: #e8f7f0;
+        border-color: #c6ead9;
+        color: #087443;
+    }
+
+    .faculty-analysis__student-result-badge[data-result="incorrect"] {
+        background: #fff0f1;
+        border-color: #ffd1d5;
+        color: #be123c;
+    }
+
+    .faculty-analysis__student-result-badge[data-result="unanswered"] {
+        background: #eef1f8;
+        border-color: #dce2ee;
+        color: #465579;
+    }
+
+    .faculty-analysis__question-bank-link {
+        align-items: center;
+        background: #eaf2ff;
+        border: 1px solid #d7e6ff;
+        border-radius: .55rem;
+        color: #075be0;
+        display: flex;
+        font-size: .78rem;
+        gap: .45rem;
+        min-height: 2.5rem;
+        padding: .45rem .7rem;
+        text-decoration: none;
+        transition: background-color 140ms ease, border-color 140ms ease;
+    }
+
+    .faculty-analysis__question-bank-link:hover,
+    .faculty-analysis__question-bank-link:focus-visible {
+        background: #dceaff;
+        border-color: #b8d2ff;
+        color: #0649b5;
+    }
+
+    .faculty-analysis__question-bank-link:focus-visible {
+        outline: 2px solid #4f83ef;
+        outline-offset: 2px;
     }
 
     .faculty-analysis__filter-icon {
@@ -148,17 +486,17 @@
 
     .faculty-analysis__student-table th:first-child,
     .faculty-analysis__student-table td:first-child {
-        width: 30%;
+        width: 36%;
     }
 
     .faculty-analysis__student-table th:nth-child(2),
     .faculty-analysis__student-table td:nth-child(2) {
-        width: 46%;
+        width: 38%;
     }
 
     .faculty-analysis__student-table th:last-child,
     .faculty-analysis__student-table td:last-child {
-        width: 24%;
+        width: 26%;
     }
 
     .faculty-analysis__student-responses {
@@ -169,7 +507,6 @@
     }
 
     .faculty-analysis__student-responses thead th {
-        background: #f8fafc;
         position: sticky;
         top: 0;
         z-index: 1;
@@ -177,10 +514,6 @@
 
     .faculty-analysis__student-responses td {
         overflow-wrap: anywhere;
-    }
-
-    .faculty-analysis__student-responses td:last-child .badge {
-        white-space: normal;
     }
 
     .faculty-analysis__percent {
@@ -214,38 +547,85 @@
     .analysis-response-pie {
         border: 1px solid #e2e8f0;
         border-radius: 50%;
-        flex: 0 0 9rem;
-        height: 9rem;
-        width: 9rem;
+        flex: 0 0 5.85rem;
+        height: 5.85rem;
+        width: 5.85rem;
+    }
+
+    .modal.show .analysis-response-pie {
+        animation: faculty-response-chart-enter 560ms cubic-bezier(.2, .75, .25, 1) both;
+    }
+
+    .modal.show .faculty-analysis__response-summary-metric {
+        animation: faculty-response-metric-enter 360ms ease-out both;
+    }
+
+    .modal.show .faculty-analysis__response-summary-metric:nth-child(2) {
+        animation-delay: 45ms;
+    }
+
+    .modal.show .faculty-analysis__response-summary-metric:nth-child(3) {
+        animation-delay: 90ms;
+    }
+
+    @keyframes faculty-response-chart-enter {
+        from {
+            clip-path: circle(0% at 50% 50%);
+            opacity: .7;
+            transform: scale(.86);
+        }
+
+        to {
+            clip-path: circle(50% at 50% 50%);
+            opacity: 1;
+            transform: scale(1);
+        }
+    }
+
+    @keyframes faculty-response-metric-enter {
+        from {
+            opacity: .5;
+            transform: translateY(.35rem);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
     }
 
     .analysis-response-legend {
+        flex: 1 1 0;
         list-style: none;
         margin: 0;
+        max-height: 5.85rem;
+        min-width: 0;
+        overflow-y: auto;
         padding: 0;
-        width: 100%;
+        scrollbar-width: thin;
     }
 
     .analysis-response-legend li {
-        align-items: start;
+        align-items: center;
         border-bottom: 1px solid #e2e8f0;
         display: grid;
-        gap: .5rem .75rem;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 9rem);
-        padding: .5rem 0;
+        gap: .25rem .4rem;
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding: .25rem 0;
     }
 
     .analysis-response-choice {
-        align-items: flex-start;
+        align-items: center;
         background: transparent;
         border: 0;
         border-radius: .4rem;
         color: inherit;
         cursor: pointer;
         display: flex;
-        gap: .5rem;
+        font-size: .72rem;
+        gap: .4rem;
         min-width: 0;
-        padding: .2rem .35rem;
+        padding: 0;
         text-align: left;
         transition: background-color 140ms ease, color 140ms ease;
         width: 100%;
@@ -278,47 +658,34 @@
     }
 
     .analysis-response-count {
-        max-width: 9rem;
+        font-size: .62rem;
         text-align: right;
-        white-space: normal;
-    }
-
-    .faculty-analysis__student-response-header {
-        align-items: center;
-        display: flex;
-        flex-wrap: wrap;
-        gap: .75rem;
-        justify-content: space-between;
+        white-space: nowrap;
     }
 
     .faculty-analysis__student-response-heading {
-        flex: 1 1 12rem;
         min-width: 0;
     }
 
     .faculty-analysis__response-filter-cards {
-        display: grid;
-        flex: 1 1 17rem;
-        gap: .4rem;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        margin-left: auto;
-        max-width: 24rem;
+        display: flex;
+        flex-wrap: nowrap;
+        gap: .25rem;
     }
 
     .faculty-analysis__response-filter-card {
         align-items: center;
-        display: flex;
-        flex-direction: column;
+        display: inline-flex;
         background: #fff;
-        border: 1px solid #cbd5e1;
-        border-radius: .65rem;
+        border: 1px solid #d5dced;
+        border-radius: 999px;
         color: #334155;
         cursor: pointer;
         gap: .15rem;
         justify-content: center;
-        min-height: 3.35rem;
+        min-height: 1.9rem;
         min-width: 0;
-        padding: .35rem .2rem;
+        padding: .2rem .5rem;
         transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
     }
 
@@ -333,9 +700,9 @@
     }
 
     .faculty-analysis__response-filter-card[aria-pressed="true"][data-faculty-result-filter="all"] {
-        background: #eef2ff;
-        border-color: #a5b4fc;
-        color: #3730a3;
+        background: #1768f5;
+        border-color: #1768f5;
+        color: #fff;
     }
 
     .faculty-analysis__response-filter-card[aria-pressed="true"][data-faculty-result-filter="correct"] {
@@ -357,31 +724,22 @@
     }
 
     .faculty-analysis__response-filter-count {
-        font-size: 1rem;
-        font-weight: 800;
-        line-height: 1;
+        font-size: .72rem;
+        font-weight: 750;
+        line-height: 1.2;
     }
 
     .faculty-analysis__response-filter-label {
-        font-size: .62rem;
+        font-size: .72rem;
         font-weight: 700;
-        line-height: 1.15;
-        overflow-wrap: anywhere;
-        text-align: center;
-    }
-
-    @media (max-width: 575.98px) {
-        .faculty-analysis__response-filter-cards {
-            flex-basis: 100%;
-            max-width: none;
-        }
+        line-height: 1.2;
     }
 
     .analysis-response-swatch {
         border-radius: 50%;
-        flex: 0 0 .75rem;
-        height: .75rem;
-        width: .75rem;
+        flex: 0 0 .65rem;
+        height: .65rem;
+        width: .65rem;
     }
 
     .faculty-analysis__review {
@@ -471,25 +829,59 @@
         }
 
         .faculty-analysis__modal .modal-header,
-        .faculty-analysis__modal .modal-body,
-        .faculty-analysis__modal .modal-footer {
+        .faculty-analysis__modal .modal-body {
             padding-left: 1rem;
             padding-right: 1rem;
         }
 
-        .faculty-analysis__modal .modal-footer {
-            align-items: stretch;
-            flex-direction: column-reverse;
+        .faculty-analysis__question-review-modal .modal-header,
+        .faculty-analysis__question-review-modal .modal-body {
+            padding-left: 1.25rem;
+            padding-right: 1.25rem;
+        }
+    }
+
+    @media (max-width: 575.98px) {
+        .faculty-analysis__response-summary-layout {
+            grid-template-columns: minmax(0, 1fr);
         }
 
-        .faculty-analysis__modal .modal-footer .btn {
+        .faculty-analysis__response-distribution {
+            border-bottom: 1px solid #e3e8f1;
+            border-right: 0;
+            padding-bottom: .85rem;
+            padding-left: 0;
+            padding-right: 0;
+        }
+
+        .faculty-analysis__response-chart {
+            gap: 1rem;
+        }
+
+        .faculty-analysis__question-layout,
+        .faculty-analysis__student-toolbar {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .faculty-analysis__student-toolbar {
+            min-height: 0;
+        }
+
+        .faculty-analysis__response-filter-cards {
+            flex-wrap: wrap;
+        }
+
+        .faculty-analysis__response-filter-cards,
+        .faculty-analysis__student-search {
             width: 100%;
         }
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__filter-bar,
     html[data-bs-theme="dark"] .faculty-analysis__table-wrap,
-    html[data-bs-theme="dark"] .faculty-analysis__field {
+    html[data-bs-theme="dark"] .faculty-analysis__field,
+    html[data-bs-theme="dark"] .faculty-analysis__question-card,
+    html[data-bs-theme="dark"] .faculty-analysis__response-summary {
         background: #1e293b;
         border-color: #334155;
     }
@@ -521,6 +913,113 @@
         border-color: #334155;
     }
 
+    html[data-bs-theme="dark"] .faculty-analysis__question-eyebrow {
+        background: #1e3a5f;
+        border-color: #365b89;
+        color: #bfdbfe;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__question-review-modal .modal-header {
+        background: #172033;
+        border-color: #334155;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__question-option {
+        color: #cbd5e1;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__answer-key {
+        background: #1e3a5f;
+        border-color: #365b89;
+        color: #dbeafe;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__answer-key-label {
+        color: #86efac;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__answer-key-value {
+        color: #dbeafe;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__response-distribution {
+        border-color: #334155;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__student-responses {
+        border-color: #334155 !important;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__student-responses thead th {
+        background: #172033;
+        color: #cbd5e1;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__student-responses tbody tr:nth-child(even):not([data-faculty-response-empty]) td {
+        background: #172033;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__student-result-badge[data-result="correct"] {
+        background: #064e3b;
+        border-color: #16a34a;
+        color: #bbf7d0;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__student-result-badge[data-result="incorrect"] {
+        background: #4c0519;
+        border-color: #e11d48;
+        color: #fecdd3;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__student-result-badge[data-result="unanswered"] {
+        background: #172033;
+        border-color: #475569;
+        color: #cbd5e1;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__question-bank-link {
+        background: #1e3a5f;
+        border-color: #365b89;
+        color: #bfdbfe;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__question-bank-link:hover,
+    html[data-bs-theme="dark"] .faculty-analysis__question-bank-link:focus-visible {
+        background: #274c77;
+        border-color: #4b77a8;
+        color: #eff6ff;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__response-summary-metric[data-result="correct"] {
+        background: #064e3b;
+        border-color: #16a34a;
+        color: #bbf7d0;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__response-summary-metric[data-result="incorrect"] {
+        background: #4c0519;
+        border-color: #e11d48;
+        color: #fecdd3;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__response-summary-metric[data-result="unanswered"] {
+        background: #172033;
+        border-color: #475569;
+        color: #cbd5e1;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__student-avatar {
+        background: #1e3a5f;
+        color: #bfdbfe;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .modal.show .analysis-response-pie,
+        .modal.show .faculty-analysis__response-summary-metric {
+            animation: none;
+        }
+    }
+
     html[data-bs-theme="dark"] .faculty-analysis__table {
         --bs-table-bg: #1e293b;
         --bs-table-color: #e2e8f0;
@@ -532,10 +1031,6 @@
         background: #172033;
         border-color: #334155;
         color: #cbd5e1;
-    }
-
-    html[data-bs-theme="dark"] .faculty-analysis__student-responses thead th {
-        background: #172033;
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__table tbody td,
@@ -565,6 +1060,12 @@
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__response-filter-card {
+        background: #1e293b;
+        border-color: #475569;
+        color: #e2e8f0;
+    }
+
+    html[data-bs-theme="dark"] .faculty-analysis__student-search .form-control {
         background: #1e293b;
         border-color: #475569;
         color: #e2e8f0;
@@ -932,202 +1433,259 @@
                                         Review question
                                     </button>
                                     <div class="modal fade" id="facultyQuestionReview{{ $loop->index }}" tabindex="-1" aria-labelledby="facultyQuestionReviewTitle{{ $loop->index }}" aria-hidden="true">
-                                            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-                                                <div class="modal-content faculty-analysis__modal shadow-lg">
-                                                    <div class="modal-header">
-                                                        <div>
-                                                            <span class="faculty-analysis__eyebrow text-primary">Question review</span>
-                                                            <h2 class="modal-title h5 fw-bold mt-1 mb-0" id="facultyQuestionReviewTitle{{ $loop->index }}">Question {{ $loop->iteration }}</h2>
-                                                        </div>
-                                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable faculty-analysis__question-dialog">
+                                            <div class="modal-content faculty-analysis__modal faculty-analysis__question-review-modal shadow-lg">
+                                                <div class="modal-header">
+                                                    <div>
+                                                        <span class="faculty-analysis__eyebrow faculty-analysis__question-eyebrow"><i class="bi bi-bar-chart-fill" aria-hidden="true"></i>QUESTION REVIEW</span>
+                                                        <h2 class="modal-title h5 fw-bold mt-1 mb-0" id="facultyQuestionReviewTitle{{ $loop->index }}">Question {{ $loop->iteration }}</h2>
                                                     </div>
-                                                    <div class="modal-body">
-                                                        <h3 class="h6 fw-semibold text-dark mb-3">{{ $row['question'] }}</h3>
-                                                        @if ($row['total'] > 0)
-                                                            <div class="alert alert-warning">
-                                                                <strong class="d-block mb-1">Latest student attempts</strong>
-                                                                Among {{ $row['total'] }} recorded responses: <strong>{{ $row['correct'] }} correct</strong> and <strong>{{ $row['incorrect'] }} incorrect</strong> ({{ $row['incorrect_percentage'] }}% incorrect).
-                                                                The highlighted choice is the answer key, not an individual student's response.
-                                                                Interpret patterns in context, especially when only a few students responded.
-                                                            </div>
-                                                        @else
-                                                            <section class="faculty-analysis__no-responses mb-3" role="status">
-                                                                <span class="faculty-analysis__no-responses-icon" aria-hidden="true">
-                                                                    <i class="bi bi-hourglass-split"></i>
-                                                                </span>
-                                                                <div>
-                                                                    <h4 class="h6 fw-bold mb-1">No student responses yet</h4>
-                                                                    <p class="small mb-0">Answer counts and individual student records will appear here once students answer this question.</p>
-                                                                </div>
-                                                            </section>
-                                                        @endif
-                                                        @if ($row['most_selected_distractor'])
-                                                            <section class="border rounded-3 bg-light p-3 mb-3">
-                                                                <h4 class="small fw-bold mb-1">Teaching insight</h4>
-                                                                <p class="small mb-0">
-                                                                    Most selected incorrect answer:
-                                                                    <strong>{{ $row['most_selected_distractor']['label'] }}</strong>
-                                                                    ({{ $row['most_selected_distractor']['count'] }} of {{ $row['total'] }} responses).
-                                                                    @if ($row['topic'])
-                                                                        Consider reviewing <strong>{{ $row['topic'] }}</strong> with the class; this pattern may point to a misconception.
-                                                                    @else
-                                                                        Consider reviewing this concept with the class; this pattern may point to a misconception.
-                                                                    @endif
-                                                                </p>
-                                                            </section>
-                                                        @elseif ($row['is_difficult'])
-                                                            <section class="border rounded-3 bg-light p-3 mb-3">
-                                                                <h4 class="small fw-bold mb-1">Teaching follow-up</h4>
-                                                                <p class="small mb-0">Consider revisiting this question's concept with the class. The high miss rate is a prompt to investigate, not a judgment that the item is defective.</p>
-                                                            </section>
-                                                        @endif
-                                                        @if ($row['total'] > 0)
-                                                            @php
-                                                                $responseColors = ['#4f46e5', '#059669', '#d97706', '#e11d48', '#0891b2', '#64748b'];
-                                                                $responseSegments = [];
-                                                                $responseStart = 0;
-                                                                foreach ($row['response_breakdown'] as $responseIndex => $response) {
-                                                                    if ($response['count'] === 0) {
-                                                                        continue;
-                                                                    }
-                                                                    $responseEnd = $responseStart + ($response['count'] / $row['total']) * 100;
-                                                                    $responseSegments[] = $responseColors[$responseIndex % count($responseColors)].' '.$responseStart.'% '.$responseEnd.'%';
-                                                                    $responseStart = $responseEnd;
-                                                                }
-                                                            @endphp
-                                                            <section class="border rounded-3 p-3 mb-3" aria-label="Student answer distribution">
-                                                                <h4 class="small fw-bold mb-3">Student answer distribution</h4>
-                                                                <div class="d-flex flex-column flex-sm-row align-items-center gap-3">
-                                                                    <div
-                                                                        class="analysis-response-pie"
-                                                                        role="img"
-                                                                        aria-label="Pie chart showing answer selections for Question {{ $loop->iteration }}"
-                                                                        style="background: conic-gradient({{ implode(', ', $responseSegments) }});"
-                                                                    ></div>
-                                                                    <ul class="analysis-response-legend">
-                                                                        @foreach ($row['response_breakdown'] as $responseIndex => $response)
-                                                                            <li>
-                                                                                <button
-                                                                                    class="analysis-response-choice"
-                                                                                    type="button"
-                                                                                    data-faculty-answer-filter="{{ $response['label'] }}"
-                                                                                    aria-label="Filter students who chose {{ $response['label'] }}"
-                                                                                    aria-pressed="false"
-                                                                                    @disabled($row['student_responses'] === [])
-                                                                                >
-                                                                                    <span class="analysis-response-swatch" style="background-color: {{ $responseColors[$responseIndex % count($responseColors)] }};" aria-hidden="true"></span>
-                                                                                    <span class="analysis-response-choice__details">
-                                                                                        <span class="analysis-response-choice__label">{{ $response['label'] }}</span>
-                                                                                        @if ($response['is_correct'])
-                                                                                            <span class="badge text-bg-success align-self-start">Answer key</span>
-                                                                                        @endif
-                                                                                    </span>
-                                                                                </button>
-                                                                                <span class="analysis-response-count small text-muted">{{ $response['count'] }} {{ $response['count'] === 1 ? 'response' : 'responses' }} · {{ $response['percentage'] }}%</span>
+                                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                                </div>
+                                                <div class="modal-body">
+                                                    @php
+                                                        $answerKeyLabel = $row['correct_answer'];
+                                                        $answerKey = trim((string) ($row['correct_answer'] ?? ''));
+                                                        foreach ($row['options'] as $optionIndex => $option) {
+                                                            $optionLabel = trim((string) $option);
+                                                            if (
+                                                                $answerKey !== ''
+                                                                && (
+                                                                    strcasecmp($answerKey, $optionLabel) === 0
+                                                                    || (strlen($answerKey) === 1 && strtoupper($answerKey) === chr(65 + $optionIndex))
+                                                                )
+                                                            ) {
+                                                                $answerKeyLabel = $optionLabel;
+                                                                break;
+                                                            }
+                                                        }
+                                                        $studentResponseCount = count($row['student_responses']);
+                                                        $unansweredStudentResponseCount = count(array_filter(
+                                                            $row['student_responses'],
+                                                            fn (array $studentResponse): bool => $studentResponse['answer'] === 'Unanswered',
+                                                        ));
+                                                        $responseFilterCounts = [
+                                                            'all' => $studentResponseCount,
+                                                            'correct' => $row['correct'],
+                                                            'incorrect' => $studentResponseCount - $row['correct'] - $unansweredStudentResponseCount,
+                                                            'unanswered' => $unansweredStudentResponseCount,
+                                                        ];
+                                                        $responseColors = ['#3478f6', '#10a981', '#f59e0b', '#e11d48', '#0891b2', '#64748b'];
+                                                        $responseSegments = [];
+                                                        $responseColorsByIndex = [];
+                                                        $responseColorIndex = 0;
+                                                        $responseStart = 0;
+                                                        foreach ($row['response_breakdown'] as $responseIndex => $response) {
+                                                            if ($response['count'] === 0) {
+                                                                continue;
+                                                            }
+                                                            if ($response['label'] === 'Unanswered') {
+                                                                $responseColor = '#a3b1cf';
+                                                            } else {
+                                                                $responseColor = $responseColors[$responseColorIndex % count($responseColors)];
+                                                                $responseColorIndex++;
+                                                            }
+                                                            $responseColorsByIndex[$responseIndex] = $responseColor;
+                                                            $responseEnd = $row['total'] > 0
+                                                                ? $responseStart + ($response['count'] / $row['total']) * 100
+                                                                : $responseStart;
+                                                            $responseSegments[] = $responseColor.' '.$responseStart.'% '.$responseEnd.'%';
+                                                            $responseStart = $responseEnd;
+                                                        }
+                                                    @endphp
+                                                    <section class="faculty-analysis__question-card mb-2" aria-label="Examination question">
+                                                        <div class="faculty-analysis__question-layout">
+                                                            <div>
+                                                                <span class="faculty-analysis__section-label">Examination question</span>
+                                                                <h3 class="h6 fw-bold mt-1 mb-2">{{ $row['question'] }}</h3>
+                                                                @if ($row['options'] !== [])
+                                                                    <ol class="faculty-analysis__question-options">
+                                                                        @foreach ($row['options'] as $optionIndex => $option)
+                                                                            <li class="faculty-analysis__question-option">
+                                                                                <span class="text-secondary me-1">{{ chr(65 + $optionIndex) }}.</span>{{ $option }}
                                                                             </li>
                                                                         @endforeach
-                                                                    </ul>
-                                                                </div>
-                                                            </section>
-                                                        @endif
-                                                        @if ($row['correct_answer'])
-                                                            <p class="small mb-2"><strong>Answer key:</strong> {{ $row['correct_answer'] }}</p>
-                                                        @endif
-                                                        @if ($row['explanation'])
-                                                            <div class="alert alert-info mb-0">
-                                                                <strong class="d-block mb-1">Explanation</strong>
-                                                                {{ $row['explanation'] }}
+                                                                    </ol>
+                                                                @else
+                                                                    <p class="small text-secondary mb-0">Answer choices are not available for this question.</p>
+                                                                @endif
                                                             </div>
-                                                        @elseif ($row['options'] === [] && ! $row['correct_answer'])
-                                                            <p class="small text-muted mb-0">Question choices and answer details are unavailable for this item.</p>
-                                                        @endif
-                                                        @if ($row['student_responses'] !== [])
-                                                            @php
-                                                                $studentResponseCount = count($row['student_responses']);
-                                                                $unansweredStudentResponseCount = count(array_filter(
-                                                                    $row['student_responses'],
-                                                                    fn (array $studentResponse): bool => $studentResponse['answer'] === 'Unanswered',
-                                                                ));
-                                                                $responseFilterCounts = [
-                                                                    'all' => $studentResponseCount,
-                                                                    'correct' => $row['correct'],
-                                                                    'incorrect' => $studentResponseCount - $row['correct'] - $unansweredStudentResponseCount,
-                                                                    'unanswered' => $unansweredStudentResponseCount,
-                                                                ];
-                                                            @endphp
-                                                            <section class="mt-4" data-faculty-question-review>
-                                                                <div class="faculty-analysis__student-response-header mb-3">
-                                                                    <div class="faculty-analysis__student-response-heading">
-                                                                        <h4 class="h6 fw-bold mb-1">Individual student responses</h4>
-                                                                        <span class="small text-muted">{{ $studentResponseCount }} {{ $studentResponseCount === 1 ? 'student' : 'students' }} · Latest submitted attempt</span>
-                                                                    </div>
-                                                                    <div class="faculty-analysis__response-filter-cards" role="group" aria-label="Filter student responses by result">
-                                                                        <button class="faculty-analysis__response-filter-card" type="button" data-faculty-result-filter="all" aria-pressed="true">
-                                                                            <span class="faculty-analysis__response-filter-count" data-faculty-result-count>{{ $responseFilterCounts['all'] }}</span>
-                                                                            <span class="faculty-analysis__response-filter-label">All</span>
-                                                                        </button>
-                                                                        <button class="faculty-analysis__response-filter-card" type="button" data-faculty-result-filter="correct" aria-pressed="false">
-                                                                            <span class="faculty-analysis__response-filter-count" data-faculty-result-count>{{ $responseFilterCounts['correct'] }}</span>
-                                                                            <span class="faculty-analysis__response-filter-label">Correct</span>
-                                                                        </button>
-                                                                        <button class="faculty-analysis__response-filter-card" type="button" data-faculty-result-filter="incorrect" aria-pressed="false">
-                                                                            <span class="faculty-analysis__response-filter-count" data-faculty-result-count>{{ $responseFilterCounts['incorrect'] }}</span>
-                                                                            <span class="faculty-analysis__response-filter-label">Incorrect</span>
-                                                                        </button>
-                                                                        <button class="faculty-analysis__response-filter-card" type="button" data-faculty-result-filter="unanswered" aria-pressed="false">
-                                                                            <span class="faculty-analysis__response-filter-count" data-faculty-result-count>{{ $responseFilterCounts['unanswered'] }}</span>
-                                                                            <span class="faculty-analysis__response-filter-label">Unanswered</span>
-                                                                        </button>
+                                                            <div>
+                                                                <div class="faculty-analysis__answer-key">
+                                                                    <span class="faculty-analysis__answer-key-icon" aria-hidden="true">
+                                                                        <i class="bi bi-check-lg"></i>
+                                                                    </span>
+                                                                    <div>
+                                                                        <span class="faculty-analysis__answer-key-label d-block mb-1">Correct Answer</span>
+                                                                        <span class="faculty-analysis__answer-key-value">{{ $answerKeyLabel ?: 'Answer key not available' }}</span>
                                                                     </div>
                                                                 </div>
-                                                                <div class="table-responsive border rounded-3 faculty-analysis__student-responses" role="region" aria-label="Individual student responses" tabindex="0">
-                                                                    <table class="table table-sm table-hover align-middle mb-0 faculty-analysis__student-table">
-                                                                        <thead>
-                                                                            <tr><th scope="col">Student</th><th scope="col">Selected answer</th><th scope="col">Result</th></tr>
-                                                                        </thead>
-                                                                        <tbody>
-                                                                            @foreach ($row['student_responses'] as $studentResponse)
-                                                                                <tr
-                                                                                    data-student-answer="{{ $studentResponse['answer'] }}"
-                                                                                    data-student-result="{{ $studentResponse['is_correct'] ? 'correct' : ($studentResponse['answer'] === 'Unanswered' ? 'unanswered' : 'incorrect') }}"
-                                                                                >
-                                                                                    <td>{{ $studentResponse['student_name'] }}</td>
-                                                                                    <td>{{ $studentResponse['answer'] }}</td>
-                                                                                    <td>
-                                                                                        @if ($studentResponse['is_correct'])
-                                                                                            <span class="badge text-bg-success">Correct</span>
-                                                                                        @else
-                                                                                            <span class="badge text-bg-danger">{{ $studentResponse['answer'] === 'Unanswered' ? 'Unanswered' : 'Incorrect' }}</span>
-                                                                                        @endif
-                                                                                    </td>
-                                                                                </tr>
-                                                                            @endforeach
-                                                                            <tr data-faculty-response-empty hidden>
-                                                                                <td colspan="3" class="small text-muted text-center py-3" role="status">No students match these filters.</td>
-                                                                            </tr>
-                                                                        </tbody>
-                                                                    </table>
-                                                                </div>
-                                                                <p class="visually-hidden" data-faculty-response-filter-status aria-live="polite">Showing all student responses.</p>
-                                                            </section>
-                                                        @endif
-                                                        <div class="mt-3">
-                                                            @if ($selectedTest->course_id && $row['topic_id'])
-                                                                <a class="btn btn-outline-primary btn-sm" href="{{ route('admin.question-bank.index', ['course_id' => $selectedTest->course_id, 'topic_id' => $row['topic_id']]) }}">
-                                                                    <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Review related Question Bank topic
-                                                                </a>
-                                                            @else
-                                                                <a class="btn btn-outline-primary btn-sm" href="{{ route('admin.question-bank.index', ['course_id' => $selectedTest->course_id]) }}">
-                                                                    <i class="bi bi-journal-text me-1" aria-hidden="true"></i>Open Question Bank
-                                                                </a>
-                                                            @endif
+                                                            </div>
                                                         </div>
-                                                    </div>
-                                                    <div class="modal-footer">
-                                                        <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Close</button>
+                                                    </section>
+
+                                                    @if ($row['total'] > 0)
+                                                        <section class="faculty-analysis__response-summary mb-2" aria-labelledby="facultyResponseSummary{{ $loop->index }}">
+                                                            <div class="faculty-analysis__response-summary-layout">
+                                                                <div class="faculty-analysis__response-distribution">
+                                                                    <div class="faculty-analysis__response-chart">
+                                                                        <div
+                                                                            class="analysis-response-pie"
+                                                                            role="img"
+                                                                            aria-label="Pie chart showing answer selections for Question {{ $loop->iteration }}"
+                                                                            style="background: conic-gradient({{ implode(', ', $responseSegments) }});"
+                                                                        ></div>
+                                                                        <ul class="analysis-response-legend">
+                                                                            @foreach ($row['response_breakdown'] as $responseIndex => $response)
+                                                                                @continue($response['count'] === 0)
+                                                                                @php
+                                                                                    $responseColor = $responseColorsByIndex[$responseIndex];
+                                                                                @endphp
+                                                                                <li>
+                                                                                    <button
+                                                                                        class="analysis-response-choice"
+                                                                                        type="button"
+                                                                                        data-faculty-answer-filter="{{ $response['label'] }}"
+                                                                                        aria-label="Filter students who chose {{ $response['label'] }}"
+                                                                                        aria-pressed="false"
+                                                                                        @disabled($row['student_responses'] === [])
+                                                                                    >
+                                                                                        <span class="analysis-response-swatch" style="background-color: {{ $responseColor }};" aria-hidden="true"></span>
+                                                                                        <span class="analysis-response-choice__details">
+                                                                                            <span class="analysis-response-choice__label">{{ $response['label'] }}</span>
+                                                                                        </span>
+                                                                                    </button>
+                                                                                    <span class="analysis-response-count small text-muted">{{ $response['count'] }} {{ $response['count'] === 1 ? 'response' : 'responses' }} · {{ $response['percentage'] }}%</span>
+                                                                                </li>
+                                                                            @endforeach
+                                                                        </ul>
+                                                                    </div>
+                                                                </div>
+                                                                <div class="faculty-analysis__response-summary-results">
+                                                                    <h3 class="h6 fw-bold mb-1 faculty-analysis__response-summary-title" id="facultyResponseSummary{{ $loop->index }}">Response Summary</h3>
+                                                                    <div class="faculty-analysis__response-summary-metrics" aria-label="Correct, incorrect, and unanswered response counts">
+                                                                        <div class="faculty-analysis__response-summary-metric" data-result="correct" data-count="{{ $responseFilterCounts['correct'] }}">
+                                                                            <span class="faculty-analysis__response-summary-count">{{ $responseFilterCounts['correct'] }}</span>
+                                                                            <span class="faculty-analysis__response-summary-label">Correct <i class="bi bi-check-circle-fill" aria-hidden="true"></i></span>
+                                                                        </div>
+                                                                        <div class="faculty-analysis__response-summary-metric" data-result="incorrect" data-count="{{ $responseFilterCounts['incorrect'] }}">
+                                                                            <span class="faculty-analysis__response-summary-count">{{ $responseFilterCounts['incorrect'] }}</span>
+                                                                            <span class="faculty-analysis__response-summary-label">Incorrect <i class="bi bi-x-circle-fill" aria-hidden="true"></i></span>
+                                                                        </div>
+                                                                        <div class="faculty-analysis__response-summary-metric" data-result="unanswered" data-count="{{ $responseFilterCounts['unanswered'] }}">
+                                                                            <span class="faculty-analysis__response-summary-count">{{ $responseFilterCounts['unanswered'] }}</span>
+                                                                            <span class="faculty-analysis__response-summary-label">Unanswered <i class="bi bi-dash-circle-fill" aria-hidden="true"></i></span>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </section>
+                                                    @else
+                                                        <section class="faculty-analysis__no-responses mb-3" role="status">
+                                                            <span class="faculty-analysis__no-responses-icon" aria-hidden="true">
+                                                                <i class="bi bi-hourglass-split"></i>
+                                                            </span>
+                                                            <div>
+                                                                <h4 class="h6 fw-bold mb-1">No student responses yet</h4>
+                                                                <p class="small mb-0">Answer counts and individual student records will appear here once students answer this question.</p>
+                                                            </div>
+                                                        </section>
+                                                    @endif
+
+                                                    @if ($row['student_responses'] !== [])
+                                                        <section class="mt-3" data-faculty-question-review>
+                                                            <div class="faculty-analysis__student-toolbar mb-2">
+                                                                <div class="faculty-analysis__student-response-heading">
+                                                                    <h3 class="h6 fw-bold mb-1">Individual Student Responses</h3>
+                                                                    <span class="small text-muted">{{ $studentResponseCount }} {{ $studentResponseCount === 1 ? 'student' : 'students' }} · Latest submitted attempt</span>
+                                                                </div>
+                                                                <div class="faculty-analysis__response-filter-cards" role="group" aria-label="Filter student responses by result">
+                                                                    <button class="faculty-analysis__response-filter-card" type="button" data-faculty-result-filter="all" aria-pressed="true">
+                                                                        <span class="faculty-analysis__response-filter-label">All (<span class="faculty-analysis__response-filter-count" data-faculty-result-count>{{ $responseFilterCounts['all'] }}</span>)</span>
+                                                                    </button>
+                                                                    <button class="faculty-analysis__response-filter-card" type="button" data-faculty-result-filter="correct" aria-pressed="false">
+                                                                        <span class="faculty-analysis__response-filter-label">Correct (<span class="faculty-analysis__response-filter-count" data-faculty-result-count>{{ $responseFilterCounts['correct'] }}</span>)</span>
+                                                                    </button>
+                                                                    <button class="faculty-analysis__response-filter-card" type="button" data-faculty-result-filter="incorrect" aria-pressed="false">
+                                                                        <span class="faculty-analysis__response-filter-label">Incorrect (<span class="faculty-analysis__response-filter-count" data-faculty-result-count>{{ $responseFilterCounts['incorrect'] }}</span>)</span>
+                                                                    </button>
+                                                                    <button class="faculty-analysis__response-filter-card" type="button" data-faculty-result-filter="unanswered" aria-pressed="false">
+                                                                        <span class="faculty-analysis__response-filter-label">Unanswered (<span class="faculty-analysis__response-filter-count" data-faculty-result-count>{{ $responseFilterCounts['unanswered'] }}</span>)</span>
+                                                                    </button>
+                                                                </div>
+                                                                <label class="faculty-analysis__student-search">
+                                                                    <i class="bi bi-search faculty-analysis__student-search-icon" aria-hidden="true"></i>
+                                                                    <span class="visually-hidden">Search students</span>
+                                                                    <input class="form-control form-control-sm" type="search" placeholder="Search student..." data-faculty-student-search>
+                                                                </label>
+                                                            </div>
+                                                            <div class="table-responsive border rounded-3 faculty-analysis__student-responses" role="region" aria-label="Individual student responses" tabindex="0">
+                                                                <table class="table table-sm table-hover align-middle mb-0 faculty-analysis__student-table">
+                                                                    <thead>
+                                                                        <tr><th scope="col">Student</th><th scope="col">Selected answer</th><th scope="col">Result</th></tr>
+                                                                    </thead>
+                                                                    <tbody>
+                                                                        @foreach ($row['student_responses'] as $studentResponse)
+                                                                            @php
+                                                                                $studentResult = $studentResponse['is_correct']
+                                                                                    ? 'correct'
+                                                                                    : ($studentResponse['answer'] === 'Unanswered' ? 'unanswered' : 'incorrect');
+                                                                                $studentSearchText = mb_strtolower(implode(' ', array_filter([
+                                                                                    $studentResponse['student_name'],
+                                                                                    $studentResponse['student_id_number'],
+                                                                                    $studentResponse['answer'],
+                                                                                ])));
+                                                                            @endphp
+                                                                            <tr
+                                                                                data-student-answer="{{ $studentResponse['answer'] }}"
+                                                                                data-student-result="{{ $studentResult }}"
+                                                                                data-student-search="{{ $studentSearchText }}"
+                                                                            >
+                                                                                <td>
+                                                                                    <div class="d-flex align-items-center gap-2">
+                                                                                        <span class="faculty-analysis__student-avatar" aria-hidden="true">{{ strtoupper(substr($studentResponse['student_name'], 0, 1)) }}</span>
+                                                                                        <span class="min-w-0">
+                                                                                            <strong class="d-block">{{ $studentResponse['student_name'] }}</strong>
+                                                                                            <small class="text-muted">{{ $studentResponse['student_id_number'] ?: 'ID not assigned' }}</small>
+                                                                                        </span>
+                                                                                    </div>
+                                                                                </td>
+                                                                                <td>{{ $studentResponse['answer'] === 'Unanswered' ? 'No answer submitted' : $studentResponse['answer'] }}</td>
+                                                                                <td>
+                                                                                    @if ($studentResult === 'correct')
+                                                                                        <span class="faculty-analysis__student-result-badge" data-result="correct"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Correct</span>
+                                                                                    @elseif ($studentResult === 'unanswered')
+                                                                                        <span class="faculty-analysis__student-result-badge" data-result="unanswered"><i class="bi bi-dash-circle-fill" aria-hidden="true"></i>Unanswered</span>
+                                                                                    @else
+                                                                                        <span class="faculty-analysis__student-result-badge" data-result="incorrect"><i class="bi bi-x-circle-fill" aria-hidden="true"></i>Incorrect</span>
+                                                                                    @endif
+                                                                                </td>
+                                                                            </tr>
+                                                                        @endforeach
+                                                                        <tr data-faculty-response-empty hidden>
+                                                                            <td colspan="3" class="small text-muted text-center py-3" role="status">No students match these filters.</td>
+                                                                        </tr>
+                                                                    </tbody>
+                                                                </table>
+                                                            </div>
+                                                            <p class="visually-hidden" data-faculty-response-filter-status aria-live="polite">Showing all student responses.</p>
+                                                        </section>
+                                                    @endif
+
+                                                    <div class="mt-3">
+                                                        @if ($selectedTest->course_id && $row['topic_id'])
+                                                            <a class="faculty-analysis__question-bank-link" href="{{ route('admin.question-bank.index', ['course_id' => $selectedTest->course_id, 'topic_id' => $row['topic_id']]) }}">
+                                                                <i class="bi bi-book" aria-hidden="true"></i>Review related Question Bank topic<i class="bi bi-box-arrow-up-right ms-auto" aria-hidden="true"></i>
+                                                            </a>
+                                                        @else
+                                                            <a class="faculty-analysis__question-bank-link" href="{{ route('admin.question-bank.index', ['course_id' => $selectedTest->course_id]) }}">
+                                                                <i class="bi bi-book" aria-hidden="true"></i>Open Question Bank<i class="bi bi-box-arrow-up-right ms-auto" aria-hidden="true"></i>
+                                                            </a>
+                                                        @endif
                                                     </div>
                                                 </div>
                                             </div>
+                                        </div>
                                     </div>
                                 </td>
                             </tr>
@@ -1158,6 +1716,7 @@
             const studentRows = Array.from(responsePanel.querySelectorAll('[data-student-result]'));
             const emptyMessage = responsePanel.querySelector('[data-faculty-response-empty]');
             const filterStatus = responsePanel.querySelector('[data-faculty-response-filter-status]');
+            const searchInput = responsePanel.querySelector('[data-faculty-student-search]');
 
             if (studentRows.length === 0 || resultButtons.length === 0) {
                 return;
@@ -1165,21 +1724,27 @@
 
             let selectedAnswer = null;
             let selectedResult = 'all';
+            let searchTerm = '';
 
             const updateResponses = () => {
                 const normalizedAnswer = selectedAnswer?.trim().toLowerCase() ?? null;
+                const normalizedSearch = searchTerm.trim().toLowerCase();
                 const answerMatchingRows = studentRows.filter((studentRow) => {
                     const rowAnswer = studentRow.dataset.studentAnswer?.trim().toLowerCase() ?? '';
+                    const rowSearchText = studentRow.dataset.studentSearch?.trim().toLowerCase() ?? '';
 
-                    return normalizedAnswer === null || rowAnswer === normalizedAnswer;
+                    return (normalizedAnswer === null || rowAnswer === normalizedAnswer)
+                        && (normalizedSearch === '' || rowSearchText.includes(normalizedSearch));
                 });
                 let visibleCount = 0;
 
                 studentRows.forEach((studentRow) => {
                     const rowAnswer = studentRow.dataset.studentAnswer?.trim().toLowerCase() ?? '';
+                    const rowSearchText = studentRow.dataset.studentSearch?.trim().toLowerCase() ?? '';
                     const matchesAnswer = normalizedAnswer === null || rowAnswer === normalizedAnswer;
                     const matchesResult = selectedResult === 'all' || studentRow.dataset.studentResult === selectedResult;
-                    const isVisible = matchesAnswer && matchesResult;
+                    const matchesSearch = normalizedSearch === '' || rowSearchText.includes(normalizedSearch);
+                    const isVisible = matchesAnswer && matchesResult && matchesSearch;
 
                     studentRow.hidden = !isVisible;
                     visibleCount += isVisible ? 1 : 0;
@@ -1211,9 +1776,10 @@
 
                 const resultLabel = selectedResult === 'all' ? '' : `${selectedResult} `;
                 const answerLabel = selectedAnswer === null ? '' : ` for "${selectedAnswer}"`;
+                const searchLabel = normalizedSearch === '' ? '' : ` matching "${searchTerm.trim()}"`;
 
                 if (filterStatus) {
-                    filterStatus.textContent = `Showing ${visibleCount} ${resultLabel}response${visibleCount === 1 ? '' : 's'}${answerLabel}.`;
+                    filterStatus.textContent = `Showing ${visibleCount} ${resultLabel}response${visibleCount === 1 ? '' : 's'}${answerLabel}${searchLabel}.`;
                 }
             };
 
@@ -1231,6 +1797,11 @@
                     selectedResult = button.dataset.facultyResultFilter ?? 'all';
                     updateResponses();
                 });
+            });
+
+            searchInput?.addEventListener('input', () => {
+                searchTerm = searchInput.value;
+                updateResponses();
             });
         });
 

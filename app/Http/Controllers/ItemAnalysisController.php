@@ -206,7 +206,7 @@ class ItemAnalysisController extends Controller
     }
 
     /**
-     * @return array<int, array{question: string, question_id: ?int, question_bank_item_id: ?int, topic_id: ?int, topic: ?string, difficulty: ?string, total: int, correct: int, incorrect: int, correct_percentage: int, incorrect_percentage: int, is_difficult: bool, options: array<int, string>, correct_answer: ?string, explanation: ?string, most_selected_distractor: ?array{label: string, count: int, percentage: int, is_correct: bool}, student_responses: array<int, array{student_name: string, answer: string, is_correct: bool}>, response_breakdown: array<int, array{label: string, count: int, percentage: int, is_correct: bool}>}>
+     * @return array<int, array{question: string, question_id: ?int, question_bank_item_id: ?int, topic_id: ?int, topic: ?string, difficulty: ?string, total: int, correct: int, incorrect: int, correct_percentage: int, incorrect_percentage: int, is_difficult: bool, options: array<int, string>, correct_answer: ?string, explanation: ?string, most_selected_distractor: ?array{label: string, count: int, percentage: int, is_correct: bool}, student_responses: array<int, array{student_name: string, student_id_number: ?string, answer: string, is_correct: bool}>, response_breakdown: array<int, array{label: string, count: int, percentage: int, is_correct: bool}>}>
      */
     private function buildAnalysis(Test $test): array
     {
@@ -251,7 +251,7 @@ class ItemAnalysisController extends Controller
 
         foreach (Result::query()
             ->whereIn('id', $latestResultIds)
-            ->with('user:id,name')
+            ->with('user:id,name,student_id_number')
             ->select(['id', 'user_id', 'answers'])
             ->lazyById(100) as $result) {
             foreach ($result->answers ?? [] as $answer) {
@@ -410,6 +410,7 @@ class ItemAnalysisController extends Controller
         $row['response_counts'][$responseKey]['count']++;
         $row['student_responses'][] = [
             'student_name' => $result->user?->name ?? 'Student unavailable',
+            'student_id_number' => $result->user?->student_id_number,
             'answer' => $responseLabel,
             'is_correct' => $isCorrect,
         ];

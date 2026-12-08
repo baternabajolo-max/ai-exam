@@ -237,6 +237,7 @@ class ItemAnalysisControllerTest extends TestCase
         ]);
         $firstStudent = User::factory()->create([
             'name' => 'Student One',
+            'student_id_number' => '2024-12345',
             'role' => 'student',
             'status' => 'approved',
             'department_id' => $department->id,
@@ -360,12 +361,22 @@ class ItemAnalysisControllerTest extends TestCase
             ->assertSee('Most incorrect')
             ->assertSee('Apply Filter')
             ->assertSee('Clear filters')
-            ->assertSee('Student answer distribution')
             ->assertSee('Unanswered')
             ->assertSee('1 response · 33%')
             ->assertSee('modal-xl modal-dialog-centered modal-dialog-scrollable faculty-analysis__question-dialog', false)
             ->assertSee('max-height: min(24rem, 45dvh);', false)
             ->assertSee('Individual student responses" tabindex="0"', false)
+            ->assertSee('QUESTION REVIEW')
+            ->assertSee('Examination question')
+            ->assertSee('Correct Answer')
+            ->assertSee('Response Summary')
+            ->assertSee('Latest submitted attempt')
+            ->assertSee('data-result="correct" data-count="1"', false)
+            ->assertSee('data-result="incorrect" data-count="1"', false)
+            ->assertSee('data-result="unanswered" data-count="1"', false)
+            ->assertSee('data-faculty-student-search', false)
+            ->assertSee('Search student...', false)
+            ->assertSee('2024-12345')
             ->assertSee('data-faculty-answer-filter="HTTPS"', false)
             ->assertSee('data-faculty-result-filter="correct"', false)
             ->assertSee('data-faculty-result-filter="incorrect"', false)
@@ -376,12 +387,8 @@ class ItemAnalysisControllerTest extends TestCase
             ->assertSee('faculty-analysis__response-filter-count', false)
             ->assertSee('Filter student responses by result')
             ->assertSee('FTP')
-            ->assertSee('Answer key')
-            ->assertSee('Latest student attempts')
-            ->assertSee('2 incorrect')
-            ->assertSee('The highlighted choice is the answer key')
-            ->assertSee('HTTPS encrypts web traffic.')
-            ->assertSee('Individual student responses')
+            ->assertSee('faculty-analysis__question-bank-link', false)
+            ->assertSee('Individual Student Responses')
             ->assertSee('Student One')
             ->assertSee('Student Two')
             ->assertSee('Student Legacy')
@@ -403,9 +410,9 @@ class ItemAnalysisControllerTest extends TestCase
         $this->assertSame(67, $analysis[$firstQuestion->question]['incorrect_percentage']);
         $this->assertSame(
             [
-                ['student_name' => 'Student Legacy', 'answer' => 'Unanswered', 'is_correct' => false],
-                ['student_name' => 'Student One', 'answer' => 'HTTPS', 'is_correct' => true],
-                ['student_name' => 'Student Two', 'answer' => 'FTP', 'is_correct' => false],
+                ['student_name' => 'Student Legacy', 'student_id_number' => null, 'answer' => 'Unanswered', 'is_correct' => false],
+                ['student_name' => 'Student One', 'student_id_number' => '2024-12345', 'answer' => 'HTTPS', 'is_correct' => true],
+                ['student_name' => 'Student Two', 'student_id_number' => null, 'answer' => 'FTP', 'is_correct' => false],
             ],
             $analysis[$firstQuestion->question]['student_responses'],
         );
@@ -491,8 +498,7 @@ class ItemAnalysisControllerTest extends TestCase
             ->assertSee($question->question)
             ->assertSee('No student responses yet')
             ->assertSee('Answer counts and individual student records will appear here once students answer this question.')
-            ->assertSee('Answer key:')
-            ->assertSee('Apples grow from the flower of an apple tree.')
+            ->assertSee('Correct Answer')
             ->assertDontSee('Latest student attempts')
             ->assertDontSee('Individual student responses');
 
