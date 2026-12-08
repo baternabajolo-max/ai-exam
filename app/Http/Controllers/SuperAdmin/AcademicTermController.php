@@ -94,6 +94,15 @@ class AcademicTermController extends Controller
         }
 
         $departmentId = filter_var($request->input('department_id'), FILTER_VALIDATE_INT);
+        if ($departmentId === false || $departmentId === null
+            || ! Department::query()->whereKey($departmentId)->exists()) {
+            return back()
+                ->withErrors([
+                    'department_id' => 'Select an existing college before creating an academic term.',
+                ])
+                ->withInput();
+        }
+
         $availableAcademicYears = $departmentId === false || $departmentId === null
             ? []
             : $this->availableAcademicYears((int) $departmentId);
@@ -151,7 +160,11 @@ class AcademicTermController extends Controller
     public function activate(Request $request, AcademicTerm $academicTerm): RedirectResponse
     {
         DB::transaction(function () use ($request, $academicTerm): void {
-            Department::query()->whereKey($academicTerm->department_id)->lockForUpdate()->firstOrFail();
+            Department::query()
+                ->whereKey($academicTerm->department_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
             $term = AcademicTerm::query()->whereKey($academicTerm->id)->lockForUpdate()->firstOrFail();
 
             abort_unless($term->status !== AcademicTerm::STATUS_ARCHIVED, 404);
@@ -228,7 +241,11 @@ class AcademicTermController extends Controller
         $reopenedAt = now();
 
         DB::transaction(function () use ($request, $academicTerm, $reopenedAt): void {
-            Department::query()->whereKey($academicTerm->department_id)->lockForUpdate()->firstOrFail();
+            Department::query()
+                ->whereKey($academicTerm->department_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
             $term = AcademicTerm::query()->whereKey($academicTerm->id)->lockForUpdate()->firstOrFail();
 
             if (Schema::hasColumn('academic_terms', 'semester')) {

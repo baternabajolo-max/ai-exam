@@ -129,9 +129,9 @@
                                     action="{{ route('super-admin.courses.destroy', $course) }}"
                                     method="POST"
                                     class="delete-form delete-course-form"
-                                    data-confirm-title="Delete this course?"
-                                    data-confirm-text="This course will be permanently removed."
-                                    data-confirm-button="Delete course"
+                                    data-confirm-title="Permanently delete this program?"
+                                    data-confirm-text="{{ $course->has_records ? 'This program has related records. Proceeding permanently deletes any assigned student accounts, enrollments, modules, assessments, results, learning history, and uploaded files. Faculty accounts will remain, but their program assignment will be removed.' : 'This program will be permanently deleted. Faculty accounts assigned to it will remain.' }}"
+                                    data-confirm-button="Delete program"
                                 >
                                     @csrf
                                     @method('DELETE')
@@ -157,8 +157,8 @@
                         action="{{ route('super-admin.departments.destroy', $department) }}"
                         method="POST"
                         class="delete-form delete-department mt-4 text-end"
-                        data-confirm-title="Delete this college?"
-                        data-confirm-text="This will affect all courses associated with this college."
+                        data-confirm-title="Permanently delete this college?"
+                        data-confirm-text="{{ $department->has_records ? 'This college has related records. Proceeding permanently deletes its programs and any student accounts, enrollments, modules, assessments, results, learning history, and uploaded files. Faculty accounts will remain but will be unassigned from this college.' : 'This college has no related records and will be permanently deleted.' }}"
                         data-confirm-button="Delete college"
                     >
                         @csrf

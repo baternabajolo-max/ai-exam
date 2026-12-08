@@ -2,11 +2,22 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademicTerm;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\Module;
+use App\Models\QuestionBankItem;
+use App\Models\Result;
+use App\Models\Reviewer;
+use App\Models\StudentEnrollment;
+use App\Models\StudySession;
+use App\Models\Subtopic;
+use App\Models\Test as AcademicTest;
+use App\Models\Topic;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class CollegeManagementTest extends TestCase
@@ -38,10 +49,13 @@ class CollegeManagementTest extends TestCase
             ->assertSee('sweetalert2@11.26.3/dist/sweetalert2.min.css')
             ->assertSee('sweetalert2@11.26.3/dist/sweetalert2.all.min.js')
             ->assertSee('js/confirm-actions.js')
-            ->assertSee('data-confirm-title="Delete this course?"', false)
-            ->assertSee('data-confirm-button="Delete course"', false)
-            ->assertSee('data-confirm-title="Delete this college?"', false)
+            ->assertSee('data-confirm-title="Permanently delete this program?"', false)
+            ->assertSee('data-confirm-button="Delete program"', false)
+            ->assertSee('This program will be permanently deleted. Faculty accounts assigned to it will remain.')
+            ->assertSee('data-confirm-title="Permanently delete this college?"', false)
             ->assertSee('data-confirm-button="Delete college"', false)
+            ->assertSee('This college has related records.')
+            ->assertDontSee('Archive')
             ->assertSee('id="collegeModal'.$college->id.'"', false);
     }
 
@@ -161,7 +175,7 @@ class CollegeManagementTest extends TestCase
         ]);
     }
 
-    public function test_course_with_assigned_modules_cannot_be_deleted(): void
+    public function test_super_admin_can_delete_program_and_its_student_learning_records(): void
     {
         $college = Department::create(['name' => 'College of Computing', 'code' => 'COC']);
         $course = Course::create([
@@ -169,20 +183,222 @@ class CollegeManagementTest extends TestCase
             'code' => 'BSIT',
             'department_id' => $college->id,
         ]);
+        $term = AcademicTerm::create([
+            'department_id' => $college->id,
+            'academic_year' => '2026-2027',
+            'status' => AcademicTerm::STATUS_ACTIVE,
+        ]);
+        $term->courses()->attach($course->id);
+        $topic = Topic::create([
+            'course_id' => $course->id,
+            'academic_term_id' => $term->id,
+            'name' => 'Networks',
+            'is_folder' => false,
+        ]);
+        $questionBankItem = QuestionBankItem::create([
+            'course_id' => $course->id,
+            'topic_id' => $topic->id,
+            'question' => 'Which layer routes packets?',
+            'options' => ['Network', 'Data link'],
+            'correct_answer' => 'Network',
+        ]);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $college->id,
+            'course_id' => $course->id,
+        ]);
+        DB::table('notifications')->insert([
+            'id' => (string) Str::uuid(),
+            'type' => 'App\\Notifications\\TestNotification',
+            'notifiable_type' => User::class,
+            'notifiable_id' => $student->id,
+            'data' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $college->id,
+            'course_id' => $course->id,
+        ]);
+        $course->facultyMembers()->attach($faculty->id);
+        $enrollment = StudentEnrollment::create([
+            'user_id' => $student->id,
+            'department_id' => $college->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $term->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+        ]);
         $module = Module::create([
             'title' => 'Networking',
             'department_id' => $college->id,
             'course_id' => $course->id,
+            'academic_term_id' => $term->id,
+        ]);
+        $subtopic = Subtopic::create([
+            'module_id' => $module->id,
+            'academic_term_id' => $term->id,
+            'title' => 'Network layers',
+        ]);
+        $test = AcademicTest::create([
+            'title' => 'Networking quiz',
+            'department_id' => $college->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $term->id,
+            'subtopic_id' => $subtopic->id,
+        ]);
+        $result = Result::create([
+            'user_id' => $student->id,
+            'test_id' => $test->id,
+            'academic_term_id' => $term->id,
+            'student_enrollment_id' => $enrollment->id,
+            'score' => 1,
+            'total_questions' => 1,
+            'passed' => true,
+        ]);
+        $studySession = StudySession::create([
+            'user_id' => $student->id,
+            'module_id' => $module->id,
+            'subtopic_id' => $subtopic->id,
+            'academic_term_id' => $term->id,
+            'student_enrollment_id' => $enrollment->id,
+            'activity_date' => '2026-12-08',
+            'active_seconds' => 60,
+            'started_at' => now(),
+            'last_heartbeat_at' => now(),
         ]);
 
         $this->actingAs(User::factory()->create(['role' => 'super-admin']))
             ->from(route('super-admin.departments.index'))
             ->delete(route('super-admin.courses.destroy', $course))
             ->assertRedirect(route('super-admin.departments.index'))
-            ->assertSessionHasErrors('course');
+            ->assertSessionHas('success', 'Program and its related student records were permanently deleted.');
 
-        $this->assertDatabaseHas('courses', ['id' => $course->id]);
-        $this->assertDatabaseHas('modules', ['id' => $module->id, 'course_id' => $course->id]);
+        $this->assertDatabaseMissing('courses', ['id' => $course->id]);
+        $this->assertDatabaseMissing('modules', ['id' => $module->id]);
+        $this->assertDatabaseMissing('subtopics', ['id' => $subtopic->id]);
+        $this->assertDatabaseMissing('tests', ['id' => $test->id]);
+        $this->assertDatabaseMissing('results', ['id' => $result->id]);
+        $this->assertDatabaseMissing('study_sessions', ['id' => $studySession->id]);
+        $this->assertDatabaseMissing('student_enrollments', ['id' => $enrollment->id]);
+        $this->assertDatabaseMissing('users', ['id' => $student->id]);
+        $this->assertDatabaseMissing('academic_term_courses', [
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+        ]);
+        $this->assertDatabaseMissing('topics', ['id' => $topic->id]);
+        $this->assertDatabaseMissing('question_bank_items', ['id' => $questionBankItem->id]);
+        $this->assertDatabaseMissing('notifications', [
+            'notifiable_type' => User::class,
+            'notifiable_id' => $student->id,
+        ]);
+        $this->assertDatabaseHas('academic_terms', ['id' => $term->id]);
+        $this->assertDatabaseHas('users', [
+            'id' => $faculty->id,
+            'department_id' => $college->id,
+            'course_id' => null,
+        ]);
+    }
+
+    public function test_super_admin_can_delete_college_and_term_dependent_records(): void
+    {
+        $college = Department::create(['name' => 'College of Computing', 'code' => 'COC']);
+        $course = Course::create([
+            'name' => 'Information Technology',
+            'code' => 'BSIT',
+            'department_id' => $college->id,
+        ]);
+        $term = AcademicTerm::create([
+            'department_id' => $college->id,
+            'academic_year' => '2026-2027',
+            'status' => AcademicTerm::STATUS_ACTIVE,
+        ]);
+        $term->courses()->attach($course->id);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $college->id,
+            'course_id' => $course->id,
+        ]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $college->id,
+            'course_id' => $course->id,
+        ]);
+        $course->facultyMembers()->attach($faculty->id);
+        $enrollment = StudentEnrollment::create([
+            'user_id' => $student->id,
+            'department_id' => $college->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $term->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+        ]);
+        $module = Module::create([
+            'title' => 'Networking',
+            'department_id' => $college->id,
+            'academic_term_id' => $term->id,
+        ]);
+        $subtopic = Subtopic::create([
+            'module_id' => $module->id,
+            'academic_term_id' => $term->id,
+            'title' => 'Network layers',
+        ]);
+        $test = AcademicTest::create([
+            'title' => 'Networking quiz',
+            'department_id' => $college->id,
+            'academic_term_id' => $term->id,
+            'subtopic_id' => $subtopic->id,
+        ]);
+        $result = Result::create([
+            'user_id' => $student->id,
+            'test_id' => $test->id,
+            'academic_term_id' => $term->id,
+            'student_enrollment_id' => $enrollment->id,
+            'score' => 1,
+            'total_questions' => 1,
+            'passed' => true,
+        ]);
+        $studySession = StudySession::create([
+            'user_id' => $student->id,
+            'module_id' => $module->id,
+            'subtopic_id' => $subtopic->id,
+            'academic_term_id' => $term->id,
+            'student_enrollment_id' => $enrollment->id,
+            'activity_date' => '2026-12-08',
+            'active_seconds' => 60,
+            'started_at' => now(),
+            'last_heartbeat_at' => now(),
+        ]);
+        $reviewer = Reviewer::create([
+            'title' => 'Networking reviewer',
+            'department_id' => $college->id,
+            'uploaded_by' => $faculty->id,
+            'file_path' => 'reviewers/networking.pdf',
+        ]);
+
+        $this->actingAs(User::factory()->create(['role' => 'super-admin']))
+            ->from(route('super-admin.departments.index'))
+            ->delete(route('super-admin.departments.destroy', $college))
+            ->assertRedirect(route('super-admin.departments.index'))
+            ->assertSessionHas('success', 'College and its related student records were permanently deleted.');
+
+        $this->assertDatabaseMissing('departments', ['id' => $college->id]);
+        $this->assertDatabaseMissing('courses', ['id' => $course->id]);
+        $this->assertDatabaseMissing('academic_terms', ['id' => $term->id]);
+        $this->assertDatabaseMissing('modules', ['id' => $module->id]);
+        $this->assertDatabaseMissing('subtopics', ['id' => $subtopic->id]);
+        $this->assertDatabaseMissing('tests', ['id' => $test->id]);
+        $this->assertDatabaseMissing('results', ['id' => $result->id]);
+        $this->assertDatabaseMissing('study_sessions', ['id' => $studySession->id]);
+        $this->assertDatabaseMissing('student_enrollments', ['id' => $enrollment->id]);
+        $this->assertDatabaseMissing('users', ['id' => $student->id]);
+        $this->assertDatabaseMissing('reviewers', ['id' => $reviewer->id]);
+        $this->assertDatabaseHas('users', [
+            'id' => $faculty->id,
+            'department_id' => null,
+            'course_id' => null,
+        ]);
     }
 
     public function test_college_admin_cannot_update_course(): void

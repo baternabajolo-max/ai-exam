@@ -83,16 +83,33 @@ class AcademicTermManagementTest extends TestCase
             'academic_term_id' => $term->id,
         ]);
 
-        $this->get(route('super-admin.academic-terms.index'))
+        Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE-ALT',
+            'department_id' => $department->id,
+        ]);
+
+        $response = $this->get(route('super-admin.academic-terms.index'))
             ->assertOk()
             ->assertSee('Academic Terms')
-            ->assertSee('All terms')
-            ->assertSee('Create a term')
-            ->assertSee('Terms by college')
+            ->assertSee('Academic Calendar')
+            ->assertSee('All Terms')
+            ->assertSee('Set Up New Academic Term')
+            ->assertSee('Shared Term Period')
+            ->assertSee('College Program')
+            ->assertSee('Configured Terms')
+            ->assertSee('Create Term')
+            ->assertSee('Browse Terms')
+            ->assertSee('Save Draft Term')
             ->assertSee('Software Engineering')
-            ->assertSee('Activating a term opens registration')
+            ->assertSee('Start with a draft. Review its program offering before activation.')
+            ->assertSee('data-college-tab', false)
+            ->assertSee('Starts On')
+            ->assertSee('Ends On')
             ->assertSee('name="academic_year"', false)
             ->assertDontSee('name="semester"', false);
+
+        $this->assertSame(2, preg_match_all('/<input\b(?=[^>]*\bname="course_ids\[\]")/s', $response->getContent()));
     }
 
     public function test_year_options_roll_forward_after_manual_archival_and_reject_out_of_window_years(): void

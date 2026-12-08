@@ -57,12 +57,13 @@ class RegisterController extends Controller
             && Str::lower($googleRegistration['email']) === $validated['email'];
 
         $student = DB::transaction(function () use ($googleRegistration, $hasVerifiedGoogleRegistration, $validated): User {
-            Department::query()
+            $department = Department::query()
                 ->whereKey($validated['department_id'])
                 ->lockForUpdate()
                 ->firstOrFail();
+
             $activeTerm = AcademicTerm::query()
-                ->where('department_id', $validated['department_id'])
+                ->where('department_id', $department->id)
                 ->where('status', AcademicTerm::STATUS_ACTIVE)
                 ->lockForUpdate()
                 ->first();

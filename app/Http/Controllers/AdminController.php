@@ -399,6 +399,7 @@ class AdminController extends Controller
                     ->whereKey($student->department_id)
                     ->lockForUpdate()
                     ->firstOrFail();
+
                 $activeTerm = AcademicTerm::query()
                     ->where('department_id', $student->department_id)
                     ->where('status', AcademicTerm::STATUS_ACTIVE)

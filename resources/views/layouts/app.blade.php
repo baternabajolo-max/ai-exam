@@ -148,8 +148,8 @@
                 left: 0;
                 margin: 0 !important;
                 overflow-x: hidden;
-                overflow-y: auto;
-                padding: 1rem .75rem;
+                overflow-y: hidden;
+                padding: .75rem;
                 position: fixed;
                 top: 3.75rem;
                 transition: width .22s ease-out, padding .22s ease-out;
@@ -162,8 +162,8 @@
                 border-radius: .75rem;
                 display: flex;
                 gap: .75rem;
-                min-height: 2.75rem;
-                padding: .65rem .8rem;
+                min-height: 2.4rem;
+                padding: .45rem .7rem;
                 text-align: left;
                 white-space: normal;
             }
@@ -244,6 +244,22 @@
 
             .role-sidebar-navbar .sidebar-account-links .nav-link {
                 width: 100%;
+            }
+
+            @media (max-height: 680px) {
+                .role-sidebar-navbar .navbar-nav.me-auto {
+                    gap: .15rem !important;
+                    padding-block: .5rem;
+                }
+
+                .role-sidebar-navbar .navbar-nav.me-auto .nav-link {
+                    min-height: 2.1rem;
+                    padding-block: .3rem;
+                }
+
+                .role-sidebar-navbar .sidebar-account-links {
+                    padding-top: .4rem;
+                }
             }
 
             html.role-sidebar-collapsed .role-sidebar-navbar .navbar-nav.me-auto {

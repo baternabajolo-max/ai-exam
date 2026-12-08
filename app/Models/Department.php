@@ -18,6 +18,11 @@ class Department extends Model
         return $this->hasMany(User::class);
     }
 
+    public function students(): HasMany
+    {
+        return $this->hasMany(User::class)->where('role', 'student');
+    }
+
     public function tests()
     {
         return $this->hasMany(Test::class);
@@ -36,6 +41,16 @@ class Department extends Model
     public function academicTerms(): HasMany
     {
         return $this->hasMany(AcademicTerm::class);
+    }
+
+    public function reviewers(): HasMany
+    {
+        return $this->hasMany(Reviewer::class);
+    }
+
+    public function leaderboardPositions(): HasMany
+    {
+        return $this->hasMany(DepartmentLeaderboardPosition::class);
     }
 
     public function studentEnrollments(): HasMany

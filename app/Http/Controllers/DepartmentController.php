@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Course;
 use App\Models\Department;
+use App\Services\DepartmentRecordDeletionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,59 @@ class DepartmentController extends Controller
 {
     public function index(): View
     {
-        $departments = Department::with('courses')->withCount(['users', 'tests'])->get();
+        $departments = Department::query()
+            ->with([
+                'courses' => fn ($query) => $query
+                    ->withCount([
+                        'academicTerms',
+                        'facultyMembers',
+                        'modules',
+                        'questionBankItems',
+                        'studentEnrollments',
+                        'tests',
+                        'topics',
+                        'users',
+                    ])
+                    ->orderBy('name'),
+            ])
+            ->withCount([
+                'academicTerms',
+                'courses',
+                'leaderboardPositions',
+                'modules',
+                'questionBankItems',
+                'reviewers',
+                'studentEnrollments',
+                'tests',
+                'users',
+            ])
+            ->orderBy('name')
+            ->get();
+        $departments->each(function (Department $department): void {
+            $department->setAttribute('has_records', collect([
+                $department->academic_terms_count,
+                $department->courses_count,
+                $department->leaderboard_positions_count,
+                $department->modules_count,
+                $department->question_bank_items_count,
+                $department->reviewers_count,
+                $department->student_enrollments_count,
+                $department->tests_count,
+                $department->users_count,
+            ])->contains(fn (int $count): bool => $count > 0));
+            $department->courses->each(function (Course $course): void {
+                $course->setAttribute('has_records', collect([
+                    $course->academic_terms_count,
+                    $course->faculty_members_count,
+                    $course->modules_count,
+                    $course->question_bank_items_count,
+                    $course->student_enrollments_count,
+                    $course->tests_count,
+                    $course->topics_count,
+                    $course->users_count,
+                ])->contains(fn (int $count): bool => $count > 0));
+            });
+        });
 
         return view('super-admin.departments.index', compact('departments'));
     }
@@ -53,13 +106,6 @@ class DepartmentController extends Controller
         ]);
 
         return redirect()->back()->with('success', 'College name updated successfully.');
-    }
-
-    public function destroy(Department $department): RedirectResponse
-    {
-        $department->delete();
-
-        return redirect()->route('super-admin.departments.index')->with('success', 'College deleted successfully.');
     }
 
     public function storeCourse(Request $request, Department $department): RedirectResponse
@@ -100,17 +146,19 @@ class DepartmentController extends Controller
         return back()->with('success', 'Course updated successfully.');
     }
 
-    public function deleteCourse(Course $course): RedirectResponse
+    public function deleteCourse(Course $course, DepartmentRecordDeletionService $deletionService): RedirectResponse
     {
-        if ($course->modules()->exists()) {
-            return back()->withErrors([
-                'course' => 'This course still has modules assigned. Reassign or delete those modules before removing the course.',
-            ]);
-        }
+        $deletionService->deleteProgram($course);
 
-        $course->delete();
+        return back()->with('success', 'Program and its related student records were permanently deleted.');
+    }
 
-        return back()->with('success', 'Course removed.');
+    public function destroy(Department $department, DepartmentRecordDeletionService $deletionService): RedirectResponse
+    {
+        $deletionService->deleteCollege($department);
+
+        return redirect()->route('super-admin.departments.index')
+            ->with('success', 'College and its related student records were permanently deleted.');
     }
 
     private function generateCollegeCode(string $collegeName): string
