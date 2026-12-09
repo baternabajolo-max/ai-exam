@@ -33,39 +33,77 @@ class ModuleController extends Controller
     {
         $validated = $request->validate([
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
-            'course_id' => ['nullable', 'integer', 'exists:courses,id'],
+            'program_scope' => ['nullable', 'regex:/^[1-9][0-9]*(?::(?:shared|[1-9][0-9]*))?$/'],
         ]);
 
         $departments = Department::query()->orderBy('name')->get(['id', 'name']);
         $selectedDepartmentId = isset($validated['department_id'])
             ? (int) $validated['department_id']
             : null;
-        $selectedCourseId = isset($validated['course_id'])
-            ? (int) $validated['course_id']
-            : null;
+        $courses = Course::query()
+            ->with('majors:id,course_id,name')
+            ->when($selectedDepartmentId !== null, fn ($query) => $query->where('department_id', $selectedDepartmentId))
+            ->orderBy('name')
+            ->get(['id', 'name', 'department_id']);
+        $programOptions = [];
+        foreach ($courses as $course) {
+            if ($course->majors->isEmpty()) {
+                $programOptions[] = [
+                    'value' => (string) $course->id,
+                    'label' => $course->name,
+                    'course_id' => $course->id,
+                    'major_id' => null,
+                    'scope' => 'program',
+                ];
 
-        abort_if($selectedCourseId !== null && $selectedDepartmentId === null, 404);
+                continue;
+            }
 
-        $courses = $selectedDepartmentId === null
-            ? collect()
-            : Course::query()
-                ->where('department_id', $selectedDepartmentId)
-                ->orderBy('name')
-                ->get(['id', 'name', 'department_id']);
+            foreach ($course->majors as $major) {
+                $programOptions[] = [
+                    'value' => $course->id.':'.$major->id,
+                    'label' => $course->name.' — '.$major->name,
+                    'course_id' => $course->id,
+                    'major_id' => $major->id,
+                    'scope' => 'major',
+                ];
+            }
 
-        if ($selectedCourseId !== null) {
-            abort_unless($courses->contains('id', $selectedCourseId), 404);
+            $programOptions[] = [
+                'value' => $course->id.':shared',
+                'label' => $course->name.' — Shared across majors',
+                'course_id' => $course->id,
+                'major_id' => null,
+                'scope' => 'shared',
+            ];
         }
+
+        $selectedProgramScope = $validated['program_scope'] ?? null;
+        abort_if($selectedProgramScope !== null && $selectedDepartmentId === null, 404);
+        $selectedOption = $selectedProgramScope === null
+            ? null
+            : collect($programOptions)->firstWhere('value', $selectedProgramScope);
+        abort_if($selectedProgramScope !== null && $selectedOption === null, 404);
+
+        $selectedCourseId = $selectedOption['course_id'] ?? null;
+        $selectedMajorId = $selectedOption['major_id'] ?? null;
+        $selectedScopeKind = $selectedOption['scope'] ?? 'all';
 
         $modules = Module::query()
             ->with([
                 'department:id,name',
                 'course:id,name',
+                'major:id,name',
                 'creator:id,name',
             ])
             ->withCount('subtopics')
             ->when($selectedDepartmentId !== null, fn ($query) => $query->where('department_id', $selectedDepartmentId))
             ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId))
+            ->when(in_array($selectedScopeKind, ['program', 'shared'], true), fn ($query) => $query->whereNull('major_id'))
+            ->when($selectedScopeKind === 'major', fn ($query) => $query->where(function ($majorQuery) use ($selectedMajorId): void {
+                $majorQuery->whereNull('major_id')
+                    ->orWhere('major_id', $selectedMajorId);
+            }))
             ->latest()
             ->get();
 
@@ -79,10 +117,10 @@ class ModuleController extends Controller
 
         return view('super-admin.modules.index', compact(
             'departments',
-            'courses',
-            'modules',
             'selectedDepartmentId',
-            'selectedCourseId',
+            'programOptions',
+            'modules',
+            'selectedProgramScope',
             'topicCount',
             'flaggedTopicCount',
         ));

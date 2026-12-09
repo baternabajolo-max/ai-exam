@@ -64,6 +64,28 @@
         background: linear-gradient(145deg, #fff, #fff9fa);
     }
 
+    .exam-builder__selector {
+        flex: 0 0 17rem;
+        max-width: 100%;
+        width: 17rem;
+    }
+
+    .exam-builder__selector .form-select {
+        max-width: 100%;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        width: 100%;
+    }
+
+    @media (min-width: 992px) and (max-width: 1199.98px) {
+        .exam-builder__selector {
+            flex-basis: 15rem;
+            width: 15rem;
+        }
+    }
+
     .exam-builder__question-card {
         background: linear-gradient(145deg, #fff, #fbfcff);
         cursor: pointer;
@@ -484,9 +506,9 @@
             </div>
             <div class="d-flex flex-column flex-lg-row align-items-stretch align-items-lg-end gap-2">
                 @if ($isFacultyRequest)
-                    <form id="exam-course-form" method="GET" action="{{ route('admin.tests.create') }}">
+                    <form id="exam-course-form" method="GET" action="{{ route('admin.tests.create') }}" class="exam-builder__selector">
                         <label class="form-label fw-semibold small mb-1" for="exam-course">Program</label>
-                        <select id="exam-course" name="course_id" class="form-select form-select-lg" required @disabled($courses->isEmpty())>
+                        <select id="exam-course" name="course_id" class="form-select" required @disabled($courses->isEmpty())>
                             @if ($courses->isEmpty())
                                 <option value="">No programs available</option>
                             @else
@@ -501,9 +523,9 @@
                         @endif
                     </form>
                 @else
-                    <form id="exam-department-form" method="GET" action="{{ route('super-admin.tests.create') }}">
+                    <form id="exam-department-form" method="GET" action="{{ route('super-admin.tests.create') }}" class="exam-builder__selector">
                         <label class="form-label fw-semibold small mb-1" for="exam-department">College</label>
-                        <select id="exam-department" name="department_id" class="form-select form-select-lg" required>
+                        <select id="exam-department" name="department_id" class="form-select" required>
                             <option value="">Choose a college</option>
                             @foreach($departments as $department)
                                 <option value="{{ $department->id }}" @selected((string) $selectedDepartmentId === (string) $department->id)>{{ $department->name }}</option>
@@ -511,13 +533,13 @@
                         </select>
                         <noscript><button class="btn btn-outline-primary mt-2" type="submit">Load programs</button></noscript>
                     </form>
-                    <form id="exam-course-form" method="GET" action="{{ route('super-admin.tests.create') }}">
+                    <form id="exam-course-form" method="GET" action="{{ route('super-admin.tests.create') }}" class="exam-builder__selector">
                         <input type="hidden" name="department_id" value="{{ $selectedDepartmentId }}">
                         <label class="form-label fw-semibold small mb-1" for="exam-course">Program</label>
                         <select
                             id="exam-course"
-                            name="course_id"
-                            class="form-select form-select-lg"
+                            name="program_scope"
+                            class="form-select"
                             required
                             @disabled($selectedDepartmentId === null || $courses->isEmpty())
                         >
@@ -528,7 +550,15 @@
                             @else
                                 <option value="">Choose a program</option>
                                 @foreach($courses as $course)
-                                    <option value="{{ $course->id }}" @selected((string) $selectedCourseId === (string) $course->id)>{{ $course->name }}</option>
+                                    @if($course->majors->isEmpty())
+                                        <option value="{{ $course->id }}" @selected((string) $selectedCourseId === (string) $course->id)>{{ $course->name }}</option>
+                                    @endif
+                                    @foreach($course->majors as $major)
+                                        <option
+                                            value="{{ $course->id }}:{{ $major->id }}"
+                                            @selected((string) $selectedCourseId === (string) $course->id && (string) $selectedMajorId === (string) $major->id)
+                                        >{{ $course->name }} — {{ $major->name }}</option>
+                                    @endforeach
                                 @endforeach
                             @endif
                         </select>
@@ -721,11 +751,11 @@
 
                             @if ($majors->isNotEmpty())
                                 <div class="mb-3">
-                                    <label for="exam-major" class="form-label">Target major <span class="text-muted">(optional)</span></label>
-                                    <select id="exam-major" name="major_id" class="form-select">
-                                        <option value="">Shared exam for all majors</option>
+                                    <label for="exam-major" class="form-label">Target major</label>
+                                    <select id="exam-major" name="major_id" class="form-select" required>
+                                        <option value="">Choose a major</option>
                                         @foreach ($majors as $major)
-                                            <option value="{{ $major->id }}" @selected((string) old('major_id') === (string) $major->id)>{{ $major->name }}</option>
+                                            <option value="{{ $major->id }}" @selected((string) old('major_id', $selectedMajorId) === (string) $major->id)>{{ $major->name }}</option>
                                         @endforeach
                                     </select>
                                     @error('major_id')

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Major;
 use App\Models\Module;
 use App\Models\QuestionBankItem;
 use App\Models\Result;
@@ -624,6 +625,27 @@ class RoleDashboardAnalyticsTest extends TestCase
         ])->all());
     }
 
+    public function test_super_admin_dashboard_disables_program_filter_until_college_is_selected(): void
+    {
+        $selectedOutOfScopeCollege = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $otherCollege = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        Course::create(['name' => 'Secondary Education', 'department_id' => $selectedOutOfScopeCollege->id]);
+        Course::create(['name' => 'Software Engineering', 'department_id' => $otherCollege->id]);
+
+        $this->actingAs(User::factory()->create(['role' => 'super-admin']))
+            ->get(route('super-admin.dashboard'))
+            ->assertSee('Select a college first')
+            ->assertSee('id="super-admin-program-filter"', false)
+            ->assertSee('id="dashboardFilterModal"', false)
+            ->assertSee('data-bs-target="#dashboardFilterModal"', false)
+            ->assertSee('disabled', false)
+            ->assertViewHas('programOptions', fn ($options): bool => count($options) === 2
+                && collect($options)->pluck('department_id')->all() === [
+                    $selectedOutOfScopeCollege->id,
+                    $otherCollege->id,
+                ]);
+    }
+
     public function test_super_admin_can_filter_dashboard_analytics_to_one_college(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-03-20 12:00:00'));
@@ -737,7 +759,7 @@ class RoleDashboardAnalyticsTest extends TestCase
                 'student_search' => 'Alpha',
             ]))
             ->assertSee('Viewing engagement, assessment outcomes, and enrollment trends for Software Engineering.')
-            ->assertSee('name="course_id"', false)
+            ->assertSee('name="program_scope"', false)
             ->assertSee('id="super-admin-program-filter"', false)
             ->assertSee('Software Engineering')
             ->assertDontSee('Beta Student')
@@ -775,6 +797,54 @@ class RoleDashboardAnalyticsTest extends TestCase
                 'period' => 7,
             ]))
             ->assertViewHas('activeStudentCount', 1);
+    }
+
+    public function test_super_admin_can_filter_dashboard_analytics_to_one_major(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-03-20 12:00:00'));
+
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create(['name' => 'Bachelor of Secondary Education', 'code' => 'BSED', 'department_id' => $department->id]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $englishStudent = User::factory()->create([
+            'role' => 'student',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+        ]);
+        User::factory()->create([
+            'role' => 'student',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+        ]);
+
+        $test = StudentTest::create([
+            'title' => 'English General Test',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'is_general' => true,
+        ]);
+        $this->createResult($englishStudent, $test, 4, 5, now()->subDay());
+
+        $response = $this->actingAs(User::factory()->create(['role' => 'super-admin']))
+            ->get(route('super-admin.dashboard', [
+                'college_id' => $department->id,
+                'course_id' => $course->id,
+                'major_id' => $english->id,
+                'period' => 30,
+            ]))
+            ->assertSee('id="super-admin-program-filter"', false)
+            ->assertSee('name="program_scope"', false)
+            ->assertSee('English')
+            ->assertSee('Mathematics')
+            ->assertDontSee('Bachelor of Secondary Education · Education', false)
+            ->assertViewHas('selectedMajorId', $english->id)
+            ->assertViewHas('totalStudents', 1);
+
+        $this->assertSame('Bachelor of Secondary Education', $response->viewData('departmentDatasets')[0]['label']);
     }
 
     public function test_super_admin_dashboard_rejects_an_unknown_college_filter(): void
@@ -886,8 +956,12 @@ class RoleDashboardAnalyticsTest extends TestCase
         $firstCourse = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
         $secondCourse = Course::create(['name' => 'Data Science', 'code' => 'DS', 'department_id' => $department->id]);
         $foreignCourse = Course::create(['name' => 'Teacher Education', 'code' => 'TE', 'department_id' => $otherDepartment->id]);
+        $english = Major::create(['course_id' => $firstCourse->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $firstCourse->id, 'name' => 'Mathematics']);
         $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
         $this->createQuestionBankItem($firstCourse, $faculty);
+        $majorQuestion = $this->createQuestionBankItem($firstCourse, $faculty);
+        $majorQuestion->update(['major_id' => $english->id]);
         $this->createQuestionBankItem($firstCourse, $faculty);
         $this->createQuestionBankItem($secondCourse, $faculty);
         $this->createQuestionBankItem($foreignCourse, $faculty);
@@ -900,7 +974,14 @@ class RoleDashboardAnalyticsTest extends TestCase
             ->assertJsonPath('programs.0.name', 'Data Science')
             ->assertJsonPath('programs.0.question_count', 1)
             ->assertJsonPath('programs.1.name', 'Software Engineering')
-            ->assertJsonPath('programs.1.question_count', 2);
+            ->assertJsonPath('programs.1.question_count', 3)
+            ->assertJsonPath('programs.1.program_wide_question_count', 2)
+            ->assertJsonCount(2, 'programs.1.majors')
+            ->assertJsonPath('programs.1.majors.0.id', $english->id)
+            ->assertJsonPath('programs.1.majors.0.name', 'English')
+            ->assertJsonPath('programs.1.majors.0.question_count', 1)
+            ->assertJsonPath('programs.1.majors.1.name', 'Mathematics')
+            ->assertJsonPath('programs.1.majors.1.question_count', 0);
     }
 
     public function test_program_details_include_all_folders_and_zero_contribution_faculty(): void
@@ -975,6 +1056,75 @@ class RoleDashboardAnalyticsTest extends TestCase
         $this->assertSame(2, array_sum($response->json('monthly_contributions.values')));
         $this->assertArrayNotHasKey('recent_activities', $response->json());
         $this->assertStringNotContainsString($foreignFaculty->name, json_encode($response->json('faculty')));
+    }
+
+    public function test_program_monitoring_details_are_scoped_to_the_selected_major_or_program_wide_questions(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-19 12:00:00'));
+
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
+        $otherCourse = Course::create(['name' => 'Data Science', 'code' => 'DS', 'department_id' => $department->id]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $foreignMajor = Major::create(['course_id' => $otherCourse->id, 'name' => 'Statistics']);
+        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $folder = Topic::create([
+            'course_id' => $course->id,
+            'created_by' => $faculty->id,
+            'name' => 'Core Questions',
+            'is_folder' => true,
+        ]);
+        $englishQuestion = $this->createQuestionBankItem($course, $faculty, $folder);
+        $englishQuestion->update(['major_id' => $english->id]);
+        $mathQuestion = $this->createQuestionBankItem($course, $faculty, $folder);
+        $mathQuestion->update(['major_id' => $mathematics->id]);
+        $this->createQuestionBankItem($course, $faculty, $folder);
+        $this->createQuestionBankItem($course, null, $folder);
+
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->getJson(route('super-admin.monitoring.program-details', [
+                'course' => $course,
+                'major_id' => $english->id,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('program.major_id', $english->id)
+            ->assertJsonPath('program.major_name', 'English')
+            ->assertJsonPath('program.question_count', 1)
+            ->assertJsonPath('folders.0.question_count', 1)
+            ->assertJsonPath('faculty.0.question_count', 1)
+            ->assertJsonPath('monthly_contributions.current_month_count', 1);
+
+        $this->actingAs($superAdmin)
+            ->getJson(route('super-admin.monitoring.program-details', [
+                'course' => $course,
+                'program_wide' => 1,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('program.program_wide', true)
+            ->assertJsonPath('program.question_count', 2)
+            ->assertJsonPath('folders.0.question_count', 2)
+            ->assertJsonPath('faculty.0.question_count', 1)
+            ->assertJsonPath('unlisted_creator_question_count', 1);
+
+        $this->actingAs($superAdmin)
+            ->getJson(route('super-admin.monitoring.faculty-contributions', [
+                'faculty' => $faculty,
+                'course_id' => $course->id,
+                'major_id' => $english->id,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('total_questions', 1)
+            ->assertJsonPath('folders.0.question_count', 1);
+
+        $this->actingAs($superAdmin)
+            ->getJson(route('super-admin.monitoring.program-details', [
+                'course' => $course,
+                'major_id' => $foreignMajor->id,
+            ]))
+            ->assertNotFound();
     }
 
     public function test_faculty_contribution_modal_only_returns_folders_with_that_facultys_questions(): void

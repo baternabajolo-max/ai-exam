@@ -76,8 +76,14 @@
     }
 
     .faculty-question-bank__filter {
-        flex: 1 1 26rem;
-        max-width: 48rem;
+        flex: 1 1 auto;
+        justify-content: flex-end;
+    }
+
+    .faculty-question-bank__filter .form-select {
+        flex: 0 1 24rem;
+        max-width: 24rem;
+        width: 100%;
     }
 
     .faculty-question-bank__filter-trigger {
@@ -354,6 +360,10 @@
             width: 100%;
         }
 
+        .faculty-question-bank__filter .form-select {
+            max-width: 100%;
+        }
+
         .faculty-question-bank__question > div {
             align-items: flex-start !important;
             flex-wrap: wrap;
@@ -461,7 +471,7 @@
                 <i class="bi bi-arrow-left me-1" aria-hidden="true"></i> Back to Topics
             </a>
         @elseif ($showTopicPage)
-            <a href="{{ route('super-admin.question-bank.index', ['department_id' => $selectedDepartmentId, 'course_id' => $course->id, 'faculty_id' => $selectedFacultyId]) }}" class="btn btn-light rounded-pill px-4">
+            <a href="{{ route('super-admin.question-bank.index', ['department_id' => $selectedDepartmentId, 'program_scope' => $selectedProgramScope, 'course_id' => $selectedProgramScope === null ? $course->id : null, 'faculty_id' => $selectedFacultyId]) }}" class="btn btn-light rounded-pill px-4">
                 <i class="bi bi-arrow-left me-1" aria-hidden="true"></i> Back to Topics
             </a>
         @endif
@@ -479,7 +489,7 @@
                             <h2 class="h5 fw-bold mb-1">Filter by college, program, and faculty</h2>
                             <p class="small text-muted mb-0">
                                 {{ $departments->firstWhere('id', $selectedDepartmentId)?->name ?? 'All colleges' }}
-                                · {{ $course?->name ?? 'All programs' }}
+                                · {{ $selectedProgramLabel ?? $course?->name ?? 'All programs' }}
                                 · {{ $selectedFaculty?->name ?? 'All faculty' }}
                             </p>
                         </div>
@@ -504,7 +514,7 @@
                         </div>
                         <form method="GET" action="{{ route('admin.question-bank.index') }}" class="d-flex flex-wrap align-items-center gap-2 faculty-question-bank__filter">
                             <label class="visually-hidden" for="faculty-question-course">Program and major filter</label>
-                            <select class="form-select form-select-lg" id="faculty-question-course" name="program_scope" onchange="this.form.submit()">
+                            <select class="form-select" id="faculty-question-course" name="program_scope" onchange="this.form.submit()">
                                 <option value="">All my programs</option>
                                 @foreach($programOptions as $programOption)
                                     @if($programOption['scope'] !== 'all')
@@ -555,18 +565,20 @@
                                         <select
                                             class="form-select"
                                             id="question-bank-course"
-                                            name="course_id"
-                                            aria-label="Filter by program"
+                                            name="program_scope"
+                                            aria-label="Filter by program and major"
                                             @disabled($selectedDepartmentId === null)
                                         >
-                                            <option value="" @selected($selectedCourseId === null)>{{ $selectedDepartmentId === null ? 'Select a college first' : 'Select a program' }}</option>
-                                            @foreach($filterCourses as $availableCourse)
+                                            <option value="" @selected($selectedProgramScope === null)>{{ $selectedDepartmentId === null ? 'Select a college first' : 'Select a program' }}</option>
+                                            @foreach($programOptions as $programOption)
+                                                @if($programOption['scope'] !== 'all')
                                                 <option
-                                                    value="{{ $availableCourse->id }}"
-                                                    data-department-id="{{ $availableCourse->department_id }}"
-                                                    @selected($selectedCourseId === $availableCourse->id)
-                                                    @if($availableCourse->department_id !== $selectedDepartmentId) hidden @endif
-                                                >{{ $availableCourse->name }}</option>
+                                                    value="{{ $programOption['value'] }}"
+                                                    data-department-id="{{ $programOption['department_id'] }}"
+                                                    @selected($selectedProgramScope === $programOption['value'])
+                                                    @if($programOption['department_id'] !== $selectedDepartmentId) hidden @endif
+                                                >{{ $programOption['label'] }}</option>
+                                                @endif
                                             @endforeach
                                         </select>
                                     </div>
@@ -577,15 +589,16 @@
                                             id="question-bank-faculty"
                                             name="faculty_id"
                                             aria-label="Filter by faculty"
-                                            @disabled($selectedCourseId === null)
+                                            @disabled($selectedDepartmentId === null)
                                         >
-                                            <option value="">All faculty</option>
-                                            @foreach($filterFaculty as $availableFaculty)
+                                            <option value="">Select faculty</option>
+                                            @foreach($facultyOptions as $facultyOption)
                                                 <option
-                                                    value="{{ $availableFaculty->id }}"
-                                                    data-department-id="{{ $selectedDepartmentId }}"
-                                                    @selected($selectedFacultyId === $availableFaculty->id)
-                                                >{{ $availableFaculty->name }}</option>
+                                                    value="{{ $facultyOption['faculty']->id }}"
+                                                    data-department-ids="{{ implode(',', $facultyOption['department_ids']) }}"
+                                                    @selected($selectedFacultyId === $facultyOption['faculty']->id)
+                                                    @if(!in_array($selectedDepartmentId, $facultyOption['department_ids'], true)) hidden @endif
+                                                >{{ $facultyOption['faculty']->name }}</option>
                                             @endforeach
                                         </select>
                                     </div>
@@ -626,7 +639,7 @@
                         <a
                             class="faculty-question-bank__topic-card faculty-question-bank__topic-card-link"
                             href="{{ $readOnly
-                                ? route('super-admin.question-bank.index', ['department_id' => $selectedDepartmentId, 'course_id' => $course->id, 'faculty_id' => $selectedFacultyId, 'topic_id' => $topic->id])
+                                ? route('super-admin.question-bank.index', ['department_id' => $selectedDepartmentId, 'program_scope' => $selectedProgramScope, 'course_id' => $selectedProgramScope === null ? $course->id : null, 'faculty_id' => $selectedFacultyId, 'topic_id' => $topic->id])
                                 : route('admin.question-bank.topics.show', array_filter(['topic' => $topic, 'faculty_id' => $selectedFacultyId, 'program_scope' => $selectedProgramScope])) }}"
                             aria-label="Open {{ $topic->name }} topic folder"
                         >
@@ -1376,7 +1389,7 @@
             const programOptions = Array.from(programFilter.options)
                 .filter((option) => option.dataset.departmentId);
             const facultyOptions = Array.from(facultyFilter.options)
-                .filter((option) => option.dataset.departmentId);
+                .filter((option) => option.dataset.departmentIds);
             const programPlaceholder = programFilter.querySelector('option[value=""]');
             const updateProgramOptions = (resetProgram = false) => {
                 const departmentId = departmentFilter.value;
@@ -1400,24 +1413,25 @@
                 const departmentId = departmentFilter.value;
 
                 facultyOptions.forEach((option) => {
-                    option.hidden = option.dataset.departmentId !== departmentId;
+                    const departmentIds = option.dataset.departmentIds.split(',');
+                    option.hidden = departmentId === '' || !departmentIds.includes(departmentId);
                 });
 
+                const selectedFacultyDepartmentIds = facultyFilter.selectedOptions[0]?.dataset.departmentIds?.split(',') ?? [];
                 if (resetFaculty || (
                     facultyFilter.value !== ''
-                    && facultyFilter.selectedOptions[0]?.dataset.departmentId !== departmentId
+                    && !selectedFacultyDepartmentIds.includes(departmentId)
                 )) {
                     facultyFilter.value = '';
                 }
 
-                facultyFilter.disabled = departmentId === '' || programFilter.value === '';
+                facultyFilter.disabled = departmentId === '';
             };
 
             departmentFilter.addEventListener('change', () => {
                 updateProgramOptions(true);
                 updateFacultyOptions(true);
             });
-            programFilter.addEventListener('change', () => updateFacultyOptions());
             filterModal.addEventListener('shown.bs.modal', () => filterTrigger.setAttribute('aria-expanded', 'true'));
             filterModal.addEventListener('hidden.bs.modal', () => filterTrigger.setAttribute('aria-expanded', 'false'));
             updateProgramOptions();

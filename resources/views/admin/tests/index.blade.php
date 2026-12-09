@@ -50,6 +50,15 @@
         transition: background-color .18s ease;
     }
 
+    .exam-list__table tbody tr[data-exam-detail-trigger] {
+        cursor: pointer;
+    }
+
+    .exam-list__table tbody tr[data-exam-detail-trigger]:focus-visible {
+        outline: 3px solid rgb(112 27 43 / 35%);
+        outline-offset: -3px;
+    }
+
     .exam-list__table tbody tr:hover > * {
         --bs-table-bg-state: #fbf3f5;
     }
@@ -75,15 +84,6 @@
         font-size: .95rem;
         line-height: 1.35;
         overflow-wrap: anywhere;
-    }
-
-    .exam-list__view-details {
-        align-items: center;
-        display: inline-flex;
-        justify-content: center;
-        min-height: 2.75rem;
-        min-width: 2.75rem;
-        padding: .25rem;
     }
 
     .exam-list__topic {
@@ -644,7 +644,7 @@
                             id="exam-college-filter"
                             name="department_id"
                             class="form-select form-select-sm"
-                            onchange="this.form.elements.course_id.value = ''; this.form.elements.major_id.value = ''; this.form.requestSubmit()"
+                            onchange="this.form.elements.program_scope.value = ''; this.form.requestSubmit()"
                         >
                             <option value="">All colleges</option>
                             @foreach ($departments as $department)
@@ -654,33 +654,25 @@
                         <label class="visually-hidden" for="exam-program-filter">Filter examinations by program</label>
                         <select
                             id="exam-program-filter"
-                            name="course_id"
+                            name="program_scope"
                             class="form-select form-select-sm"
                             @disabled($selectedDepartmentId === null)
-                            onchange="this.form.elements.major_id.value = ''; this.form.requestSubmit()"
+                            onchange="this.form.requestSubmit()"
                         >
                             @if ($selectedDepartmentId === null)
                                 <option value="">Choose a college first</option>
                             @else
                                 <option value="">All programs</option>
                                 @foreach ($filterCourses as $course)
-                                    <option value="{{ $course->id }}" @selected((string) $selectedCourseId === (string) $course->id)>{{ $course->name }}</option>
+                                    @if ($course->majors->isEmpty())
+                                        <option value="{{ $course->id }}" @selected($selectedProgramScope === (string) $course->id)>{{ $course->name }}</option>
+                                    @else
+                                        @foreach ($course->majors as $major)
+                                            <option value="{{ $course->id }}:{{ $major->id }}" @selected($selectedProgramScope === $course->id.':'.$major->id)>{{ $course->name }} — {{ $major->name }}</option>
+                                        @endforeach
+                                    @endif
                                 @endforeach
                             @endif
-                        </select>
-                        <label class="visually-hidden" for="exam-major-filter">Filter examinations by major</label>
-                        <select
-                            id="exam-major-filter"
-                            name="major_id"
-                            class="form-select form-select-sm"
-                            @disabled($selectedCourseId === null)
-                            onchange="this.form.requestSubmit()"
-                        >
-                            <option value="">All major scopes</option>
-                            <option value="none" @selected($selectedMajorId === 'none')>Shared</option>
-                            @foreach ($filterMajors->where('course_id', $selectedCourseId) as $major)
-                                <option value="{{ $major->id }}" @selected((string) $selectedMajorId === (string) $major->id)>{{ $major->name }}</option>
-                            @endforeach
                         </select>
                         <noscript><button class="btn btn-sm btn-outline-primary" type="submit">Apply filters</button></noscript>
                     </form>
@@ -692,27 +684,19 @@
                         <label class="visually-hidden" for="exam-program-filter">Filter examinations by program</label>
                         <select
                             id="exam-program-filter"
-                            name="course_id"
+                            name="program_scope"
                             class="form-select form-select-sm"
-                            onchange="this.form.elements.major_id.value = ''; this.form.requestSubmit()"
+                            onchange="this.form.requestSubmit()"
                         >
                             <option value="">All assigned programs</option>
                             @foreach ($facultyCourses as $course)
-                                <option value="{{ $course->id }}" @selected((string) $selectedCourseId === (string) $course->id)>{{ $course->name }}</option>
-                            @endforeach
-                        </select>
-                        <label class="visually-hidden" for="exam-major-filter">Filter examinations by major</label>
-                        <select
-                            id="exam-major-filter"
-                            name="major_id"
-                            class="form-select form-select-sm"
-                            @disabled($selectedCourseId === null)
-                            onchange="this.form.requestSubmit()"
-                        >
-                            <option value="">All major scopes</option>
-                            <option value="none" @selected($selectedMajorId === 'none')>Shared</option>
-                            @foreach ($filterMajors->where('course_id', $selectedCourseId) as $major)
-                                <option value="{{ $major->id }}" @selected((string) $selectedMajorId === (string) $major->id)>{{ $major->name }}</option>
+                                @if ($course->majors->isEmpty())
+                                    <option value="{{ $course->id }}" @selected($selectedProgramScope === (string) $course->id)>{{ $course->name }}</option>
+                                @else
+                                    @foreach ($course->majors as $major)
+                                        <option value="{{ $course->id }}:{{ $major->id }}" @selected($selectedProgramScope === $course->id.':'.$major->id)>{{ $course->name }} — {{ $major->name }}</option>
+                                    @endforeach
+                                @endif
                             @endforeach
                         </select>
                         <noscript><button class="btn btn-sm btn-outline-primary" type="submit">Apply filter</button></noscript>
@@ -724,8 +708,7 @@
                         href="{{ route($testRoutePrefix.'.tests.index', array_filter([
                             'view_all' => $showAll ? null : 1,
                             'department_id' => $selectedDepartmentId,
-                            'course_id' => $selectedCourseId,
-                            'major_id' => $selectedMajorId,
+                            'program_scope' => $selectedProgramScope !== '' ? $selectedProgramScope : null,
                         ], fn ($value) => $value !== null)) }}"
                     >
                         {{ $showAll ? 'Show first 10' : 'View all' }}
@@ -743,7 +726,14 @@
                         @php($status = $test->scheduleStatus())
                         @php($canManage = $test->isEditableBy(auth()->user()) && $test->results_count === 0)
                         @php($canDelete = auth()->user()->role === 'super-admin' || ((int) $test->created_by === (int) auth()->id()))
-                        <tr>
+                        <tr
+                            data-exam-detail-trigger="examDetailsModal{{ $test->id }}"
+                            tabindex="0"
+                            aria-haspopup="dialog"
+                            aria-controls="examDetailsModal{{ $test->id }}"
+                            aria-expanded="false"
+                            aria-label="Open details for {{ $test->title }}"
+                        >
                             <td data-label="Examination">
                                 <span class="exam-list__title fw-semibold">{{ $test->title }}</span>
                                 @if ($test->topic)
@@ -776,17 +766,6 @@
                                     @elseif (auth()->user()->role === 'admin' && $test->is_published && $test->approval_status === 'approved')
                                         <a class="btn btn-sm btn-outline-primary" href="{{ route('admin.item-analysis.index', ['test_id' => $test->id]) }}"><i class="bi bi-graph-up-arrow me-1" aria-hidden="true"></i>Analyze</a>
                                     @endif
-                                    <button
-                                        class="btn btn-sm btn-outline-primary exam-list__view-details"
-                                        type="button"
-                                        data-bs-toggle="modal"
-                                        data-bs-target="#examDetailsModal{{ $test->id }}"
-                                        aria-label="View details for {{ $test->title }}"
-                                        title="View examination details"
-                                    >
-                                        <i class="bi bi-eye" aria-hidden="true"></i>
-                                        <span class="visually-hidden">View details</span>
-                                    </button>
                                     @if ($canDelete)
                                         <form
                                             class="exam-list__row-delete-form"
@@ -1025,4 +1004,40 @@
     @endif
     <div class="mt-3">{{ $tests->links() }}</div>
 </div>
+@push('scripts')
+<script>
+    document.querySelectorAll('[data-exam-detail-trigger]').forEach((row) => {
+        const modalElement = document.getElementById(row.dataset.examDetailTrigger);
+        if (!modalElement) {
+            return;
+        }
+
+        const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+        const openDetails = () => {
+            row.setAttribute('aria-expanded', 'true');
+            modal.show();
+        };
+
+        row.addEventListener('click', (event) => {
+            if (event.target.closest('a, button, form, input, select, textarea, label')) {
+                return;
+            }
+
+            openDetails();
+        });
+        row.addEventListener('keydown', (event) => {
+            if (event.target !== row || !['Enter', ' '].includes(event.key)) {
+                return;
+            }
+
+            event.preventDefault();
+            openDetails();
+        });
+        modalElement.addEventListener('hidden.bs.modal', () => {
+            row.setAttribute('aria-expanded', 'false');
+            row.focus();
+        });
+    });
+</script>
+@endpush
 @endsection

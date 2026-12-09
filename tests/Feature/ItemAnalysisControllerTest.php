@@ -765,7 +765,7 @@ class ItemAnalysisControllerTest extends TestCase
             ->get(route('super-admin.item-analysis.index'))
             ->assertSee('id="analysis-exam"', false)
             ->assertSee('id="analysis-exam" name="test_id" class="form-select" required disabled', false)
-            ->assertSee('Choose a program first')
+            ->assertSee('Choose a college and program first')
             ->assertSee('value="'.$exam->id.'" data-course-id="'.$course->id.'"', false)
             ->assertSee('value="'.$otherExam->id.'" data-course-id="'.$otherCourse->id.'"', false);
 
@@ -774,7 +774,8 @@ class ItemAnalysisControllerTest extends TestCase
             'test_id' => $exam->id,
         ]))
             ->assertSee($exam->title)
-            ->assertDontSee($otherExam->title);
+            ->assertSee($otherExam->title)
+            ->assertViewHas('selectedTest', fn ($selectedTest): bool => $selectedTest->id === $exam->id);
 
         $this->get(route('super-admin.item-analysis.index', ['test_id' => $exam->id]))
             ->assertNotFound();
@@ -782,6 +783,51 @@ class ItemAnalysisControllerTest extends TestCase
         $this->get(route('super-admin.item-analysis.index', [
             'course_id' => $course->id,
             'test_id' => $otherExam->id,
+        ]))->assertNotFound();
+    }
+
+    public function test_super_admin_item_analysis_filters_program_major_options_by_college(): void
+    {
+        [$college, $program] = $this->createProgram('Education', 'EDU', 'Secondary Education', 'BSED');
+        [$otherCollege, $otherProgram] = $this->createProgram('Computing', 'COMP', 'Software Engineering', 'SE');
+        $english = Major::create(['course_id' => $program->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $program->id, 'name' => 'Mathematics']);
+        $mathematicsExam = $this->createExam($college->id, $program->id);
+        $mathematicsExam->update(['major_id' => $mathematics->id]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->get(route('super-admin.item-analysis.index', ['college_id' => $college->id]))
+            ->assertSee('id="analysis-college"', false)
+            ->assertSee('id="analysis-program"', false)
+            ->assertSee('col-md-8 offset-md-2', false)
+            ->assertSee('name="college_id"', false)
+            ->assertSee('name="program_scope"', false)
+            ->assertSee('value="'.$program->id.':'.$english->id.'"', false)
+            ->assertSee('data-college-id="'.$college->id.'"', false)
+            ->assertSee('data-course-id="'.$program->id.'"', false)
+            ->assertSee('Secondary Education — English')
+            ->assertSee('value="'.$otherProgram->id.'"', false)
+            ->assertSee('data-college-id="'.$otherCollege->id.'"', false)
+            ->assertSee('hidden', false);
+
+        $this->get(route('super-admin.item-analysis.index', [
+            'college_id' => $college->id,
+            'program_scope' => $program->id.':'.$english->id,
+        ]))
+            ->assertViewHas('selectedDepartmentId', $college->id)
+            ->assertViewHas('selectedCourseId', $program->id)
+            ->assertViewHas('selectedMajorId', (string) $english->id);
+
+        $this->get(route('super-admin.item-analysis.index', [
+            'college_id' => $college->id,
+            'program_scope' => (string) $otherProgram->id,
+        ]))->assertNotFound();
+
+        $this->get(route('super-admin.item-analysis.index', [
+            'college_id' => $college->id,
+            'program_scope' => $program->id.':'.$english->id,
+            'test_id' => $mathematicsExam->id,
         ]))->assertNotFound();
     }
 

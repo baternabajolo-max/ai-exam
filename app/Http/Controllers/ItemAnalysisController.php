@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Course;
+use App\Models\Department;
 use App\Models\Major;
 use App\Models\Question;
 use App\Models\Result;
@@ -204,14 +205,68 @@ class ItemAnalysisController extends Controller
     public function adminIndex(Request $request): View
     {
         $validated = $request->validate([
+            'college_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'program_scope' => ['nullable', 'regex:/^[1-9][0-9]*(?::[1-9][0-9]*)?$/'],
             'course_id' => ['nullable', 'integer', 'exists:courses,id'],
             'major_id' => ['nullable', 'regex:/^(none|[1-9][0-9]*)$/'],
             'test_id' => ['nullable', 'integer', 'exists:tests,id'],
         ]);
-        abort_if(isset($validated['test_id']) && ! isset($validated['course_id']), 404);
-        abort_if(isset($validated['major_id']) && ! isset($validated['course_id']), 404);
-        $courses = Course::query()->with('department:id,name')->orderBy('name')->get();
-        $selectedMajorId = $validated['major_id'] ?? null;
+        $programScope = $validated['program_scope'] ?? null;
+        $scopeParts = $programScope === null ? [] : explode(':', $programScope, 2);
+        $selectedCourseId = isset($scopeParts[0])
+            ? (int) $scopeParts[0]
+            : (isset($validated['course_id']) ? (int) $validated['course_id'] : null);
+        $selectedMajorId = isset($scopeParts[1])
+            ? $scopeParts[1]
+            : ($validated['major_id'] ?? null);
+        abort_if(isset($validated['test_id']) && $selectedCourseId === null, 404);
+        abort_if(isset($validated['major_id']) && $selectedCourseId === null, 404);
+        $departments = Department::query()->orderBy('name')->get(['id', 'name']);
+        $courses = Course::query()
+            ->with(['department:id,name', 'majors:id,course_id,name'])
+            ->orderBy('name')
+            ->get(['id', 'name', 'department_id']);
+        $selectedCourse = $selectedCourseId === null
+            ? null
+            : $courses->firstWhere('id', $selectedCourseId);
+        abort_if($selectedCourseId !== null && $selectedCourse === null, 404);
+        $selectedDepartmentId = isset($validated['college_id'])
+            ? (int) $validated['college_id']
+            : $selectedCourse?->department_id;
+        abort_if(
+            $selectedCourse !== null
+                && $selectedDepartmentId !== null
+                && $selectedCourse->department_id !== $selectedDepartmentId,
+            404,
+        );
+        $selectedDepartmentId ??= $selectedCourse?->department_id;
+
+        $programOptions = [];
+        foreach ($courses as $course) {
+            if ($course->majors->isEmpty()) {
+                $programOptions[] = [
+                    'value' => (string) $course->id,
+                    'label' => $course->name,
+                    'college_id' => $course->department_id,
+                ];
+
+                continue;
+            }
+
+            foreach ($course->majors as $major) {
+                $programOptions[] = [
+                    'value' => $course->id.':'.$major->id,
+                    'label' => $course->name.' — '.$major->name,
+                    'college_id' => $course->department_id,
+                ];
+            }
+        }
+
+        $selectedProgramScope = $selectedCourseId === null
+            ? null
+            : ($selectedMajorId !== null && $selectedMajorId !== 'none'
+                ? $selectedCourseId.':'.$selectedMajorId
+                : (string) $selectedCourseId);
         $majors = Major::query()
             ->with('course:id,name')
             ->orderBy('name')
@@ -220,7 +275,7 @@ class ItemAnalysisController extends Controller
             $selectedMajorId !== null
                 && $selectedMajorId !== 'none'
                 && ! $majors->contains(fn (Major $major): bool => $major->id === (int) $selectedMajorId
-                    && $major->course_id === (int) $validated['course_id']),
+                    && $major->course_id === $selectedCourseId),
             404,
         );
         $testsQuery = Test::query()
@@ -229,15 +284,6 @@ class ItemAnalysisController extends Controller
             ->where('is_published', true)
             ->with(['course:id,name,department_id', 'course.department:id,name'])
             ->withCount('results')
-            ->when(
-                isset($validated['course_id']),
-                fn ($query) => $query->where('course_id', $validated['course_id']),
-            )
-            ->when($selectedMajorId === 'none', fn ($query) => $query->whereNull('major_id'))
-            ->when(is_string($selectedMajorId) && ctype_digit($selectedMajorId), fn ($query) => $query
-                ->where(fn ($majorQuery) => $majorQuery
-                    ->whereNull('major_id')
-                    ->orWhere('major_id', (int) $selectedMajorId)))
             ->with('major:id,name')
             ->latest('available_from');
         $tests = $testsQuery->get();
@@ -246,18 +292,33 @@ class ItemAnalysisController extends Controller
 
         if (isset($validated['test_id'])) {
             $selectedTest = $tests
-                ->where('course_id', (int) $validated['course_id'])
                 ->firstWhere('id', (int) $validated['test_id']);
             abort_if($selectedTest === null, 404);
+            abort_if((int) $selectedTest->course_id !== $selectedCourseId, 404);
+            abort_if(
+                $selectedMajorId === 'none' && $selectedTest->major_id !== null,
+                404,
+            );
+            abort_if(
+                is_string($selectedMajorId)
+                    && ctype_digit($selectedMajorId)
+                    && $selectedTest->major_id !== null
+                    && (int) $selectedTest->major_id !== (int) $selectedMajorId,
+                404,
+            );
             $selectedTest->load('questions.topicRecord', 'questions.questionBankItem.topicRecord');
             $analysis = $this->buildAnalysis($selectedTest, $selectedMajorId);
         }
 
         return view('super-admin.item-analysis.index', [
+            'departments' => $departments,
             'courses' => $courses,
+            'programOptions' => $programOptions,
+            'selectedDepartmentId' => $selectedDepartmentId,
+            'selectedProgramScope' => $selectedProgramScope,
             'tests' => $tests,
             'majors' => $majors,
-            'selectedCourseId' => $validated['course_id'] ?? null,
+            'selectedCourseId' => $selectedCourseId,
             'selectedMajorId' => $selectedMajorId,
             'selectedTest' => $selectedTest,
             'analysis' => $analysis,

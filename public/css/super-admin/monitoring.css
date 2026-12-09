@@ -141,6 +141,20 @@
     transition: background-color .16s ease, border-color .16s ease, color .16s ease;
 }
 
+.monitoring-chart-action-copy {
+    display: grid;
+    gap: .2rem;
+    min-width: 0;
+}
+
+.monitoring-chart-action-majors {
+    color: var(--monitoring-muted);
+    font-size: .73rem;
+    font-weight: 500;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
 .monitoring-chart-action:hover {
     background: #fff7f7;
     border-color: rgba(74, 14, 23, .35);

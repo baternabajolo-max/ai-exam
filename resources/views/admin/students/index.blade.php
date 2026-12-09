@@ -1,6 +1,17 @@
 @extends('layouts.app')
 
 @section('content')
+<style>
+    .student-row[data-student-profile-url] {
+        cursor: pointer;
+    }
+
+    .student-row[data-student-profile-url]:focus-visible {
+        outline: 3px solid rgb(112 27 43 / 35%);
+        outline-offset: -3px;
+    }
+</style>
+
 <div class="container py-4 py-lg-5">
     
     {{-- Page Title & Quick Metrics --}}
@@ -110,7 +121,12 @@
                         </thead>
                         <tbody class="divide-y divide-gray-100">
                             @forelse($pendingStudents as $student)
-                            <tr class="student-row">
+                            <tr
+                                class="student-row"
+                                data-student-profile-url="{{ route('admin.students.show', $student) }}"
+                                tabindex="0"
+                                aria-label="Open profile for {{ $student->name }}"
+                            >
                                 {{-- Name & Email --}}
                                 <td class="ps-4 py-3">
                                     <div class="d-flex align-items-center gap-3">
@@ -118,7 +134,7 @@
                                             {{ strtoupper(substr($student->name, 0, 2)) }}
                                         </div>
                                         <div>
-                                            <a href="{{ route('admin.students.show', $student) }}" class="fw-semibold text-slate-900 d-block student-name text-decoration-none">{{ $student->name }}</a>
+                                            <span class="fw-semibold text-slate-900 d-block student-name">{{ $student->name }}</span>
                                             <small class="text-muted student-email">{{ $student->email }}</small>
                                         </div>
                                     </div>
@@ -144,10 +160,6 @@
                                 {{-- Actions --}}
                                 <td class="text-end pe-4 py-3">
                                     <div class="d-inline-flex gap-1.5">
-                                        <a href="{{ route('admin.students.show', $student) }}" class="btn btn-sm btn-outline-primary px-3 rounded-pill fw-semibold d-inline-flex align-items-center gap-1">
-                                            <i class="bi bi-person-vcard" aria-hidden="true"></i>
-                                            <span>View profile</span>
-                                        </a>
                                         {{-- Approve --}}
                                         <form action="{{ route('admin.students.approve', $student->id) }}" method="POST" class="d-inline">
                                             @csrf
@@ -213,7 +225,12 @@
                                     default => 'Active',
                                 };
                             @endphp
-                            <tr class="student-row">
+                            <tr
+                                class="student-row"
+                                data-student-profile-url="{{ route('admin.students.show', $student) }}"
+                                tabindex="0"
+                                aria-label="Open profile for {{ $student->name }}"
+                            >
                                 {{-- Name & Email --}}
                                 <td class="ps-4 py-3">
                                     <div class="d-flex align-items-center gap-3">
@@ -221,7 +238,7 @@
                                             {{ strtoupper(substr($student->name, 0, 2)) }}
                                         </div>
                                         <div>
-                                            <a href="{{ route('admin.students.show', $student) }}" class="fw-semibold text-slate-900 d-block student-name text-decoration-none">{{ $student->name }}</a>
+                                            <span class="fw-semibold text-slate-900 d-block student-name">{{ $student->name }}</span>
                                             <small class="text-muted student-email">{{ $student->email }}</small>
                                         </div>
                                     </div>
@@ -247,10 +264,6 @@
                                 {{-- Actions --}}
                                 <td class="text-end pe-4 py-3">
                                     <div class="d-inline-flex gap-1.5">
-                                        <a href="{{ route('admin.students.show', $student) }}" class="btn btn-sm btn-outline-primary px-3 rounded-pill fw-semibold d-inline-flex align-items-center gap-1">
-                                            <i class="bi bi-person-vcard" aria-hidden="true"></i>
-                                            <span>View profile</span>
-                                        </a>
                                         <form
                                             action="{{ route('admin.students.reject', $student->id) }}"
                                             method="POST"
@@ -299,6 +312,25 @@
                 document.getElementById('approved-panel').scrollIntoView({ block: 'start' });
             });
         }
+
+        document.querySelectorAll('.student-row[data-student-profile-url]').forEach(function (row) {
+            const openStudentProfile = function () {
+                window.location.assign(row.dataset.studentProfileUrl);
+            };
+
+            row.addEventListener('click', function (event) {
+                if (event.target.closest('a, button, form, input, select, textarea, [data-bs-toggle]')) return;
+
+                openStudentProfile();
+            });
+
+            row.addEventListener('keydown', function (event) {
+                if (event.target !== row || !['Enter', ' '].includes(event.key)) return;
+
+                event.preventDefault();
+                openStudentProfile();
+            });
+        });
 
         const searchInput = document.getElementById('studentSearchInput');
         if (!searchInput) return;

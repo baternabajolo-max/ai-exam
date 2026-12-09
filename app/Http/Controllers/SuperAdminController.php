@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Major;
 use App\Models\QuestionBankItem;
 use App\Models\Result;
 use App\Models\StudySession;
@@ -12,6 +13,7 @@ use App\Models\User;
 use App\Notifications\FacultyMonitoringMessageNotification;
 use App\Services\LeaderboardPointsService;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -75,13 +77,25 @@ class SuperAdminController extends Controller
     {
         $programs = Course::query()
             ->where('department_id', $department->id)
-            ->withCount('questionBankItems')
+            ->withCount([
+                'questionBankItems',
+                'questionBankItems as program_wide_question_count' => fn ($query) => $query->whereNull('major_id'),
+            ])
+            ->with(['majors' => fn ($query) => $query->withCount('questionBankItems')])
             ->orderBy('name')
             ->get(['id', 'name', 'department_id'])
             ->map(fn (Course $course): array => [
                 'id' => $course->id,
                 'name' => $course->name,
                 'question_count' => (int) $course->question_bank_items_count,
+                'program_wide_question_count' => (int) $course->program_wide_question_count,
+                'majors' => $course->majors
+                    ->map(fn (Major $major): array => [
+                        'id' => $major->id,
+                        'name' => $major->name,
+                        'question_count' => (int) $major->question_bank_items_count,
+                    ])
+                    ->values(),
             ])
             ->values();
 
@@ -95,20 +109,43 @@ class SuperAdminController extends Controller
         ]);
     }
 
-    public function monitoringProgramDetails(Course $course): JsonResponse
+    public function monitoringProgramDetails(Request $request, Course $course): JsonResponse
     {
+        $validated = $request->validate([
+            'major_id' => ['nullable', 'integer', 'exists:majors,id'],
+            'program_wide' => ['sometimes', 'boolean'],
+        ]);
+        $majorId = isset($validated['major_id']) ? (int) $validated['major_id'] : null;
+        $programWideOnly = $request->boolean('program_wide');
+        abort_if($majorId !== null && $programWideOnly, 404);
+        abort_if(
+            $majorId !== null && ! Major::query()
+                ->whereKey($majorId)
+                ->where('course_id', $course->id)
+                ->exists(),
+            404,
+        );
+
         $course->loadMissing('department:id,name');
         $folderRecords = Topic::query()
             ->where('course_id', $course->id)
             ->where('is_folder', true)
-            ->withCount('bankItems as questions_count')
+            ->withCount([
+                'bankItems as questions_count' => fn (Builder $query) => $this->applyMonitoringMajorScope(
+                    $query,
+                    $majorId,
+                    $programWideOnly,
+                ),
+            ])
             ->orderBy('name')
             ->get(['id', 'course_id', 'name']);
-        $folderContributions = QuestionBankItem::query()
+        $folderContributionsQuery = QuestionBankItem::query()
             ->whereIn('topic_id', $folderRecords->modelKeys())
             ->whereNotNull('author_id')
             ->select(['topic_id', 'author_id'])
-            ->selectRaw('COUNT(*) as question_count')
+            ->selectRaw('COUNT(*) as question_count');
+        $this->applyMonitoringMajorScope($folderContributionsQuery, $majorId, $programWideOnly);
+        $folderContributions = $folderContributionsQuery
             ->groupBy('topic_id', 'author_id')
             ->with('author:id,name')
             ->get()
@@ -152,7 +189,9 @@ class SuperAdminController extends Controller
             })
             ->withCount([
                 'questionBankItems as selected_program_questions_count' => fn ($query) => $query
-                    ->where('course_id', $course->id),
+                    ->where('course_id', $course->id)
+                    ->when($majorId !== null, fn ($query) => $query->where('major_id', $majorId))
+                    ->when($programWideOnly, fn ($query) => $query->whereNull('major_id')),
             ])
             ->orderBy('name')
             ->get(['id', 'name', 'department_id'])
@@ -163,9 +202,9 @@ class SuperAdminController extends Controller
                 'folders' => $facultyFolders[$user->id] ?? [],
             ])
             ->values();
-        $programQuestionCount = QuestionBankItem::query()
-            ->where('course_id', $course->id)
-            ->count();
+        $programQuestionCountQuery = QuestionBankItem::query()->where('course_id', $course->id);
+        $this->applyMonitoringMajorScope($programQuestionCountQuery, $majorId, $programWideOnly);
+        $programQuestionCount = $programQuestionCountQuery->count();
         $attributedQuestionCount = $faculty->sum('question_count');
 
         return response()->json([
@@ -175,6 +214,9 @@ class SuperAdminController extends Controller
                 'college_id' => $course->department_id,
                 'college_name' => $course->department->name,
                 'question_count' => $programQuestionCount,
+                'major_id' => $majorId,
+                'major_name' => $majorId === null ? null : Major::query()->findOrFail($majorId)->name,
+                'program_wide' => $programWideOnly,
             ],
             'folders' => $folders,
             'faculty' => $faculty,
@@ -182,6 +224,8 @@ class SuperAdminController extends Controller
             'monthly_contributions' => $this->monthlyQuestionContributions(
                 (int) $course->department_id,
                 (int) $course->id,
+                $majorId,
+                $programWideOnly,
             ),
         ]);
     }
@@ -190,17 +234,32 @@ class SuperAdminController extends Controller
     {
         $validated = $request->validate([
             'course_id' => ['required', 'integer', 'exists:courses,id'],
+            'major_id' => ['nullable', 'integer', 'exists:majors,id'],
+            'program_wide' => ['sometimes', 'boolean'],
         ]);
         $course = Course::query()
             ->with('department:id,name')
             ->findOrFail((int) $validated['course_id']);
         abort_unless($faculty->role === 'admin' && $this->facultyBelongsToDepartment($faculty, (int) $course->department_id), 404);
+        $majorId = isset($validated['major_id']) ? (int) $validated['major_id'] : null;
+        $programWideOnly = $request->boolean('program_wide');
+        abort_if($majorId !== null && $programWideOnly, 404);
+        abort_if(
+            $majorId !== null && ! Major::query()
+                ->whereKey($majorId)
+                ->where('course_id', $course->id)
+                ->exists(),
+            404,
+        );
 
         $folders = Topic::query()
             ->where('course_id', $course->id)
             ->where('is_folder', true)
             ->withCount([
-                'bankItems as questions_count' => fn ($query) => $query->where('author_id', $faculty->id),
+                'bankItems as questions_count' => fn (Builder $query) => $query
+                    ->where('author_id', $faculty->id)
+                    ->when($majorId !== null, fn ($query) => $query->where('major_id', $majorId))
+                    ->when($programWideOnly, fn ($query) => $query->whereNull('major_id')),
             ])
             ->orderBy('name')
             ->get(['id', 'course_id', 'name'])
@@ -223,6 +282,8 @@ class SuperAdminController extends Controller
             'total_questions' => (int) QuestionBankItem::query()
                 ->where('course_id', $course->id)
                 ->where('author_id', $faculty->id)
+                ->when($majorId !== null, fn ($query) => $query->where('major_id', $majorId))
+                ->when($programWideOnly, fn ($query) => $query->whereNull('major_id'))
                 ->count(),
             'folder_count' => $contributedFolderCount,
             'total_folder_count' => $folders->count(),
@@ -265,11 +326,26 @@ class SuperAdminController extends Controller
                 ->exists();
     }
 
+    private function applyMonitoringMajorScope(Builder $query, ?int $majorId, bool $programWideOnly): Builder
+    {
+        if ($majorId !== null) {
+            $query->where('major_id', $majorId);
+        } elseif ($programWideOnly) {
+            $query->whereNull('major_id');
+        }
+
+        return $query;
+    }
+
     /**
      * @return array{labels: list<string>, values: list<int>, current_month_count: int, previous_month_count: int, month_delta: int}
      */
-    private function monthlyQuestionContributions(?int $departmentId = null, ?int $courseId = null): array
-    {
+    private function monthlyQuestionContributions(
+        ?int $departmentId = null,
+        ?int $courseId = null,
+        ?int $majorId = null,
+        bool $programWideOnly = false,
+    ): array {
         $now = CarbonImmutable::now();
         $firstMonth = $now->startOfMonth()->subMonths(11);
         $driver = DB::connection()->getDriverName();
@@ -279,14 +355,16 @@ class SuperAdminController extends Controller
             'pgsql' => "TO_CHAR(created_at, 'YYYY-MM')",
             default => throw new \LogicException("Monthly monitoring is not configured for the {$driver} driver."),
         };
-        $groupedQuestions = QuestionBankItem::query()
+        $groupedQuestionsQuery = QuestionBankItem::query()
             ->whereNotNull('author_id')
             ->whereBetween('created_at', [$firstMonth->startOfDay(), $now->endOfMonth()])
             ->when($courseId !== null, fn ($query) => $query->where('course_id', $courseId))
             ->when(
                 $departmentId !== null && $courseId === null,
                 fn ($query) => $query->whereHas('course', fn ($query) => $query->where('department_id', $departmentId)),
-            )
+            );
+        $this->applyMonitoringMajorScope($groupedQuestionsQuery, $majorId, $programWideOnly);
+        $groupedQuestions = $groupedQuestionsQuery
             ->selectRaw("{$monthExpression} as contribution_month, COUNT(id) as question_count")
             ->groupBy('contribution_month')
             ->orderBy('contribution_month')
@@ -320,21 +398,48 @@ class SuperAdminController extends Controller
             'end_date' => ['required_if:period,custom', 'nullable', 'date_format:Y-m-d', 'after_or_equal:start_date', 'before_or_equal:today'],
             'college_id' => ['nullable', 'required_with:course_id', 'integer', 'exists:departments,id'],
             'course_id' => ['nullable', 'integer', 'exists:courses,id'],
+            'major_id' => ['nullable', 'integer', 'exists:majors,id'],
+            'program_scope' => ['nullable', 'regex:/^[1-9][0-9]*(?::[1-9][0-9]*)?$/'],
             'student_search' => ['nullable', 'string', 'max:100'],
         ]);
         $studentSearch = trim($validatedPeriod['student_search'] ?? '');
         $period = (string) ($validatedPeriod['period'] ?? '30');
         $requestedDepartmentId = isset($validatedPeriod['college_id']) ? (int) $validatedPeriod['college_id'] : null;
-        $selectedCourseId = isset($validatedPeriod['course_id']) ? (int) $validatedPeriod['course_id'] : null;
+        $programScope = $validatedPeriod['program_scope'] ?? null;
+        $legacyCourseId = isset($validatedPeriod['course_id']) ? (int) $validatedPeriod['course_id'] : null;
+        $legacyMajorId = isset($validatedPeriod['major_id']) ? (int) $validatedPeriod['major_id'] : null;
+
+        $scopeCourseId = null;
+        $scopeMajorId = null;
+        if ($programScope !== null) {
+            [$scopeCourseId, $scopeMajor] = array_pad(explode(':', $programScope, 2), 2, null);
+            $scopeCourseId = (int) $scopeCourseId;
+            $scopeMajorId = $scopeMajor !== null && $scopeMajor !== 'shared'
+                ? (int) $scopeMajor
+                : null;
+        }
+
+        $selectedCourseId = $scopeCourseId ?? $legacyCourseId;
+        $selectedMajorId = $scopeMajorId ?? $legacyMajorId;
         $selectedCourse = $selectedCourseId === null
             ? null
             : Course::query()->with('department:id,name')->findOrFail($selectedCourseId);
+        $selectedMajor = $selectedMajorId === null
+            ? null
+            : Major::query()->findOrFail($selectedMajorId);
         abort_if(
             $selectedCourse !== null
                 && $requestedDepartmentId !== null
                 && $selectedCourse->department_id !== $requestedDepartmentId,
             404,
         );
+        abort_if(
+            $selectedMajor !== null
+                && $selectedCourse !== null
+                && $selectedMajor->course_id !== $selectedCourse->id,
+            404,
+        );
+        abort_if($selectedMajor !== null && $selectedCourse === null, 404);
         $selectedDepartmentId = $selectedCourse?->department_id ?? $requestedDepartmentId;
         $periodStartDate = $period === 'custom' ? $validatedPeriod['start_date'] : null;
         $periodEndDate = $period === 'custom' ? $validatedPeriod['end_date'] : null;
@@ -355,31 +460,52 @@ class SuperAdminController extends Controller
         $periodLabel = $period === 'custom'
             ? $periodStart->format('M j, Y').' - '.$periodEnd->format('M j, Y')
             : 'Last '.$periodDays.' days';
-        $departments = Department::withCount(['users' => function ($query) use ($selectedCourseId): void {
+        $departments = Department::withCount(['users' => function ($query) use ($selectedCourseId, $selectedMajorId): void {
             $query->where('role', 'student')
-                ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId));
+                ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId))
+                ->when($selectedMajorId !== null, fn ($query) => $query->where('major_id', $selectedMajorId));
         }])->orderBy('name')->get();
-        $courses = $requestedDepartmentId === null
-            ? collect()
-            : Course::query()
-                ->where('department_id', $requestedDepartmentId)
-                ->with('department:id,name')
-                ->orderBy('name')
-                ->get(['id', 'name', 'department_id']);
+        $courses = Course::query()
+            ->with(['department:id,name', 'majors:id,course_id,name'])
+            ->orderBy('name')
+            ->get(['id', 'name', 'department_id']);
+
+        $programOptions = [];
+        foreach ($courses as $course) {
+            if ($course->majors->isEmpty()) {
+                $programOptions[] = [
+                    'value' => (string) $course->id,
+                    'label' => $course->name,
+                    'department_id' => $course->department_id,
+                ];
+
+                continue;
+            }
+
+            foreach ($course->majors as $major) {
+                $programOptions[] = [
+                    'value' => $course->id.':'.$major->id,
+                    'label' => $course->name.' — '.$major->name,
+                    'department_id' => $course->department_id,
+                ];
+            }
+
+        }
         $selectedDepartment = $departments->firstWhere('id', $selectedDepartmentId);
         $matchingStudents = collect();
         if ($studentSearch !== '') {
             $matchingStudents = User::query()
-                ->select(['id', 'name', 'email', 'student_id_number', 'department_id', 'course_id'])
+                ->select(['id', 'name', 'email', 'student_id_number', 'department_id', 'course_id', 'major_id'])
                 ->where('role', 'student')
                 ->when($selectedDepartmentId !== null, fn ($query) => $query->where('department_id', $selectedDepartmentId))
                 ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId))
+                ->when($selectedMajorId !== null, fn ($query) => $query->where('major_id', $selectedMajorId))
                 ->where(function ($query) use ($studentSearch): void {
                     $query->where('name', 'like', "{$studentSearch}%")
                         ->orWhere('email', 'like', "{$studentSearch}%")
                         ->orWhere('student_id_number', 'like', "{$studentSearch}%");
                 })
-                ->with(['department:id,name', 'course:id,name'])
+                ->with(['department:id,name', 'course:id,name', 'major:id,name'])
                 ->orderBy('name')
                 ->limit(25)
                 ->get();
@@ -399,6 +525,10 @@ class SuperAdminController extends Controller
                 $query->where('course_id', $selectedCourseId)
                     ->orWhereHas('questionBankItems', fn ($query) => $query->where('course_id', $selectedCourseId));
             }))
+            ->when($selectedMajorId !== null, fn ($query) => $query->where(function ($query) use ($selectedMajorId): void {
+                $query->where('major_id', $selectedMajorId)
+                    ->orWhereHas('questionBankItems', fn ($query) => $query->where('major_id', $selectedMajorId));
+            }))
             ->count();
         $totalStudents = (int) $dashboardDepartments->sum('users_count');
         $monthStart = $periodEnd->startOfMonth()->subMonths(11);
@@ -408,6 +538,7 @@ class SuperAdminController extends Controller
         $registrationMonths = User::query()
             ->where('role', 'student')
             ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId))
+            ->when($selectedMajorId !== null, fn ($query) => $query->where('major_id', $selectedMajorId))
             ->whereBetween('created_at', [$monthStart, $periodEnd])
             ->get(['department_id', 'course_id', 'created_at'])
             ->groupBy('department_id')
@@ -438,17 +569,19 @@ class SuperAdminController extends Controller
             })
             ->all();
 
-        $resultsForPeriod = function (CarbonImmutable $start, CarbonImmutable $end) use ($selectedCourseId) {
+        $resultsForPeriod = function (CarbonImmutable $start, CarbonImmutable $end) use ($selectedCourseId, $selectedMajorId) {
             return Result::query()
                 ->whereBetween('created_at', [$start, $end])
                 ->whereHas('test', fn ($query) => $query
                     ->whereNotNull('department_id')
-                    ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId)))
+                    ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId))
+                    ->when($selectedMajorId !== null, fn ($query) => $query->where('major_id', $selectedMajorId)))
                 ->whereHas('user', fn ($query) => $query
                     ->where('role', 'student')
                     ->whereNotNull('department_id')
-                    ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId)))
-                ->with(['test:id,department_id,course_id,is_general', 'user:id,department_id,course_id'])
+                    ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId))
+                    ->when($selectedMajorId !== null, fn ($query) => $query->where('major_id', $selectedMajorId)))
+                ->with(['test:id,department_id,course_id,major_id,is_general', 'user:id,department_id,course_id,major_id'])
                 ->latest()
                 ->get(['id', 'user_id', 'test_id', 'score', 'total_questions', 'created_at']);
         };
@@ -469,8 +602,9 @@ class SuperAdminController extends Controller
             ->whereHas('student', fn ($query) => $query
                 ->where('role', 'student')
                 ->whereNotNull('department_id')
-                ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId)))
-            ->with('student:id,department_id,course_id')
+                ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId))
+                ->when($selectedMajorId !== null, fn ($query) => $query->where('major_id', $selectedMajorId)))
+            ->with('student:id,department_id,course_id,major_id')
             ->get(['id', 'user_id', 'started_at', 'active_seconds']);
         foreach ($activeStudySessions as $activeStudySession) {
             if ($activeStudySession->student !== null) {
@@ -532,8 +666,11 @@ class SuperAdminController extends Controller
             'totalStudents',
             'departments',
             'courses',
+            'programOptions',
             'selectedCourse',
             'selectedCourseId',
+            'selectedMajor',
+            'selectedMajorId',
             'selectedDepartment',
             'selectedDepartmentId',
             'studentSearch',

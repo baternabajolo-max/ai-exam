@@ -99,7 +99,7 @@ class TestControllerTest extends TestCase
         $this->assertDatabaseMissing('tests', ['title' => 'Invalid Major Assessment']);
     }
 
-    public function test_major_exam_can_use_shared_and_matching_questions_but_not_another_majors_questions(): void
+    public function test_major_exam_requires_a_major_and_can_use_program_wide_and_matching_questions(): void
     {
         $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
         $course = Course::create([
@@ -146,7 +146,17 @@ class TestControllerTest extends TestCase
             ->get(route('super-admin.tests.create', ['course_id' => $course->id]))
             ->assertSee('data-major-id="'.$english->id.'"', false)
             ->assertSee('data-major-id="'.$mathematics->id.'"', false)
+            ->assertSee('Choose a major')
+            ->assertDontSee('Shared exam for all majors')
             ->assertSee('option.dataset.majorId === majorSelect.value', false);
+
+        $this->post(route('super-admin.tests.store-manual'), [
+            ...$examPayload,
+            'major_id' => null,
+            'title' => 'Unscoped Assessment',
+        ])->assertSessionHasErrors('major_id');
+
+        $this->assertDatabaseMissing('tests', ['title' => 'Unscoped Assessment']);
 
         $this->post(route('super-admin.tests.store-manual'), $examPayload)
             ->assertRedirect(route('super-admin.tests.index'));
@@ -170,19 +180,65 @@ class TestControllerTest extends TestCase
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
+        $major = Major::create(['course_id' => $course->id, 'name' => 'Information Security']);
+        $courseWithoutMajors = Course::create(['name' => 'General Studies', 'code' => 'GEN', 'department_id' => $department->id]);
         $otherDepartment = Department::create(['name' => 'Education', 'code' => 'EDU']);
         $otherCourse = Course::create(['name' => 'Teaching', 'code' => 'TEACH', 'department_id' => $otherDepartment->id]);
+        $otherMajor = Major::create(['course_id' => $otherCourse->id, 'name' => 'Early Childhood']);
         $admin = User::factory()->create(['role' => 'super-admin']);
 
         $response = $this->actingAs($admin)
             ->get(route('super-admin.tests.create', ['department_id' => $department->id]))
             ->assertSee('id="exam-course"', false)
-            ->assertSee('value="'.$course->id.'"', false)
+            ->assertSee('value="'.$course->id.':'.$major->id.'"', false)
+            ->assertSee($course->name.' — '.$major->name)
             ->assertSee($course->name)
+            ->assertSee('<option value="'.$courseWithoutMajors->id.'"', false)
+            ->assertSee($courseWithoutMajors->name)
             ->assertDontSee($otherCourse->name)
-            ->assertViewHas('courses', fn ($courses): bool => $courses->count() === 1
-                && $courses->first()->id === $course->id)
+            ->assertSee('flex: 0 0 17rem;', false)
+            ->assertSee('text-overflow: ellipsis;', false)
+            ->assertViewHas('courses', fn ($courses): bool => $courses->count() === 2
+                && $courses->contains('id', $course->id)
+                && $courses->contains('id', $courseWithoutMajors->id))
             ->assertViewHas('selectedDepartmentId', $department->id);
+
+        preg_match(
+            '/<select(?=[^>]*id="exam-course")[^>]*>(.*?)<\/select>/s',
+            $response->getContent(),
+            $examCourseSelect,
+        );
+        $this->assertSame(2, count($examCourseSelect));
+        $this->assertSame(
+            0,
+            preg_match('/<option\s+value="'.$course->id.'"(?:\s|>)/', $examCourseSelect[1]),
+        );
+
+        $majorSelectionResponse = $this->get(route('super-admin.tests.create', [
+            'department_id' => $department->id,
+            'program_scope' => $course->id.':'.$major->id,
+        ]))
+            ->assertViewHas('selectedCourseId', $course->id)
+            ->assertViewHas('selectedMajorId', $major->id);
+        $this->assertSame(
+            1,
+            preg_match(
+                '/<option(?=[^>]*value="'.$course->id.':'.$major->id.'")(?=[^>]*selected)[^>]*>/s',
+                $majorSelectionResponse->getContent(),
+            ),
+        );
+        $this->assertSame(
+            1,
+            preg_match(
+                '/<option(?=[^>]*value="'.$major->id.'")(?=[^>]*selected)[^>]*>/s',
+                $majorSelectionResponse->getContent(),
+            ),
+        );
+
+        $this->get(route('super-admin.tests.create', [
+            'department_id' => $department->id,
+            'program_scope' => $otherCourse->id.':'.$otherMajor->id,
+        ]))->assertNotFound();
 
         $this->assertSame(
             0,
@@ -603,15 +659,15 @@ class TestControllerTest extends TestCase
             ->assertDontSee('Program: Information Systems')
             ->assertDontSee('College: Computing');
 
-        $this->get(route('admin.tests.index', ['course_id' => $firstCourse->id]))
+        $this->get(route('admin.tests.index', ['program_scope' => (string) $firstCourse->id]))
             ->assertSee('Software Engineering exam 11')
             ->assertDontSee('Computer Science exam')
             ->assertDontSee('Information Systems exam')
             ->assertDontSee('Other college exam')
-            ->assertSee(e(route('admin.tests.index', ['view_all' => 1, 'course_id' => $firstCourse->id])), false)
+            ->assertSee(e(route('admin.tests.index', ['view_all' => 1, 'program_scope' => (string) $firstCourse->id])), false)
             ->assertViewHas('tests', fn ($tests): bool => $tests->total() === 11 && $tests->count() === 10);
 
-        $this->get(route('admin.tests.index', ['course_id' => $thirdCourse->id]))
+        $this->get(route('admin.tests.index', ['program_scope' => (string) $thirdCourse->id]))
             ->assertSee('Information Systems exam')
             ->assertDontSee('Software Engineering exam 1')
             ->assertViewHas('tests', fn ($tests): bool => $tests->total() === 1);
@@ -659,21 +715,25 @@ class TestControllerTest extends TestCase
     {
         $computing = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $softwareEngineering = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $computing->id]);
+        $english = Major::create(['course_id' => $softwareEngineering->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $softwareEngineering->id, 'name' => 'Mathematics']);
         $computerScience = Course::create(['name' => 'Computer Science', 'code' => 'CS', 'department_id' => $computing->id]);
         $education = Department::create(['name' => 'Education', 'code' => 'EDU']);
         $teaching = Course::create(['name' => 'Teaching', 'code' => 'TEACH', 'department_id' => $education->id]);
         $admin = User::factory()->create(['role' => 'super-admin']);
 
         foreach ([
-            [$computing, $softwareEngineering, 'Software Engineering examination'],
-            [$computing, $computerScience, 'Computer Science examination'],
-            [$education, $teaching, 'Teaching examination'],
-        ] as [$department, $course, $title]) {
+            [$computing, $softwareEngineering, 'Software Engineering English examination', $english->id],
+            [$computing, $softwareEngineering, 'Software Engineering Mathematics examination', $mathematics->id],
+            [$computing, $computerScience, 'Computer Science examination', null],
+            [$education, $teaching, 'Teaching examination', null],
+        ] as [$department, $course, $title, $majorId]) {
             Exam::create([
                 'title' => $title,
                 'topic' => 'Topic',
                 'department_id' => $department->id,
                 'course_id' => $course->id,
+                'major_id' => $majorId,
                 'created_by' => $admin->id,
                 'is_general' => false,
                 'is_scheduled_exam' => true,
@@ -688,7 +748,9 @@ class TestControllerTest extends TestCase
             ->assertSee('id="exam-program-filter"', false)
             ->assertSee('All colleges')
             ->assertSee('Choose a college first')
-            ->assertDontSee('Software Engineering</option>', false);
+            ->assertDontSee('Software Engineering — English</option>', false)
+            ->assertDontSee('All major scopes')
+            ->assertDontSee('Shared</option>', false);
 
         $this->assertSame(
             1,
@@ -696,10 +758,11 @@ class TestControllerTest extends TestCase
         );
 
         $collegeResponse = $this->get(route('super-admin.tests.index', ['department_id' => $computing->id]))
-            ->assertSee('Software Engineering</option>', false)
+            ->assertSee('Software Engineering — English</option>', false)
+            ->assertSee('Software Engineering — Mathematics</option>', false)
             ->assertSee('Computer Science</option>', false)
             ->assertDontSee('Teaching</option>', false)
-            ->assertViewHas('tests', fn ($tests): bool => $tests->total() === 2);
+            ->assertViewHas('tests', fn ($tests): bool => $tests->total() === 3);
 
         $this->assertSame(
             0,
@@ -708,21 +771,80 @@ class TestControllerTest extends TestCase
 
         $this->get(route('super-admin.tests.index', [
             'department_id' => $computing->id,
-            'course_id' => $softwareEngineering->id,
+            'program_scope' => $softwareEngineering->id.':'.$english->id,
         ]))
-            ->assertSee('Software Engineering examination')
+            ->assertSee('Software Engineering English examination')
+            ->assertDontSee('Software Engineering Mathematics examination')
             ->assertDontSee('Computer Science examination')
             ->assertDontSee('Teaching examination')
             ->assertViewHas('tests', fn ($tests): bool => $tests->total() === 1);
 
-        $this->get(route('super-admin.tests.index', ['course_id' => $softwareEngineering->id]))
+        $this->get(route('super-admin.tests.index', ['program_scope' => $softwareEngineering->id.':'.$english->id]))
             ->assertNotFound();
 
         $this->get(route('super-admin.tests.index', [
             'department_id' => $education->id,
-            'course_id' => $softwareEngineering->id,
+            'program_scope' => $softwareEngineering->id.':'.$english->id,
         ]))
             ->assertNotFound();
+
+        $this->get(route('super-admin.tests.index', [
+            'department_id' => $computing->id,
+            'program_scope' => (string) $computerScience->id,
+        ]))
+            ->assertSee('Computer Science examination')
+            ->assertDontSee('Software Engineering English examination')
+            ->assertViewHas('tests', fn ($tests): bool => $tests->total() === 1);
+    }
+
+    public function test_faculty_can_filter_exams_by_program_and_major_in_one_filter(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+
+        foreach ([
+            [$english, 'English examination'],
+            [$mathematics, 'Mathematics examination'],
+        ] as [$major, $title]) {
+            Exam::create([
+                'title' => $title,
+                'topic' => 'Topic',
+                'department_id' => $department->id,
+                'course_id' => $course->id,
+                'major_id' => $major->id,
+                'created_by' => $faculty->id,
+                'is_general' => false,
+                'is_scheduled_exam' => true,
+                'is_published' => true,
+                'approval_status' => Exam::APPROVAL_STATUS_APPROVED,
+                'available_from' => now()->addDay(),
+            ]);
+        }
+
+        $this->actingAs($faculty)
+            ->get(route('admin.tests.index'))
+            ->assertSee('Secondary Education — English</option>', false)
+            ->assertSee('Secondary Education — Mathematics</option>', false)
+            ->assertDontSee('All major scopes')
+            ->assertDontSee('Shared</option>', false);
+
+        $this->get(route('admin.tests.index', [
+            'program_scope' => $course->id.':'.$english->id,
+        ]))
+            ->assertSee('English examination')
+            ->assertDontSee('Mathematics examination')
+            ->assertViewHas('tests', fn ($tests): bool => $tests->total() === 1);
     }
 
     public function test_faculty_submits_an_exam_using_another_facultys_question_as_a_pending_read_only_snapshot(): void
@@ -1119,10 +1241,12 @@ class TestControllerTest extends TestCase
             ->assertSee('<h1 class="h2 fw-bold mb-2">Examinations</h1>', false)
             ->assertDontSee('Examinations &amp; Analysis')
             ->assertSee('exam-list__topic', false)
-            ->assertSee('aria-label="View details for '.$exam->title.'"', false)
-            ->assertSee('data-bs-target="#examDetailsModal'.$exam->id.'"', false)
-            ->assertSee('bi-eye', false)
-            ->assertDontSee('data-exam-details-target', false)
+            ->assertSee('data-exam-detail-trigger="examDetailsModal'.$exam->id.'"', false)
+            ->assertSee('tabindex="0"', false)
+            ->assertSee('aria-haspopup="dialog"', false)
+            ->assertSee('aria-label="Open details for '.$exam->title.'"', false)
+            ->assertDontSee('exam-list__view-details', false)
+            ->assertDontSee('bi-eye', false)
             ->assertSee('id="examDetailsModal'.$exam->id.'"', false)
             ->assertSee('Availability')
             ->assertSee('Questions')

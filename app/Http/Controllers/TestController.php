@@ -32,18 +32,22 @@ class TestController extends Controller
         $validated = $request->validate([
             'view_all' => ['sometimes', 'boolean'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
-            'course_id' => ['nullable', 'integer', 'exists:courses,id'],
-            'major_id' => ['nullable', 'regex:/^(none|[1-9][0-9]*)$/'],
+            'program_scope' => ['nullable', 'regex:/^[1-9][0-9]*(?::[1-9][0-9]*)?$/'],
         ]);
         $showAll = $request->boolean('view_all');
         $groupByCollege = $user->role === 'super-admin';
         $facultyCourses = collect();
         $departments = collect();
         $filterCourses = collect();
-        $filterMajors = collect();
         $selectedDepartmentId = null;
         $selectedCourseId = null;
-        $selectedMajorId = $validated['major_id'] ?? null;
+        $selectedMajorId = null;
+        $selectedProgramScope = $validated['program_scope'] ?? '';
+        if ($selectedProgramScope !== '') {
+            [$courseId, $majorId] = array_pad(explode(':', $selectedProgramScope, 2), 2, null);
+            $selectedCourseId = (int) $courseId;
+            $selectedMajorId = $majorId === null ? null : (int) $majorId;
+        }
         if ($groupByCollege) {
             $departments = Department::query()
                 ->orderBy('name')
@@ -54,12 +58,8 @@ class TestController extends Controller
                 $filterCourses = Course::query()
                     ->where('department_id', $selectedDepartmentId)
                     ->orderBy('name')
+                    ->with('majors:id,course_id,name')
                     ->get(['id', 'name']);
-            }
-            if ($request->filled('course_id')) {
-                abort_unless($selectedDepartmentId !== null, 404);
-                $selectedCourseId = $request->integer('course_id');
-                abort_unless($filterCourses->contains('id', $selectedCourseId), 404);
             }
         } elseif ($user->role === 'admin' && $user->department_id !== null) {
             $termSetupExists = AcademicTerm::query()->where('department_id', $user->department_id)->exists();
@@ -70,28 +70,20 @@ class TestController extends Controller
                     ->whereHas('academicTerms', fn ($termQuery) => $termQuery
                         ->where('status', AcademicTerm::STATUS_ACTIVE)))
                 ->orderBy('name')
+                ->with('majors:id,course_id,name')
                 ->get(['id', 'name']);
-            if ($request->filled('course_id')) {
-                $selectedCourseId = $request->integer('course_id');
-                abort_unless($facultyCourses->contains('id', $selectedCourseId), 404);
+        }
+        $availableCourses = $groupByCollege ? $filterCourses : $facultyCourses;
+        if ($selectedCourseId !== null) {
+            abort_unless($selectedDepartmentId !== null || ! $groupByCollege, 404);
+            $selectedCourse = $availableCourses->firstWhere('id', $selectedCourseId);
+            abort_if($selectedCourse === null, 404);
+            if ($selectedMajorId !== null) {
+                abort_unless($selectedCourse->majors->contains('id', $selectedMajorId), 404);
+            } else {
+                abort_if($selectedCourse->majors->isNotEmpty(), 404);
             }
         }
-        abort_if($selectedMajorId !== null && $selectedCourseId === null, 404);
-        $majorCourseIds = $groupByCollege
-            ? $filterCourses->pluck('id')
-            : $facultyCourses->pluck('id');
-        $filterMajors = Major::query()
-            ->whereIn('course_id', $majorCourseIds)
-            ->with('course:id,name')
-            ->orderBy('name')
-            ->get(['id', 'course_id', 'name']);
-        abort_if(
-            $selectedMajorId !== null
-                && $selectedMajorId !== 'none'
-                && ! $filterMajors->contains(fn (Major $major): bool => $major->id === (int) $selectedMajorId
-                    && $major->course_id === $selectedCourseId),
-            404,
-        );
         $testsQuery = Test::query()
             ->where('is_scheduled_exam', true)
             ->where(fn ($query) => $query
@@ -100,9 +92,8 @@ class TestController extends Controller
             ->when($groupByCollege && $selectedDepartmentId !== null, fn ($query) => $query
                 ->where('department_id', $selectedDepartmentId))
             ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId))
-            ->when($selectedMajorId === 'none', fn ($query) => $query->whereNull('major_id'))
-            ->when(is_string($selectedMajorId) && ctype_digit($selectedMajorId), fn ($query) => $query
-                ->where('major_id', (int) $selectedMajorId))
+            ->when($selectedMajorId !== null, fn ($query) => $query->where('major_id', $selectedMajorId))
+            ->when($selectedCourseId !== null && $selectedMajorId === null, fn ($query) => $query->whereNull('major_id'))
             ->when($user->role === 'admin', fn ($query) => $query
                 ->whereIn('course_id', $facultyCourses->pluck('id'))
                 ->where(fn ($query) => $query
@@ -136,9 +127,7 @@ class TestController extends Controller
             'filterCourses',
             'selectedDepartmentId',
             'facultyCourses',
-            'selectedCourseId',
-            'filterMajors',
-            'selectedMajorId',
+            'selectedProgramScope',
         ));
     }
 
@@ -149,7 +138,9 @@ class TestController extends Controller
         $validated = $request->validate([
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'course_id' => ['nullable', 'integer', 'exists:courses,id'],
+            'program_scope' => ['nullable', 'regex:/^[1-9][0-9]*(?::[1-9][0-9]*)?$/'],
         ]);
+        abort_if($user->role !== 'super-admin' && isset($validated['program_scope']), 404);
         $departments = $user->role === 'super-admin'
             ? Department::query()->orderBy('name')->get(['id', 'name'])
             : collect();
@@ -164,20 +155,30 @@ class TestController extends Controller
                         fn ($query) => $query->whereHas('academicTerms', fn ($termQuery) => $termQuery
                             ->where('status', AcademicTerm::STATUS_ACTIVE)),
                     )
-                    ->with('department:id,name')
+                    ->with(['department:id,name', 'majors:id,course_id,name'])
                     ->orderBy('name')
                     ->get())
             : Course::query()
-                ->with('department:id,name')
+                ->with(['department:id,name', 'majors:id,course_id,name'])
                 ->orderBy('department_id')
                 ->orderBy('name')
                 ->get();
         $selectedDepartmentId = isset($validated['department_id'])
             ? (int) $validated['department_id']
             : null;
-        $selectedCourseId = isset($validated['course_id'])
-            ? (int) $validated['course_id']
-            : null;
+        $selectedCourseId = null;
+        $selectedMajorId = null;
+        if (isset($validated['program_scope'])) {
+            [$courseId, $majorId] = array_pad(explode(':', $validated['program_scope'], 2), 2, null);
+            $selectedCourseId = (int) $courseId;
+            $selectedMajorId = $majorId === null ? null : (int) $majorId;
+            abort_if(
+                isset($validated['course_id']) && (int) $validated['course_id'] !== $selectedCourseId,
+                404,
+            );
+        } elseif (isset($validated['course_id'])) {
+            $selectedCourseId = (int) $validated['course_id'];
+        }
 
         abort_if(
             $selectedDepartmentId !== null && ! $departments->contains('id', $selectedDepartmentId),
@@ -192,6 +193,10 @@ class TestController extends Controller
                 404,
             );
             $selectedDepartmentId ??= $courseDepartmentId;
+            abort_if(
+                $selectedMajorId !== null && ! $selectedCourse->majors->contains('id', $selectedMajorId),
+                404,
+            );
         }
 
         $courses = $user->role === 'admin'
@@ -265,6 +270,7 @@ class TestController extends Controller
             'selectedCourseId',
             'selectedDepartmentId',
             'majors',
+            'selectedMajorId',
         ));
     }
 
@@ -288,6 +294,11 @@ class TestController extends Controller
 
         $course = Course::query()->findOrFail($validated['course_id']);
         $majorId = null;
+        if ($course->majors()->exists() && empty($validated['major_id'])) {
+            throw ValidationException::withMessages([
+                'major_id' => 'Choose a major for this examination.',
+            ]);
+        }
         if (isset($validated['major_id'])) {
             $majorId = $course->majors()
                 ->whereKey($validated['major_id'])

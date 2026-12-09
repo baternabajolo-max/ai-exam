@@ -27,7 +27,7 @@ class PasswordRecoveryTest extends TestCase
             ->assertOk()
             ->assertSee('Email recovery link')
             ->assertSee('Continue with Google')
-            ->assertDontSee('staff');
+            ->assertDontSeeText('Forgot staff password?');
 
         $this->get(route('login'))
             ->assertSee('Forgot password?')

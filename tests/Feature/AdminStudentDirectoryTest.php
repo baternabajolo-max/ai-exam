@@ -43,11 +43,13 @@ class AdminStudentDirectoryTest extends TestCase
             ->assertSee('>Program</th>', false)
             ->assertSee('Software Engineering')
             ->assertDontSee('student-college', false)
+            ->assertSee('data-student-profile-url=', false)
             ->assertSee('data-confirm-title="Reject this registration request?"', false)
             ->assertSee('data-confirm-button="Reject request"', false)
             ->assertSee('data-confirm-title="Revoke this student\'s access?"', false)
             ->assertSee('data-confirm-button="Revoke access"', false)
             ->assertSee('>Revoke access</span>', false)
+            ->assertDontSee('View profile')
             ->assertSee('js/confirm-actions.js')
             ->assertDontSee('onsubmit="return confirm(', false);
     }
@@ -439,7 +441,8 @@ class AdminStudentDirectoryTest extends TestCase
             ->assertSee('id="admin-nav-student-search-results"', false)
             ->assertSee('aria-autocomplete="list"', false)
             ->assertSee(route('admin.students.show', $student), false)
-            ->assertSee('View profile');
+            ->assertSee('data-student-profile-url="'.route('admin.students.show', $student).'"', false)
+            ->assertDontSee('View profile');
 
         $this->actingAs($admin)
             ->getJson(route('admin.students.search-suggestions', ['q' => 'Ada']))

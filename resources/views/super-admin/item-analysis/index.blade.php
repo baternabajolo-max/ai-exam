@@ -390,7 +390,7 @@
             @endif
         </div>
         <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#selectAdminAnalysisModal">
-            <i class="bi bi-sliders me-1" aria-hidden="true"></i> Choose Program and Examination
+            <i class="bi bi-sliders me-1" aria-hidden="true"></i> Choose College and Program
         </button>
     </section>
 
@@ -404,7 +404,7 @@
                             <div>
                                 <span class="admin-analysis__eyebrow text-primary">Explore performance</span>
                                 <h2 class="modal-title h4 fw-bold mt-1 mb-1" id="select-admin-analysis-heading">Filter Item Analysis</h2>
-                                <p class="small text-muted mb-0">Choose a program first, then select an examination to inspect question performance.</p>
+                                <p class="small text-muted mb-0">Choose a college and program, then select an examination to inspect question performance.</p>
                             </div>
                         </div>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -413,38 +413,41 @@
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <div class="admin-analysis__field">
-                                <label for="analysis-course" class="form-label fw-semibold"><i class="bi bi-mortarboard me-1 text-primary" aria-hidden="true"></i>Program</label>
-                                <select id="analysis-course" name="course_id" class="form-select">
-                                    <option value="">All programs</option>
-                                    @foreach ($courses as $course)
-                                        <option value="{{ $course->id }}" @selected((string) $selectedCourseId === (string) $course->id)>{{ $course->department->name ?? 'College' }} — {{ $course->name }}</option>
+                                <label for="analysis-college" class="form-label fw-semibold"><i class="bi bi-buildings me-1 text-primary" aria-hidden="true"></i>College</label>
+                                <select id="analysis-college" name="college_id" class="form-select">
+                                    <option value="">All colleges</option>
+                                    @foreach ($departments as $department)
+                                        <option value="{{ $department->id }}" @selected((string) $selectedDepartmentId === (string) $department->id)>{{ $department->name }}</option>
                                     @endforeach
                                 </select>
-                                <p class="form-text mb-0 mt-2">Select the academic program for the examination.</p>
+                                <p class="form-text mb-0 mt-2">Select the college that offers the program.</p>
                                 </div>
                             </div>
                             <div class="col-md-6">
                                 <div class="admin-analysis__field">
-                                    <label for="analysis-major" class="form-label fw-semibold"><i class="bi bi-diagram-3 me-1 text-primary" aria-hidden="true"></i>Major</label>
-                                    <select id="analysis-major" name="major_id" class="form-select" @disabled(!$selectedCourseId)>
-                                        <option value="">All majors</option>
-                                        <option value="none" @selected($selectedMajorId === 'none')>No major assigned</option>
-                                        @foreach ($majors as $major)
-                                            <option value="{{ $major->id }}" data-course-id="{{ $major->course_id }}" @selected((string) $selectedMajorId === (string) $major->id)>
-                                                {{ $major->course?->name }} — {{ $major->name }}
+                                    <label for="analysis-program" class="form-label fw-semibold"><i class="bi bi-mortarboard me-1 text-primary" aria-hidden="true"></i>Program</label>
+                                    <select id="analysis-program" name="program_scope" class="form-select" @disabled(!$selectedDepartmentId)>
+                                        <option value="">{{ $selectedDepartmentId ? 'All assigned programs' : 'Choose a college first' }}</option>
+                                        @foreach ($programOptions as $programOption)
+                                            <option value="{{ $programOption['value'] }}"
+                                                    data-college-id="{{ $programOption['college_id'] }}"
+                                                    data-course-id="{{ explode(':', $programOption['value'], 2)[0] }}"
+                                                    @if((string) $selectedDepartmentId !== (string) $programOption['college_id']) hidden @endif
+                                                    @selected($selectedProgramScope === $programOption['value'])>
+                                                {{ $programOption['label'] }}
                                             </option>
                                         @endforeach
                                     </select>
-                                    <p class="form-text mb-0 mt-2">Limit shared examination results to students in one major.</p>
+                                    <p class="form-text mb-0 mt-2">Programs with majors are listed by major.</p>
                                 </div>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-8 offset-md-2">
                                 <div class="admin-analysis__field">
                                 <label for="analysis-exam" class="form-label fw-semibold"><i class="bi bi-journal-check me-1 text-primary" aria-hidden="true"></i>Examination</label>
                                 <select id="analysis-exam" name="test_id" class="form-select" required @disabled(!$selectedCourseId || !$tests->contains('course_id', (int) $selectedCourseId))>
-                                    <option value="">Choose a program first</option>
+                                    <option value="">{{ $selectedCourseId ? 'Choose an examination' : 'Choose a college and program first' }}</option>
                                     @foreach ($tests as $test)
-                                        <option value="{{ $test->id }}" data-course-id="{{ $test->course_id }}" @selected($selectedTest?->id === $test->id)>{{ $test->title }} ({{ $test->results_count }} result(s))</option>
+                                        <option value="{{ $test->id }}" data-course-id="{{ $test->course_id }}" data-major-id="{{ $test->major_id ?? '' }}" @selected($selectedTest?->id === $test->id)>{{ $test->title }} ({{ $test->results_count }} result(s))</option>
                                     @endforeach
                                 </select>
                                 <p class="form-text mb-0 mt-2">Available examinations follow the selected program.</p>
@@ -612,38 +615,41 @@
 @endif
 <script>
     document.addEventListener('DOMContentLoaded', () => {
-        const programSelect = document.getElementById('analysis-course');
-        const majorSelect = document.getElementById('analysis-major');
+        const collegeSelect = document.getElementById('analysis-college');
+        const programSelect = document.getElementById('analysis-program');
         const examSelect = document.getElementById('analysis-exam');
         const analyzeButton = document.getElementById('analysis-submit');
-        const analysisForm = programSelect.closest('form');
-        const filterMajorsByProgram = () => {
-            const selectedProgram = programSelect.value;
-            Array.from(majorSelect.options).forEach((option) => {
-                if (option.dataset.courseId) {
-                    option.hidden = option.dataset.courseId !== selectedProgram;
-                }
+        const filterProgramsByCollege = (resetSelection = false) => {
+            const selectedCollege = collegeSelect.value;
+            Array.from(programSelect.options).slice(1).forEach((option) => {
+                const isAvailable = selectedCollege !== ''
+                    && option.dataset.collegeId === selectedCollege;
+                option.hidden = !isAvailable;
+                option.disabled = !isAvailable;
             });
-            majorSelect.disabled = selectedProgram === '';
-            if (majorSelect.selectedOptions[0]?.dataset.courseId
-                && majorSelect.selectedOptions[0].dataset.courseId !== selectedProgram) {
-                majorSelect.value = '';
+            programSelect.disabled = selectedCollege === '';
+            programSelect.options[0].textContent = selectedCollege === ''
+                ? 'Choose a college first'
+                : 'All assigned programs';
+            if (resetSelection || programSelect.selectedOptions[0]?.disabled) {
+                programSelect.value = '';
             }
         };
-        const reloadAnalysisOptions = () => {
-            examSelect.value = '';
-            examSelect.disabled = true;
-            analysisForm.requestSubmit();
-        };
         const filterExamsByProgram = () => {
-            const selectedProgram = programSelect.value;
-            const hasProgramExams = Array.from(examSelect.options).some((option) => (
-                option.value !== '' && option.dataset.courseId === selectedProgram
+            const [selectedProgram = '', selectedMajor = ''] = programSelect.value.split(':');
+            const hasProgramExams = selectedProgram !== '' && Array.from(examSelect.options).some((option) => (
+                option.value !== ''
+                && option.dataset.courseId === selectedProgram
+                && (selectedMajor === '' || option.dataset.majorId === '' || option.dataset.majorId === selectedMajor)
             ));
             let selectedExamIsVisible = false;
 
             Array.from(examSelect.options).forEach((option) => {
-                const isVisible = option.value === '' || option.dataset.courseId === selectedProgram;
+                const isVisible = option.value === '' || (
+                    selectedProgram !== ''
+                    && option.dataset.courseId === selectedProgram
+                    && (selectedMajor === '' || option.dataset.majorId === '' || option.dataset.majorId === selectedMajor)
+                );
                 option.hidden = !isVisible;
                 if (option.value === examSelect.value && isVisible) {
                     selectedExamIsVisible = true;
@@ -657,20 +663,21 @@
             examSelect.disabled = selectedProgram === '' || !hasProgramExams;
             analyzeButton.disabled = examSelect.disabled || examSelect.value === '';
             examSelect.options[0].textContent = selectedProgram === ''
-                ? 'Choose a program first'
+                ? 'Choose a college and program first'
                 : (hasProgramExams ? 'Choose an examination' : 'No examinations for this program');
         };
 
+        collegeSelect.addEventListener('change', () => {
+            filterProgramsByCollege(true);
+            examSelect.value = '';
+            filterExamsByProgram();
+        });
         programSelect.addEventListener('change', () => {
-            majorSelect.value = '';
-            filterMajorsByProgram();
-            reloadAnalysisOptions();
+            examSelect.value = '';
+            filterExamsByProgram();
         });
         examSelect.addEventListener('change', filterExamsByProgram);
-        majorSelect.addEventListener('change', () => {
-            reloadAnalysisOptions();
-        });
-        filterMajorsByProgram();
+        filterProgramsByCollege();
         filterExamsByProgram();
     });
 </script>

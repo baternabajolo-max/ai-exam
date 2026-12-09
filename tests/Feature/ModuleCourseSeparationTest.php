@@ -853,7 +853,7 @@ class ModuleCourseSeparationTest extends TestCase
         $this->assertDatabaseCount('study_sessions', 0);
     }
 
-    public function test_super_admin_can_filter_modules_by_college_and_program(): void
+    public function test_super_admin_can_filter_modules_with_a_single_program_selector(): void
     {
         $computing = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $education = Department::create(['name' => 'Education', 'code' => 'EDU']);
@@ -886,28 +886,37 @@ class ModuleCourseSeparationTest extends TestCase
         ]);
         Subtopic::create(['module_id' => $educationModule->id, 'title' => 'Lesson Planning']);
 
-        $this->actingAs($superAdmin)
+        $unfilteredResponse = $this->actingAs($superAdmin)
             ->get(route('super-admin.modules.index'))
             ->assertSee('Faculty Modules')
             ->assertSee('Software Foundations')
             ->assertSee('Teaching Methods')
             ->assertSee('id="module-college-filter"', false)
-            ->assertSee('id="module-program-filter"', false)
-            ->assertSee('Choose a college first');
+            ->assertSee('id="module-program-scope-filter"', false)
+            ->assertSee('All colleges')
+            ->assertSee('Choose a college first')
+            ->assertSee('onchange="this.form.elements.program_scope.value=\'\'; this.form.requestSubmit()"', false)
+            ->assertDontSee('module-major-filter', false);
+        $this->assertSame(
+            1,
+            preg_match('/<select\b(?=[^>]*\bid="module-program-scope-filter")(?=[^>]*\bdisabled\b)[^>]*>/', $unfilteredResponse->getContent()),
+        );
 
         $this->get(route('super-admin.modules.index', ['department_id' => $computing->id]))
+            ->assertSee('data-course-id="'.$software->id.'"', false)
+            ->assertDontSee('data-course-id="'.$teaching->id.'"', false)
+            ->assertSee('All programs')
+            ->assertViewHas('modules', fn ($modules): bool => $modules->count() === 1);
+
+        $this->get(route('super-admin.modules.index', [
+            'department_id' => $computing->id,
+            'program_scope' => (string) $software->id,
+        ]))
             ->assertSee('Software Foundations')
             ->assertDontSee('Teaching Methods')
             ->assertViewHas('topicCount', 1);
 
-        $this->get(route('super-admin.modules.index', [
-            'department_id' => $computing->id,
-            'course_id' => $software->id,
-        ]))
-            ->assertSee('Software Foundations')
-            ->assertViewHas('modules', fn ($modules): bool => $modules->count() === 1);
-
-        $this->get(route('super-admin.modules.index', ['course_id' => $software->id]))
+        $this->get(route('super-admin.modules.index', ['program_scope' => (string) $software->id]))
             ->assertNotFound();
 
         $this->get(route('super-admin.modules.show', $softwareModule))
@@ -932,6 +941,93 @@ class ModuleCourseSeparationTest extends TestCase
             ->assertSee('data-activity-stage="topics"', false)
             ->assertSee('id="moduleMonthlyActivityChart"', false)
             ->assertSee('topicId === \'all\'', false);
+    }
+
+    public function test_super_admin_can_filter_modules_by_program_major_and_shared_content(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $otherCourse = Course::create([
+            'name' => 'Elementary Education',
+            'code' => 'BEED',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $foreignMajor = Major::create(['course_id' => $otherCourse->id, 'name' => 'General Education']);
+        $englishModule = Module::create([
+            'title' => 'English Literature',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+        ]);
+        $mathModule = Module::create([
+            'title' => 'Algebra Teaching',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+        ]);
+        $sharedModule = Module::create([
+            'title' => 'Teaching Foundations',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->get(route('super-admin.modules.index'))
+            ->assertSee('Choose a college first')
+            ->assertDontSee($course->name.' — '.$english->name)
+            ->assertDontSee($otherCourse->name);
+
+        $this->get(route('super-admin.modules.index', ['department_id' => $department->id]))
+            ->assertSee('All programs')
+            ->assertSee($course->name.' — '.$english->name)
+            ->assertSee($course->name.' — '.$mathematics->name)
+            ->assertSee($course->name.' — Shared across majors')
+            ->assertSee($otherCourse->name)
+            ->assertDontSee('value="'.$course->id.':'.$foreignMajor->id.'"', false)
+            ->assertSee('Major: '.$english->name);
+
+        $this->get(route('super-admin.modules.index', [
+            'department_id' => $department->id,
+            'program_scope' => $course->id.':'.$english->id,
+        ]))
+            ->assertSee($englishModule->title)
+            ->assertSee($sharedModule->title)
+            ->assertDontSee($mathModule->title)
+            ->assertViewHas('modules', fn ($modules): bool => $modules->count() === 2);
+
+        $this->get(route('super-admin.modules.index', [
+            'department_id' => $department->id,
+            'program_scope' => $course->id.':'.$mathematics->id,
+        ]))
+            ->assertSee($mathModule->title)
+            ->assertSee($sharedModule->title)
+            ->assertDontSee($englishModule->title);
+
+        $this->get(route('super-admin.modules.index', [
+            'department_id' => $department->id,
+            'program_scope' => $course->id.':shared',
+        ]))
+            ->assertSee($sharedModule->title)
+            ->assertDontSee($mathModule->title)
+            ->assertDontSee($englishModule->title);
+
+        $this->get(route('super-admin.modules.index', [
+            'department_id' => $department->id,
+            'program_scope' => $course->id.':'.$foreignMajor->id,
+        ]))->assertNotFound();
+
+        $this->get(route('super-admin.modules.index', [
+            'department_id' => $department->id,
+            'program_scope' => (string) $course->id,
+        ]))
+            ->assertNotFound();
     }
 
     public function test_super_admin_can_flag_topic_and_notify_responsible_faculty(): void

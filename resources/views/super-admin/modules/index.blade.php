@@ -9,7 +9,8 @@
         border-radius: 1.25rem; color:#fff; padding:clamp(1.25rem,3vw,2rem);
         box-shadow:0 1rem 2rem rgb(74 14 23 / 16%);
     }
-    .module-review-filter { min-width:16rem; width:16rem; }
+    .module-review-filter { max-width:100%; width:24rem; }
+    .module-review-filters { display:flex; flex-wrap:wrap; gap:.5rem; }
     .module-review-card {
         border:1px solid #e2e8f0; border-radius:1rem; background:#fff;
         box-shadow:0 .75rem 1.75rem rgb(15 23 42 / 7%);
@@ -53,27 +54,40 @@
         </div>
     </div>
 
-    <form method="GET" action="{{ route('super-admin.modules.index') }}" class="d-flex flex-wrap gap-2 mb-4">
+    <form method="GET" action="{{ route('super-admin.modules.index') }}" class="module-review-filters mb-4">
         <label class="visually-hidden" for="module-college-filter">College</label>
-        <select id="module-college-filter" name="department_id" class="form-select module-review-filter"
-            onchange="this.form.elements.course_id.value=''; this.form.requestSubmit()">
+        <select
+            id="module-college-filter"
+            name="department_id"
+            class="form-select module-review-filter"
+            onchange="this.form.elements.program_scope.value=''; this.form.requestSubmit()"
+        >
             <option value="">All colleges</option>
-            @foreach($departments as $department)
+            @foreach ($departments as $department)
                 <option value="{{ $department->id }}" @selected((string) $selectedDepartmentId === (string) $department->id)>
                     {{ $department->name }}
                 </option>
             @endforeach
         </select>
-        <label class="visually-hidden" for="module-program-filter">Program</label>
-        <select id="module-program-filter" name="course_id" class="form-select module-review-filter"
-            @disabled($selectedDepartmentId === null) onchange="this.form.requestSubmit()">
-            @if($selectedDepartmentId === null)
+        <label class="visually-hidden" for="module-program-scope-filter">Program or major</label>
+        <select
+            id="module-program-scope-filter"
+            name="program_scope"
+            class="form-select module-review-filter"
+            @disabled($selectedDepartmentId === null)
+            onchange="this.form.requestSubmit()"
+        >
+            @if ($selectedDepartmentId === null)
                 <option value="">Choose a college first</option>
             @else
-                <option value="">All programs</option>
-                @foreach($courses as $course)
-                    <option value="{{ $course->id }}" @selected((string) $selectedCourseId === (string) $course->id)>
-                        {{ $course->name }}
+                <option value="" @selected($selectedProgramScope === null)>All programs</option>
+                @foreach ($programOptions as $programOption)
+                    <option
+                        value="{{ $programOption['value'] }}"
+                        data-course-id="{{ $programOption['course_id'] }}"
+                        @selected($selectedProgramScope === $programOption['value'])
+                    >
+                        {{ $programOption['label'] }}
                     </option>
                 @endforeach
             @endif
@@ -101,6 +115,9 @@
                             <div class="d-flex flex-wrap gap-2 mb-3">
                                 <span class="badge text-bg-light border">{{ $module->department->name ?? 'Unknown college' }}</span>
                                 <span class="badge text-bg-primary">{{ $module->course->name ?? 'Unknown program' }}</span>
+                                @if ($module->major)
+                                    <span class="badge text-bg-info">Major: {{ $module->major->name }}</span>
+                                @endif
                             </div>
                             <div class="d-flex justify-content-between align-items-center border-top pt-3">
                                 <span class="text-secondary small">{{ $module->subtopics_count }} topics</span>
@@ -115,7 +132,7 @@
                 <div class="module-review-card text-center p-5">
                     <i class="bi bi-journal-x fs-1 text-secondary"></i>
                     <h2 class="h5 fw-bold mt-3 mb-1">No modules found</h2>
-                    <p class="text-secondary mb-0">Choose a college and program or broaden the filters.</p>
+                    <p class="text-secondary mb-0">Choose a program or major, or broaden the filter.</p>
                 </div>
             </div>
         @endforelse

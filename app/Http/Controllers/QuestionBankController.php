@@ -85,6 +85,7 @@ class QuestionBankController extends Controller
                 : null;
             abort_if(isset($validated['course_id']) && $selectedDepartmentId === null, 404);
             $filterCourses = Course::query()
+                ->with('majors:id,course_id,name')
                 ->orderBy('name')
                 ->get(['id', 'name', 'department_id']);
             $courses = $selectedDepartmentId === null
@@ -106,45 +107,48 @@ class QuestionBankController extends Controller
         }
 
         $programOptions = [];
-        if (! $readOnly) {
-            foreach ($courses as $availableCourse) {
-                if ($availableCourse->majors->isEmpty()) {
-                    $programOptions[] = [
-                        'value' => (string) $availableCourse->id,
-                        'label' => $availableCourse->name,
-                        'course_id' => $availableCourse->id,
-                        'major_id' => null,
-                        'scope' => 'program',
-                    ];
-
-                    continue;
-                }
-
-                foreach ($availableCourse->majors as $major) {
-                    $programOptions[] = [
-                        'value' => $availableCourse->id.':'.$major->id,
-                        'label' => $availableCourse->name.' — '.$major->name,
-                        'course_id' => $availableCourse->id,
-                        'major_id' => $major->id,
-                        'scope' => 'major',
-                    ];
-                }
-
+        $programCourses = $readOnly ? $filterCourses : $courses;
+        foreach ($programCourses as $availableCourse) {
+            if ($availableCourse->majors->isEmpty()) {
                 $programOptions[] = [
-                    'value' => $availableCourse->id.':shared',
-                    'label' => $availableCourse->name.' — Shared across majors',
+                    'value' => (string) $availableCourse->id,
+                    'label' => $availableCourse->name,
                     'course_id' => $availableCourse->id,
                     'major_id' => null,
-                    'scope' => 'shared',
+                    'scope' => 'program',
+                    'department_id' => $availableCourse->department_id,
                 ];
+
+                continue;
+            }
+
+            foreach ($availableCourse->majors as $major) {
                 $programOptions[] = [
-                    'value' => $availableCourse->id.':all',
-                    'label' => $availableCourse->name.' — All majors',
+                    'value' => $availableCourse->id.':'.$major->id,
+                    'label' => $availableCourse->name.' — '.$major->name,
                     'course_id' => $availableCourse->id,
-                    'major_id' => null,
-                    'scope' => 'all',
+                    'major_id' => $major->id,
+                    'scope' => 'major',
+                    'department_id' => $availableCourse->department_id,
                 ];
             }
+
+            $programOptions[] = [
+                'value' => $availableCourse->id.':shared',
+                'label' => $availableCourse->name.' — Shared across majors',
+                'course_id' => $availableCourse->id,
+                'major_id' => null,
+                'scope' => 'shared',
+                'department_id' => $availableCourse->department_id,
+            ];
+            $programOptions[] = [
+                'value' => $availableCourse->id.':all',
+                'label' => $availableCourse->name.' — All majors',
+                'course_id' => $availableCourse->id,
+                'major_id' => null,
+                'scope' => 'all',
+                'department_id' => $availableCourse->department_id,
+            ];
         }
 
         $selectedCourseId = isset($validated['course_id'])
@@ -155,36 +159,83 @@ class QuestionBankController extends Controller
         $selectedProgramScope = null;
         $selectedMajorId = null;
         $selectedScopeKind = 'all';
-        if (! $readOnly && isset($validated['program_scope'])) {
+        if ($readOnly && isset($validated['program_scope'])) {
+            $selectedOption = collect($programOptions)->firstWhere('value', $validated['program_scope']);
+            abort_if(
+                $selectedOption === null
+                    || (int) $selectedOption['department_id'] !== $selectedDepartmentId
+                    || (isset($validated['course_id']) && (int) $validated['course_id'] !== $selectedOption['course_id']),
+                404,
+            );
+            $selectedCourseId = $selectedOption['course_id'];
+            $selectedMajorId = $selectedOption['major_id'];
+            $selectedScopeKind = $selectedOption['scope'];
+            $selectedProgramScope = $selectedScopeKind === 'all' ? null : $selectedOption['value'];
+        } elseif (! $readOnly && isset($validated['program_scope'])) {
             $selectedOption = collect($programOptions)->firstWhere('value', $validated['program_scope']);
             abort_if($selectedOption === null, 404);
             $selectedCourseId = $selectedOption['course_id'];
             $selectedMajorId = $selectedOption['major_id'];
             $selectedProgramScope = $selectedOption['value'];
             $selectedScopeKind = $selectedOption['scope'];
-        } elseif (! $readOnly && $selectedCourseId !== null) {
+        } elseif ($selectedCourseId !== null) {
             $selectedCourse = $courses->firstWhere('id', $selectedCourseId);
             abort_if($selectedCourse === null, 404);
             $selectedScopeKind = $selectedCourse->majors->isEmpty() ? 'program' : 'all';
-            $selectedProgramScope = $selectedCourse->majors->isEmpty()
+            $selectedProgramScope = $selectedScopeKind === 'program'
                 ? (string) $selectedCourseId
-                : $selectedCourseId.':all';
+                : ($readOnly ? null : $selectedCourseId.':all');
         }
         $selectedProgramLabel = collect($programOptions)
             ->firstWhere('value', $selectedProgramScope)['label'] ?? null;
         $course = $courses->firstWhere('id', $selectedCourseId);
         $facultyDepartmentId = $readOnly ? $selectedDepartmentId : $user->department_id;
-        $filterFaculty = $facultyDepartmentId === null
-            ? collect()
-            : User::query()
+        if ($readOnly) {
+            $allFaculty = User::query()
                 ->where('role', 'admin')
-                ->where(function (Builder $query) use ($facultyDepartmentId): void {
-                    $query->where('department_id', $facultyDepartmentId)
-                        ->orWhereHas('handledCourses', fn ($query) => $query
-                            ->where('courses.department_id', $facultyDepartmentId));
-                })
+                ->with('handledCourses:id,department_id')
                 ->orderBy('name')
                 ->get(['id', 'name', 'department_id']);
+            $facultyOptions = $allFaculty
+                ->map(function (User $faculty): array {
+                    $departmentIds = $faculty->handledCourses
+                        ->pluck('department_id')
+                        ->push($faculty->department_id)
+                        ->filter()
+                        ->unique()
+                        ->map(static fn (int|string $departmentId): int => (int) $departmentId)
+                        ->values()
+                        ->all();
+
+                    return [
+                        'faculty' => $faculty,
+                        'department_ids' => $departmentIds,
+                    ];
+                })
+                ->filter(fn (array $option): bool => $option['department_ids'] !== [])
+                ->values();
+            $filterFaculty = $facultyDepartmentId === null
+                ? collect()
+                : $allFaculty
+                    ->filter(fn (User $faculty): bool => (int) $faculty->department_id === $facultyDepartmentId
+                        || $faculty->handledCourses->contains(
+                            fn (Course $course): bool => (int) $course->department_id === $facultyDepartmentId,
+                        ))
+                    ->values();
+        } else {
+            $filterFaculty = $facultyDepartmentId === null
+                ? collect()
+                : User::query()
+                    ->where('role', 'admin')
+                    ->where(function (Builder $query) use ($facultyDepartmentId): void {
+                        $query->where('department_id', $facultyDepartmentId)
+                            ->orWhereHas('handledCourses', fn ($query) => $query
+                                ->where('courses.department_id', $facultyDepartmentId));
+                    })
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'department_id']);
+            $facultyOptions = collect();
+        }
         $selectedFacultyId = isset($validated['faculty_id']) ? (int) $validated['faculty_id'] : null;
         $selectedFaculty = $selectedFacultyId === null
             ? null
@@ -225,11 +276,11 @@ class QuestionBankController extends Controller
                 ->withCount([
                     'bankItems as questions_count' => fn ($query) => $query
                         ->when($selectedFacultyId !== null, fn ($query) => $query->where('author_id', $selectedFacultyId))
-                        ->when(! $readOnly && $selectedScopeKind === 'major', fn ($query) => $query
+                        ->when($selectedScopeKind === 'major', fn ($query) => $query
                             ->where(fn (Builder $majorQuery) => $majorQuery
                                 ->whereNull('major_id')
                                 ->orWhere('major_id', $selectedMajorId)))
-                        ->when(! $readOnly && in_array($selectedScopeKind, ['program', 'shared'], true), fn ($query) => $query
+                        ->when(in_array($selectedScopeKind, ['program', 'shared'], true), fn ($query) => $query
                             ->whereNull('major_id')),
                 ])
                 ->orderBy('name')
@@ -254,11 +305,11 @@ class QuestionBankController extends Controller
                 'major:id,name',
                 'topicRecord:id,course_id,name',
             ]);
-        if (! $readOnly && $selectedScopeKind === 'major') {
+        if ($selectedScopeKind === 'major') {
             $itemsQuery->where(fn (Builder $majorQuery) => $majorQuery
                 ->whereNull('major_id')
                 ->orWhere('major_id', $selectedMajorId));
-        } elseif (! $readOnly && in_array($selectedScopeKind, ['program', 'shared'], true)) {
+        } elseif (in_array($selectedScopeKind, ['program', 'shared'], true)) {
             $itemsQuery->whereNull('major_id');
         }
         if ($selectedTopic === null) {
@@ -317,6 +368,7 @@ class QuestionBankController extends Controller
             'canFlagQuestions' => $canFlagQuestions,
             'selectedDepartmentId' => $selectedDepartmentId,
             'selectedCourseId' => $selectedCourseId,
+            'facultyOptions' => $facultyOptions,
             'filterFaculty' => $filterFaculty,
             'selectedFaculty' => $selectedFaculty,
             'selectedFacultyId' => $selectedFacultyId,

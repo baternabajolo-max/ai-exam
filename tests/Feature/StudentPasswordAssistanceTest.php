@@ -35,8 +35,8 @@ class StudentPasswordAssistanceTest extends TestCase
 
         $this->actingAs($faculty)
             ->get(route('admin.students'))
-            ->assertSee(route('admin.students.show', $student), false)
-            ->assertSee('View profile');
+            ->assertSee('data-student-profile-url="'.route('admin.students.show', $student).'"', false)
+            ->assertDontSee('View profile');
 
         $this->post(route('admin.students.password.reset', $student))
             ->assertRedirect(route('admin.students.show', $student));

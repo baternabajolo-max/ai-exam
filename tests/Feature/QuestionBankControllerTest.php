@@ -1101,6 +1101,18 @@ class QuestionBankControllerTest extends TestCase
             'correct_answer' => 'Confidentiality',
         ]);
         $admin = User::factory()->create(['role' => 'super-admin']);
+        $otherDepartment = Department::create(['name' => 'Applied Sciences', 'code' => 'ASCI']);
+        $otherFaculty = User::factory()->create([
+            'name' => 'Outside College Faculty',
+            'role' => 'admin',
+            'department_id' => $otherDepartment->id,
+        ]);
+        $assignedFaculty = User::factory()->create([
+            'name' => 'Program Assigned Faculty',
+            'role' => 'admin',
+            'department_id' => null,
+        ]);
+        $assignedFaculty->handledCourses()->attach($course);
 
         $this->actingAs($admin)
             ->get(route('super-admin.question-bank.index'))
@@ -1117,10 +1129,37 @@ class QuestionBankControllerTest extends TestCase
             ->assertDontSee('Create Topic')
             ->assertDontSee('Create Question');
 
-        $this->get(route('super-admin.question-bank.index', ['department_id' => $department->id]))
+        $departmentFilterResponse = $this->get(route('super-admin.question-bank.index', ['department_id' => $department->id]))
             ->assertOk()
             ->assertSee($course->name)
+            ->assertSee('Select faculty')
+            ->assertSee($faculty->name)
+            ->assertSee($assignedFaculty->name)
             ->assertDontSee($item->question);
+
+        preg_match(
+            '/<option(?=[^>]*value="'.$assignedFaculty->id.'")(?=[^>]*data-department-ids="([^"]*)")[^>]*>/s',
+            $departmentFilterResponse->getContent(),
+            $assignedFacultyOption,
+        );
+        $this->assertSame((string) $department->id, $assignedFacultyOption[1]);
+        $this->assertStringNotContainsString('hidden', $assignedFacultyOption[0]);
+
+        preg_match(
+            '/<option(?=[^>]*value="'.$otherFaculty->id.'")(?=[^>]*data-department-ids="([^"]*)")[^>]*>/s',
+            $departmentFilterResponse->getContent(),
+            $otherFacultyOption,
+        );
+        $this->assertSame((string) $otherDepartment->id, $otherFacultyOption[1]);
+        $this->assertStringContainsString('hidden', $otherFacultyOption[0]);
+
+        preg_match(
+            '/<select(?=[^>]*id="question-bank-faculty")(?=[^>]*name="faculty_id")[^>]*>/s',
+            $departmentFilterResponse->getContent(),
+            $facultySelect,
+        );
+        $this->assertSame(1, count($facultySelect));
+        $this->assertStringNotContainsString('disabled', $facultySelect[0]);
 
         $this->get(route('super-admin.question-bank.index', [
             'department_id' => $department->id,
@@ -1158,6 +1197,43 @@ class QuestionBankControllerTest extends TestCase
             'course_id' => $course->id,
             'question' => 'Super Admin cannot create this question?',
         ]);
+    }
+
+    public function test_super_admin_can_filter_question_bank_by_program_major(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create(['name' => 'Secondary Education', 'code' => 'BSED', 'department_id' => $department->id]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $topic = $this->createTopic($course, $faculty, 'Language Arts');
+        $sharedQuestion = $this->createQuestionBankItem($course, $faculty, $topic, 'Shared question?');
+        $englishQuestion = $this->createQuestionBankItem($course, $faculty, $topic, 'English question?');
+        $englishQuestion->update(['major_id' => $english->id]);
+        $mathematicsQuestion = $this->createQuestionBankItem($course, $faculty, $topic, 'Mathematics question?');
+        $mathematicsQuestion->update(['major_id' => $mathematics->id]);
+        $admin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($admin)
+            ->get(route('super-admin.question-bank.index', [
+                'department_id' => $department->id,
+                'program_scope' => $course->id.':'.$english->id,
+            ]))
+            ->assertSee($course->name.' — English')
+            ->assertSee($course->name.' — Mathematics')
+            ->assertSee($course->name.' — Shared across majors')
+            ->assertDontSee('— All majors')
+            ->assertViewHas('selectedCourseId', $course->id)
+            ->assertViewHas('selectedMajorId', $english->id);
+
+        $this->get(route('super-admin.question-bank.index', [
+            'department_id' => $department->id,
+            'program_scope' => $course->id.':'.$english->id,
+            'topic_id' => $topic->id,
+        ]))
+            ->assertSee($sharedQuestion->question)
+            ->assertSee($englishQuestion->question)
+            ->assertDontSee($mathematicsQuestion->question);
     }
 
     public function test_super_admin_can_filter_program_questions_by_faculty_across_folders(): void
@@ -1231,6 +1307,7 @@ class QuestionBankControllerTest extends TestCase
         $firstCourse = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $firstDepartment->id]);
         $otherDepartment = Department::create(['name' => 'Education', 'code' => 'EDU']);
         $otherCourse = Course::create(['name' => 'Teaching', 'code' => 'TEACH', 'department_id' => $otherDepartment->id]);
+        $otherMajor = Major::create(['course_id' => $otherCourse->id, 'name' => 'Elementary Education']);
 
         $this->actingAs(User::factory()->create(['role' => 'super-admin']))
             ->get(route('super-admin.question-bank.index', ['course_id' => $firstCourse->id]))
@@ -1239,6 +1316,11 @@ class QuestionBankControllerTest extends TestCase
         $this->get(route('super-admin.question-bank.index', [
             'department_id' => $firstDepartment->id,
             'course_id' => $otherCourse->id,
+        ]))->assertNotFound();
+
+        $this->get(route('super-admin.question-bank.index', [
+            'department_id' => $firstDepartment->id,
+            'program_scope' => $otherCourse->id.':'.$otherMajor->id,
         ]))->assertNotFound();
 
         $this->get(route('super-admin.question-bank.index', [

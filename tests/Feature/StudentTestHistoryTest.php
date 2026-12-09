@@ -130,4 +130,47 @@ class StudentTestHistoryTest extends TestCase
             ->assertSee('Take test again')
             ->assertSee(route('student.tests.generate-general'), false);
     }
+
+    public function test_student_history_and_result_views_are_limited_to_their_own_attempts(): void
+    {
+        $department = Department::create(['name' => 'Science', 'code' => 'SCI']);
+        $student = User::factory()->create(['role' => 'student', 'department_id' => $department->id]);
+        $otherStudent = User::factory()->create(['role' => 'student', 'department_id' => $department->id]);
+        $test = StudentTest::create([
+            'title' => 'My General Test',
+            'department_id' => $department->id,
+            'is_general' => true,
+        ]);
+        $otherTest = StudentTest::create([
+            'title' => 'Another Student General Test',
+            'department_id' => $department->id,
+            'is_general' => true,
+        ]);
+        Result::create([
+            'user_id' => $student->id,
+            'test_id' => $test->id,
+            'score' => 1,
+            'total_questions' => 1,
+            'answers' => [],
+        ]);
+        $otherResult = Result::create([
+            'user_id' => $otherStudent->id,
+            'test_id' => $otherTest->id,
+            'score' => 1,
+            'total_questions' => 1,
+            'answers' => [],
+        ]);
+
+        $this->actingAs($student)
+            ->get(route('student.results.index'))
+            ->assertSee('My General Test')
+            ->assertDontSee('Another Student General Test')
+            ->assertViewHas('results', fn ($results): bool => $results->total() === 1);
+
+        $this->get(route('student.results.show', $otherResult))
+            ->assertForbidden();
+
+        $this->get(route('student.results.print', $otherResult))
+            ->assertForbidden();
+    }
 }

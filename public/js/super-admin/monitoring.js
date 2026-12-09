@@ -94,6 +94,45 @@ document.addEventListener('DOMContentLoaded', function () {
         return template.replace('__ID__', encodeURIComponent(String(id)));
     }
 
+    function recordKey(record) {
+        return record.selection_id ?? record.id;
+    }
+
+    function monitoringRecords(programs) {
+        return programs.flatMap((program) => {
+            const majors = Array.isArray(program.majors) ? program.majors : [];
+            if (majors.length === 0) {
+                return [{
+                    ...program,
+                    course_id: program.id,
+                    selection_id: `program:${program.id}`,
+                }];
+            }
+
+            const records = majors.map((major) => ({
+                id: program.id,
+                course_id: program.id,
+                major_id: major.id,
+                selection_id: `major:${program.id}:${major.id}`,
+                name: `${program.name} — ${major.name}`,
+                question_count: major.question_count,
+            }));
+
+            return records;
+        });
+    }
+
+    function scopedUrl(template, record) {
+        const url = new URL(replaceId(template, record.course_id || record.id), window.location.origin);
+        if (record.major_id) {
+            url.searchParams.set('major_id', record.major_id);
+        } else if (record.program_wide) {
+            url.searchParams.set('program_wide', '1');
+        }
+
+        return url.toString();
+    }
+
     async function fetchJson(key, url) {
         requestControllers.get(key)?.abort();
         const controller = new AbortController();
@@ -175,7 +214,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     borderRadius: 7,
                     borderSkipped: false,
                     backgroundColor: records.map((record) => {
-                        if (String(record.id) === String(selectedId)) {
+                        if (String(recordKey(record)) === String(selectedId)) {
                             return '#d69e12';
                         }
 
@@ -210,7 +249,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     tooltip: {
                         callbacks: {
                             label: (context) => `${numberFormat.format(context.parsed.x)} questions`,
-                            afterBody: () => [`Average: ${numberFormat.format(average)} questions`],
+                            afterBody: (context) => {
+                                const record = records[context[0]?.dataIndex];
+                                return [`Average: ${numberFormat.format(average)} questions`];
+                            },
                         },
                     },
                 },
@@ -232,15 +274,18 @@ document.addEventListener('DOMContentLoaded', function () {
         records.forEach((record) => {
             const button = document.createElement('button');
             button.type = 'button';
-            button.className = `monitoring-chart-action${String(record.id) === String(selectedId) ? ' is-selected' : ''}`;
-            button.setAttribute('aria-pressed', String(String(record.id) === String(selectedId)));
+            button.className = `monitoring-chart-action${String(recordKey(record)) === String(selectedId) ? ' is-selected' : ''}`;
+            button.setAttribute('aria-pressed', String(String(recordKey(record)) === String(selectedId)));
 
+            const copy = document.createElement('span');
+            copy.className = 'monitoring-chart-action-copy';
             const name = document.createElement('span');
             name.textContent = record.name;
+            copy.append(name);
             const count = document.createElement('span');
             count.className = 'monitoring-chart-action-count';
             count.textContent = numberFormat.format(Number(record.question_count) || 0);
-            button.append(name, count);
+            button.append(copy, count);
             button.addEventListener('click', () => onSelect(record));
             container.append(button);
         });
@@ -257,10 +302,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const records = state.programs;
         elements.programEmpty.hidden = records.length > 0;
         elements.programDescription.textContent = state.selectedCollege
-            ? `Select a program in ${state.selectedCollege.name} to see its folders and faculty contributions.`
-            : 'Select a program to see its folders and faculty contributions.';
-        renderBarChart(elements.programChart, records, 'programChart', state.selectedProgram?.id, selectProgram);
-        renderSelectionButtons(elements.programActions, records, state.selectedProgram?.id, selectProgram);
+            ? `Select a program or major in ${state.selectedCollege.name} to see its folders and faculty contributions.`
+            : 'Select a program or major to see its folders and faculty contributions.';
+        renderBarChart(elements.programChart, records, 'programChart', state.selectedProgram ? recordKey(state.selectedProgram) : null, selectProgram);
+        renderSelectionButtons(elements.programActions, records, state.selectedProgram ? recordKey(state.selectedProgram) : null, selectProgram);
     }
 
     function updateBreadcrumb() {
@@ -461,8 +506,11 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function renderProgramDetails(data) {
-        elements.detailsTitle.textContent = data.program.name;
-        elements.detailsSummary.textContent = `${data.program.college_name} · ${numberFormat.format(data.program.question_count)} total Question Bank questions`;
+        const scopeName = data.program.major_name
+            ? `${data.program.name} — ${data.program.major_name}`
+            : (data.program.program_wide ? `${data.program.name} — Program` : data.program.name);
+        elements.detailsTitle.textContent = scopeName;
+        elements.detailsSummary.textContent = `${data.program.college_name} · ${numberFormat.format(data.program.question_count)} Question Bank questions`;
         state.faculty = data.faculty || [];
         renderFacultyTable();
         const unattributed = Number(data.unlisted_creator_question_count) || 0;
@@ -470,7 +518,7 @@ document.addEventListener('DOMContentLoaded', function () {
         elements.unattributedNote.textContent = unattributed > 0
             ? `${numberFormat.format(unattributed)} question${unattributed === 1 ? ' has' : 's have'} no creator listed among this college's Faculty.`
             : '';
-        updateMonthlyContributions(data, `${data.program.college_name} · ${data.program.name}`);
+        updateMonthlyContributions(data, `${data.program.college_name} · ${scopeName}`);
     }
 
     async function selectCollege(college, requestedProgram = null) {
@@ -520,14 +568,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
-            state.programs = data.programs || [];
+            state.programs = monitoringRecords(data.programs || []);
             elements.programTitle.textContent = `Programs · ${data.college.name}`;
             renderPrograms();
             updateMonthlyContributions(data, data.college.name);
-            elements.status.textContent = `${state.programs.length} academic programs loaded for ${data.college.name}.`;
+            elements.status.textContent = `${state.programs.length} program and major scopes loaded for ${data.college.name}.`;
 
             if (requestedProgram) {
-                const program = state.programs.find((record) => String(record.id) === String(requestedProgram));
+                const program = state.programs.find((record) => String(record.course_id || record.id) === String(requestedProgram));
                 if (program) {
                     await selectProgram(program);
                 } else {
@@ -565,18 +613,19 @@ document.addEventListener('DOMContentLoaded', function () {
         elements.status.textContent = `Loading Question Bank folders and faculty contributions for ${program.name}.`;
 
         try {
-            let data = programDetailsCache.get(String(program.id));
+            const cacheKey = String(recordKey(program));
+            let data = programDetailsCache.get(cacheKey);
             if (!data) {
                 data = await fetchJson(
                     'program-details',
-                    replaceId(config.programDetailsUrlTemplate, program.id),
+                    scopedUrl(config.programDetailsUrlTemplate, program),
                 );
                 if (!data) {
                     return;
                 }
-                programDetailsCache.set(String(program.id), data);
+                programDetailsCache.set(cacheKey, data);
             }
-            if (String(state.selectedProgram?.id) !== String(program.id)) {
+            if (String(recordKey(state.selectedProgram || {})) !== String(recordKey(program))) {
                 return;
             }
 
@@ -588,7 +637,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 elements.status.textContent = 'Program contributions could not be loaded.';
             }
         } finally {
-            if (String(state.selectedProgram?.id) === String(program.id)) {
+            if (String(recordKey(state.selectedProgram || {})) === String(recordKey(program))) {
                 setBusy(elements.detailsLoading, false);
             }
         }
@@ -597,8 +646,13 @@ document.addEventListener('DOMContentLoaded', function () {
     function facultyQuestionsUrl(facultyId) {
         const url = new URL(config.questionBankUrl, window.location.origin);
         url.searchParams.set('department_id', state.selectedCollege.id);
-        url.searchParams.set('course_id', state.selectedProgram.id);
+        url.searchParams.set('course_id', state.selectedProgram.course_id || state.selectedProgram.id);
         url.searchParams.set('faculty_id', facultyId);
+        if (state.selectedProgram.major_id) {
+            url.searchParams.set('major_id', state.selectedProgram.major_id);
+        } else if (state.selectedProgram.program_wide) {
+            url.searchParams.set('program_wide', '1');
+        }
         return url.toString();
     }
 
@@ -607,9 +661,10 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        const programId = state.selectedProgram.id;
+        const programId = state.selectedProgram.course_id || state.selectedProgram.id;
         state.selectedFacultyId = facultyId;
-        const cacheKey = `${facultyId}:${programId}`;
+        const scopeKey = recordKey(state.selectedProgram);
+        const cacheKey = `${facultyId}:${scopeKey}`;
         const modal = window.bootstrap.Modal.getOrCreateInstance(elements.modal);
         elements.modalTitle.textContent = 'Faculty member';
         elements.modalContext.textContent = '';
@@ -632,8 +687,14 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             let data = facultyContributionCache.get(cacheKey);
             if (!data) {
-                const url = `${replaceId(config.facultyContributionsUrlTemplate, facultyId)}?course_id=${encodeURIComponent(programId)}`;
-                data = await fetchJson('faculty-contributions', url);
+                const url = new URL(replaceId(config.facultyContributionsUrlTemplate, facultyId), window.location.origin);
+                url.searchParams.set('course_id', programId);
+                if (state.selectedProgram.major_id) {
+                    url.searchParams.set('major_id', state.selectedProgram.major_id);
+                } else if (state.selectedProgram.program_wide) {
+                    url.searchParams.set('program_wide', '1');
+                }
+                data = await fetchJson('faculty-contributions', url.toString());
                 if (!data) {
                     return;
                 }
