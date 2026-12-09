@@ -34,24 +34,27 @@ class ModuleController extends Controller
         $validated = $request->validate([
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'program_scope' => ['nullable', 'regex:/^[1-9][0-9]*(?::(?:shared|[1-9][0-9]*))?$/'],
+            'archive' => ['nullable', 'boolean'],
+            'academic_year' => ['nullable', 'string', 'max:20'],
         ]);
+        $archiveView = (bool) ($validated['archive'] ?? false);
 
         $departments = Department::query()->orderBy('name')->get(['id', 'name']);
         $selectedDepartmentId = isset($validated['department_id'])
             ? (int) $validated['department_id']
             : null;
-        $courses = Course::query()
+        $allCourses = Course::query()
             ->with('majors:id,course_id,name')
-            ->when($selectedDepartmentId !== null, fn ($query) => $query->where('department_id', $selectedDepartmentId))
             ->orderBy('name')
             ->get(['id', 'name', 'department_id']);
-        $programOptions = [];
-        foreach ($courses as $course) {
+        $allProgramOptions = [];
+        foreach ($allCourses as $course) {
             if ($course->majors->isEmpty()) {
-                $programOptions[] = [
+                $allProgramOptions[] = [
                     'value' => (string) $course->id,
                     'label' => $course->name,
                     'course_id' => $course->id,
+                    'department_id' => $course->department_id,
                     'major_id' => null,
                     'scope' => 'program',
                 ];
@@ -60,23 +63,30 @@ class ModuleController extends Controller
             }
 
             foreach ($course->majors as $major) {
-                $programOptions[] = [
+                $allProgramOptions[] = [
                     'value' => $course->id.':'.$major->id,
                     'label' => $course->name.' — '.$major->name,
                     'course_id' => $course->id,
+                    'department_id' => $course->department_id,
                     'major_id' => $major->id,
                     'scope' => 'major',
                 ];
             }
 
-            $programOptions[] = [
+            $allProgramOptions[] = [
                 'value' => $course->id.':shared',
                 'label' => $course->name.' — Shared across majors',
                 'course_id' => $course->id,
+                'department_id' => $course->department_id,
                 'major_id' => null,
                 'scope' => 'shared',
             ];
         }
+        $programOptions = collect($allProgramOptions)
+            ->when($selectedDepartmentId !== null, fn ($options) => $options
+                ->where('department_id', $selectedDepartmentId))
+            ->values()
+            ->all();
 
         $selectedProgramScope = $validated['program_scope'] ?? null;
         abort_if($selectedProgramScope !== null && $selectedDepartmentId === null, 404);
@@ -89,21 +99,66 @@ class ModuleController extends Controller
         $selectedMajorId = $selectedOption['major_id'] ?? null;
         $selectedScopeKind = $selectedOption['scope'] ?? 'all';
 
+        $applyModuleFilters = static function (Builder $query) use (
+            $selectedDepartmentId,
+            $selectedCourseId,
+            $selectedMajorId,
+            $selectedScopeKind,
+        ): void {
+            $query
+                ->when($selectedDepartmentId !== null, fn ($query) => $query->where('department_id', $selectedDepartmentId))
+                ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId))
+                ->when(in_array($selectedScopeKind, ['program', 'shared'], true), fn ($query) => $query->whereNull('major_id'))
+                ->when($selectedScopeKind === 'major', fn ($query) => $query->where(function ($majorQuery) use ($selectedMajorId): void {
+                    $majorQuery->whereNull('major_id')
+                        ->orWhere('major_id', $selectedMajorId);
+                }));
+        };
+        $academicYears = collect();
+        $hasLegacyArchivedModules = false;
+        if ($archiveView) {
+            $academicYears = AcademicTerm::query()
+                ->whereHas('modules', fn (Builder $query) => $query->whereNotNull('archived_at'))
+                ->orderByDesc('academic_year')
+                ->pluck('academic_year')
+                ->unique()
+                ->values();
+            $hasLegacyArchivedModules = Module::query()
+                ->whereNotNull('archived_at')
+                ->whereNull('academic_term_id')
+                ->exists();
+        }
+        $selectedAcademicYear = $validated['academic_year'] ?? null;
+        abort_if(
+            $archiveView
+                && $selectedAcademicYear !== null
+                && ! ($selectedAcademicYear === 'legacy' && $hasLegacyArchivedModules)
+                && ! $academicYears->contains($selectedAcademicYear),
+            404,
+        );
+
         $modules = Module::query()
             ->with([
                 'department:id,name',
                 'course:id,name',
                 'major:id,name',
                 'creator:id,name',
+                'academicTerm:id,academic_year',
             ])
             ->withCount('subtopics')
-            ->when($selectedDepartmentId !== null, fn ($query) => $query->where('department_id', $selectedDepartmentId))
-            ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId))
-            ->when(in_array($selectedScopeKind, ['program', 'shared'], true), fn ($query) => $query->whereNull('major_id'))
-            ->when($selectedScopeKind === 'major', fn ($query) => $query->where(function ($majorQuery) use ($selectedMajorId): void {
-                $majorQuery->whereNull('major_id')
-                    ->orWhere('major_id', $selectedMajorId);
-            }))
+            ->when($archiveView, function (Builder $query) use ($applyModuleFilters, $selectedAcademicYear): void {
+                $query->whereNotNull('archived_at');
+                $applyModuleFilters($query);
+                if ($selectedAcademicYear === 'legacy') {
+                    $query->whereNull('academic_term_id');
+                } elseif ($selectedAcademicYear !== null) {
+                    $query->whereHas('academicTerm', fn ($termQuery) => $termQuery
+                        ->where('academic_year', $selectedAcademicYear));
+                }
+            }, function (Builder $query) use ($applyModuleFilters): void {
+                $query->whereNull('archived_at');
+                $applyModuleFilters($query);
+            })
             ->latest()
             ->get();
 
@@ -123,6 +178,11 @@ class ModuleController extends Controller
             'selectedProgramScope',
             'topicCount',
             'flaggedTopicCount',
+            'allProgramOptions',
+            'archiveView',
+            'academicYears',
+            'hasLegacyArchivedModules',
+            'selectedAcademicYear',
         ));
     }
 
