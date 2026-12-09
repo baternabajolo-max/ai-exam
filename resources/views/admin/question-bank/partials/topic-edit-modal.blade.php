@@ -1,7 +1,7 @@
 <div class="modal fade" id="editTopicModal{{ $topic->id }}" tabindex="-1" aria-labelledby="edit-topic-heading-{{ $topic->id }}" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered question-bank-modal-dialog">
         <div class="modal-content question-bank-modal border-0 shadow-lg rounded-4">
-            <form action="{{ route('admin.question-bank.topics.update', $topic) }}" method="POST">
+            <form action="{{ route($readOnly ? 'super-admin.question-bank.topics.update' : 'admin.question-bank.topics.update', $topic) }}" method="POST">
                 @csrf
                 @method('PUT')
                 <input type="hidden" name="form_context" value="topic-edit-{{ $topic->id }}">

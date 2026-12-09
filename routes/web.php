@@ -175,6 +175,9 @@ Route::middleware(['auth', 'role:super-admin'])->prefix('super-admin')->name('su
     Route::get('/students/{student}/results/{result}', [StudentResultController::class, 'adminShow'])->name('students.results.show');
     Route::post('/students/{student}/tests/{test}/retake', [AdminController::class, 'activateExamRetake'])->name('students.tests.retake');
     Route::get('/question-bank', [QuestionBankController::class, 'adminIndex'])->name('question-bank.index');
+    Route::put('/question-bank/topics/{topic}', [QuestionBankController::class, 'updateTopic'])->name('question-bank.topics.update');
+    Route::patch('/question-bank/topics/{topic}/archive', [QuestionBankController::class, 'updateTopicArchiveStatus'])->name('question-bank.topics.archive');
+    Route::delete('/question-bank/topics/{topic}', [QuestionBankController::class, 'destroyTopic'])->name('question-bank.topics.destroy');
     Route::patch('/question-bank/{questionBankItem}/status', [QuestionBankController::class, 'updateStatus'])->name('question-bank.status');
     Route::patch('/question-bank/{questionBankItem}/revision', [QuestionBankController::class, 'updateRevisionFlag'])->name('question-bank.revision');
     Route::get('/item-analysis', [ItemAnalysisController::class, 'adminIndex'])->name('item-analysis.index');

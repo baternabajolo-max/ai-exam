@@ -204,7 +204,13 @@ class QuestionBankControllerTest extends TestCase
         $this->get(route('admin.question-bank.index', ['course_id' => $course->id]))
             ->assertSee('Topic created. You can now add questions.')
             ->assertSee('toast-success')
-            ->assertDontSee('alert alert-success', false);
+            ->assertDontSee('alert alert-success', false)
+            ->assertSee('aria-label="Actions for Network Security"', false)
+            ->assertSee('bi-three-dots-vertical', false)
+            ->assertSee('Edit folder')
+            ->assertSee('Archive Folder')
+            ->assertSee('Delete folder')
+            ->assertDontSee('>Actions</button>', false);
         $this->assertDatabaseHas('topics', [
             'course_id' => $course->id,
             'name' => 'Network Security',
@@ -707,7 +713,7 @@ class QuestionBankControllerTest extends TestCase
         $this->assertNull($topic->fresh()->archived_at);
     }
 
-    public function test_termless_folders_cannot_be_archived_until_associated_with_an_active_term(): void
+    public function test_termless_folders_are_associated_with_an_active_term_when_archived(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
@@ -726,11 +732,61 @@ class QuestionBankControllerTest extends TestCase
         $this->assertNull($topic->fresh()->archived_at);
 
         $term = $this->createActiveTerm($department, $course, '2026-2027');
-        $this->put(route('admin.question-bank.topics.update', $topic), [
-            'name' => $topic->name,
-        ])->assertRedirect(route('admin.question-bank.topics.show', $topic));
+        $folderListUrl = route('admin.question-bank.index', ['course_id' => $course->id]);
+        $this->get($folderListUrl)
+            ->assertOk()
+            ->assertSee(route('admin.question-bank.topics.archive', $topic), false)
+            ->assertSee('This legacy folder will be associated with the active academic year');
 
-        $this->assertSame($term->id, $topic->fresh()->academic_term_id);
+        $this->from($folderListUrl)
+            ->patch(route('admin.question-bank.topics.archive', $topic), ['archived' => '1'])
+            ->assertRedirect($folderListUrl);
+
+        $this->assertDatabaseHas('topics', [
+            'id' => $topic->id,
+            'academic_term_id' => $term->id,
+            'archive_source' => 'manual',
+            'archived_by' => $faculty->id,
+        ]);
+        $this->assertNotNull($topic->fresh()->archived_at);
+
+        $this->from(route('admin.question-bank.index', [
+            'course_id' => $course->id,
+            'folder_status' => 'archived',
+            'academic_year' => '2026-2027',
+        ]))
+            ->patch(route('admin.question-bank.topics.archive', $topic), ['archived' => '0'])
+            ->assertRedirect();
+        $this->assertDatabaseHas('topics', [
+            'id' => $topic->id,
+            'academic_term_id' => $term->id,
+            'archived_at' => null,
+            'archive_source' => null,
+        ]);
+    }
+
+    public function test_archiving_a_termless_folder_rejects_an_active_year_name_conflict(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $term = $this->createActiveTerm($department, $course, '2026-2027');
+        $this->createTopic($course, $faculty, 'Duplicate folder name', $term);
+        $legacyTopic = $this->createTopic($course, $faculty, 'Duplicate folder name');
+
+        $this->actingAs($faculty)
+            ->patch(route('admin.question-bank.topics.archive', $legacyTopic), ['archived' => '1'])
+            ->assertSessionHasErrors('topic');
+
+        $this->assertDatabaseHas('topics', [
+            'id' => $legacyTopic->id,
+            'academic_term_id' => null,
+            'archived_at' => null,
+        ]);
     }
 
     public function test_faculty_can_filter_archived_topic_folders_by_academic_year(): void
@@ -797,7 +853,7 @@ class QuestionBankControllerTest extends TestCase
             ->assertDontSee($newerItem->question);
     }
 
-    public function test_super_admin_can_view_archived_folders_but_cannot_manage_them(): void
+    public function test_super_admin_can_view_archived_folders_and_sees_folder_actions(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
@@ -830,10 +886,13 @@ class QuestionBankControllerTest extends TestCase
             ->get($foldersUrl)
             ->assertOk()
             ->assertSee($topic->name)
-            ->assertDontSee(route('admin.question-bank.topics.archive', $topic))
-            ->assertDontSee('Actions');
+            ->assertSee('aria-label="Actions for '.$topic->name.'"', false)
+            ->assertSee('Restored when the academic year is reopened')
+            ->assertDontSee(route('super-admin.question-bank.topics.archive', $topic), false)
+            ->assertDontSee(route('admin.question-bank.topics.archive', $topic), false)
+            ->assertDontSee('>Actions</button>', false);
 
-        $this->patch('/super-admin/question-bank/topics/'.$topic->id.'/archive', ['archived' => '1'])
+        $this->patch(route('super-admin.question-bank.topics.archive', $topic), ['archived' => '0'])
             ->assertNotFound();
 
         $this->get(route('super-admin.question-bank.index', [
@@ -845,6 +904,65 @@ class QuestionBankControllerTest extends TestCase
         ]))
             ->assertSee($item->question)
             ->assertSee('Archived');
+    }
+
+    public function test_super_admin_can_manage_topic_folders_from_the_dots_menu(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
+        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $term = $this->createActiveTerm($department, $course, '2025-2026');
+        $topic = $this->createTopic($course, $faculty, 'Folder for oversight actions');
+        $item = $this->createQuestionBankItem($course, $faculty, $topic, 'Safe-to-delete question?');
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+        $foldersUrl = route('super-admin.question-bank.index', [
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+
+        $this->actingAs($superAdmin)
+            ->from($foldersUrl)
+            ->get($foldersUrl)
+            ->assertOk()
+            ->assertSee('aria-label="Actions for '.$topic->name.'"', false)
+            ->assertSee('Edit folder')
+            ->assertSee('Archive Folder')
+            ->assertSee('Delete folder')
+            ->assertSee(route('super-admin.question-bank.topics.update', $topic), false)
+            ->assertSee(route('super-admin.question-bank.topics.destroy', $topic), false);
+
+        $this->from($foldersUrl)
+            ->patch(route('super-admin.question-bank.topics.archive', $topic), ['archived' => '1'])
+            ->assertRedirect($foldersUrl);
+        $this->assertDatabaseHas('topics', [
+            'id' => $topic->id,
+            'academic_term_id' => $term->id,
+            'archive_source' => 'manual',
+            'archived_by' => $superAdmin->id,
+        ]);
+
+        $this->from($foldersUrl)
+            ->patch(route('super-admin.question-bank.topics.archive', $topic), ['archived' => '0'])
+            ->assertRedirect($foldersUrl);
+        $this->assertDatabaseHas('topics', [
+            'id' => $topic->id,
+            'archived_at' => null,
+            'archive_source' => null,
+        ]);
+
+        $this->from($foldersUrl)
+            ->put(route('super-admin.question-bank.topics.update', $topic), ['name' => 'Updated oversight folder'])
+            ->assertRedirect($foldersUrl);
+        $this->assertDatabaseHas('topics', [
+            'id' => $topic->id,
+            'name' => 'Updated oversight folder',
+        ]);
+
+        $this->from($foldersUrl)
+            ->delete(route('super-admin.question-bank.topics.destroy', $topic))
+            ->assertRedirect($foldersUrl);
+        $this->assertDatabaseMissing('topics', ['id' => $topic->id]);
+        $this->assertDatabaseMissing('question_bank_items', ['id' => $item->id]);
     }
 
     public function test_faculty_question_bank_opens_create_and_edit_forms_from_modal_buttons(): void
