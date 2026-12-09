@@ -1,4 +1,9 @@
 document.addEventListener('DOMContentLoaded', function () {
+    const modalToReopen = document.querySelector('[data-open-after-redirect]');
+    if (modalToReopen) {
+        bootstrap.Modal.getOrCreateInstance(modalToReopen).show();
+    }
+
     function setFeedback(section, message, isError) {
         const feedback = section.querySelector('[data-major-feedback]');
         feedback.textContent = message;

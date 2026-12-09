@@ -137,7 +137,10 @@ class DepartmentController extends Controller
                 ->update(['course_id' => $firstCourseId]);
         });
 
-        return back()->with('success', 'Course added to '.$department->name);
+        return redirect()
+            ->route('super-admin.departments.index')
+            ->with('success', 'Course added to '.$department->name)
+            ->with('open_college_modal', $department->id);
     }
 
     public function updateCourse(Request $request, Course $course): RedirectResponse

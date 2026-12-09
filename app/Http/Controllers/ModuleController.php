@@ -331,7 +331,7 @@ class ModuleController extends Controller
             'course_id' => ['nullable', 'integer', 'exists:courses,id'],
             'major_id' => ['nullable', 'integer'],
             'program_scope' => ['nullable', 'regex:/^[1-9][0-9]*(?::(?:all|shared|[1-9][0-9]*))?$/'],
-            'academic_term_id' => ['nullable', 'integer'],
+            'academic_term_id' => ['nullable', 'regex:/^(legacy|[1-9][0-9]*)$/'],
             'status' => ['nullable', 'in:active,archived,all'],
         ]);
         $courses = Course::query()
@@ -418,15 +418,27 @@ class ModuleController extends Controller
             ->firstWhere('value', $selectedProgramScope)['label'] ?? null;
         $terms = AcademicTerm::query()
             ->where('department_id', $departmentId)
-            ->whereHas('courses', fn ($query) => $query->whereIn('courses.id', $courses->modelKeys()))
+            ->whereHas('courses', fn ($query) => $query->whereIn(
+                'courses.id',
+                $selectedCourseId === null ? $courses->modelKeys() : [$selectedCourseId],
+            ))
             ->orderByDesc('academic_year')
             ->get();
-        $selectedAcademicTermId = isset($validated['academic_term_id'])
-            ? (int) $validated['academic_term_id']
-            : null;
-        if ($selectedAcademicTermId !== null && ! $terms->contains('id', $selectedAcademicTermId)) {
+        $requestedAcademicTermId = $validated['academic_term_id'] ?? null;
+        $showLegacyModules = $requestedAcademicTermId === 'legacy'
+            || ($requestedAcademicTermId === null && $terms->isEmpty());
+        $selectedAcademicTermId = $showLegacyModules
+            ? null
+            : ($requestedAcademicTermId !== null
+                ? (int) $requestedAcademicTermId
+                : $terms->first()?->id);
+        if ($requestedAcademicTermId !== null && ! $showLegacyModules
+            && ! $terms->contains('id', $selectedAcademicTermId)) {
             abort(404);
         }
+        $includeLegacyModulesWithLatestTerm = ! $showLegacyModules
+            && $selectedAcademicTermId !== null
+            && $selectedAcademicTermId === $terms->first()?->id;
         $moduleStatus = $validated['status'] ?? 'active';
         $activeTerm = $this->activeTermForDepartment((int) $departmentId);
         $termSetupExists = AcademicTerm::query()->where('department_id', $departmentId)->exists();
@@ -446,8 +458,21 @@ class ModuleController extends Controller
             ])
             ->withCount('subtopics')
             ->forFaculty($faculty)
-            ->when($selectedAcademicTermId !== null, fn ($query) => $query
-                ->where('academic_term_id', $selectedAcademicTermId))
+            ->when($showLegacyModules, fn ($query) => $query->whereNull('academic_term_id'))
+            ->when(! $showLegacyModules && $selectedAcademicTermId !== null, function ($query) use (
+                $selectedAcademicTermId,
+                $includeLegacyModulesWithLatestTerm,
+            ): void {
+                $query->where(function ($termQuery) use (
+                    $selectedAcademicTermId,
+                    $includeLegacyModulesWithLatestTerm,
+                ): void {
+                    $termQuery->where('academic_term_id', $selectedAcademicTermId);
+                    if ($includeLegacyModulesWithLatestTerm) {
+                        $termQuery->orWhereNull('academic_term_id');
+                    }
+                });
+            })
             ->when($moduleStatus === 'archived', fn ($query) => $query->whereNotNull('archived_at'))
             ->when($moduleStatus === 'active', function ($query) use ($selectedAcademicTermId, $activeTerm): void {
                 $query->whereNull('archived_at');
@@ -480,6 +505,7 @@ class ModuleController extends Controller
             'selectedProgramLabel',
             'terms',
             'selectedAcademicTermId',
+            'showLegacyModules',
             'moduleStatus',
             'copyAvailableCourseIds',
             'activeTerm',

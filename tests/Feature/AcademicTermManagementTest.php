@@ -1241,6 +1241,55 @@ class AcademicTermManagementTest extends TestCase
             ->assertDontSee('Semester');
     }
 
+    public function test_faculty_modules_default_to_latest_year_and_filter_legacy_modules_separately(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $this->createTerm($department, $course, '2025-2026', AcademicTerm::STATUS_ARCHIVED);
+        $latestTerm = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_DRAFT);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $legacyModule = Module::create([
+            'title' => 'Legacy Networking',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $latestTermModule = Module::create([
+            'title' => 'Current Networking',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $latestTerm->id,
+        ]);
+
+        $defaultResponse = $this->actingAs($faculty)
+            ->get(route('admin.modules.index'))
+            ->assertSee($latestTermModule->title)
+            ->assertSee($legacyModule->title)
+            ->assertSee('value="'.$latestTerm->id.'" selected', false)
+            ->assertSee('value="legacy"', false)
+            ->assertSee('Legacy modules')
+            ->assertSee('id="moduleAcademicTerm" name="academic_term_id" class="form-select" onchange="this.form.requestSubmit()"', false)
+            ->assertSee('id="moduleStatus" name="status" class="form-select" onchange="this.form.requestSubmit()"', false)
+            ->assertDontSee('<option value="all"', false)
+            ->assertDontSee('Apply filters')
+            ->assertViewHas('selectedAcademicTermId', $latestTerm->id);
+
+        $this->get(route('admin.modules.index', [
+            'academic_term_id' => 'legacy',
+            'status' => 'active',
+        ]))
+            ->assertSee($legacyModule->title)
+            ->assertDontSee($latestTermModule->title)
+            ->assertViewHas('showLegacyModules', true);
+    }
+
     public function test_copying_a_module_duplicates_content_and_files_without_copying_student_history(): void
     {
         Storage::fake('public');

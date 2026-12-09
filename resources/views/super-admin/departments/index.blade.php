@@ -88,7 +88,16 @@
 </div>
 
 @foreach($departments as $department)
-    <div class="modal fade" id="collegeModal{{ $department->id }}" tabindex="-1" aria-labelledby="collegeModalLabel{{ $department->id }}" aria-hidden="true">
+    <div
+        class="modal fade"
+        id="collegeModal{{ $department->id }}"
+        tabindex="-1"
+        aria-labelledby="collegeModalLabel{{ $department->id }}"
+        aria-hidden="true"
+        @if ((int) session('open_college_modal') === $department->id)
+            data-open-after-redirect
+        @endif
+    >
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content college-modal">
                 <div class="modal-header">

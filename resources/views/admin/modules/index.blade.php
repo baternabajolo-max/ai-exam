@@ -219,7 +219,7 @@
                         <li>
                             <a class="dropdown-item {{ $selectedCourseId === null ? 'active' : '' }}"
                                href="{{ route('admin.modules.index', array_filter([
-                                    'academic_term_id' => $selectedAcademicTermId,
+                                    'academic_term_id' => $showLegacyModules ? 'legacy' : $selectedAcademicTermId,
                                     'status' => $moduleStatus,
                                ])) }}">All programs</a>
                         </li>
@@ -229,7 +229,7 @@
                                 <a class="dropdown-item {{ $selectedProgramScope === $programOption['value'] ? 'active' : '' }}"
                                    href="{{ route('admin.modules.index', array_filter([
                                         'program_scope' => $programOption['value'],
-                                        'academic_term_id' => $selectedAcademicTermId,
+                                        'academic_term_id' => $showLegacyModules ? 'legacy' : $selectedAcademicTermId,
                                         'status' => $moduleStatus,
                                    ])) }}">
                                     {{ $programOption['label'] }}
@@ -255,25 +255,21 @@
         @endif
         <div class="col-sm-5 col-lg-4">
             <label for="moduleAcademicTerm" class="form-label small fw-semibold mb-1">Academic term</label>
-            <select id="moduleAcademicTerm" name="academic_term_id" class="form-select">
-                <option value="">Current term and legacy modules</option>
+            <select id="moduleAcademicTerm" name="academic_term_id" class="form-select" onchange="this.form.requestSubmit()">
                 @foreach($terms as $term)
-                    <option value="{{ $term->id }}" @selected($selectedAcademicTermId === $term->id)>
+                    <option value="{{ $term->id }}" @selected(! $showLegacyModules && $selectedAcademicTermId === $term->id)>
                         {{ $term->academic_year }}
                     </option>
                 @endforeach
+                <option value="legacy" @selected($showLegacyModules)>Legacy modules</option>
             </select>
         </div>
         <div class="col-sm-4 col-lg-3">
             <label for="moduleStatus" class="form-label small fw-semibold mb-1">Module status</label>
-            <select id="moduleStatus" name="status" class="form-select">
+            <select id="moduleStatus" name="status" class="form-select" onchange="this.form.requestSubmit()">
                 <option value="active" @selected($moduleStatus === 'active')>Active</option>
                 <option value="archived" @selected($moduleStatus === 'archived')>Archived</option>
-                <option value="all" @selected($moduleStatus === 'all')>All</option>
             </select>
-        </div>
-        <div class="col-sm-3 col-lg-2">
-            <button type="submit" class="btn btn-outline-dark w-100">Apply filters</button>
         </div>
     </form>
 

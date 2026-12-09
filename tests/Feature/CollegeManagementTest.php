@@ -185,6 +185,27 @@ class CollegeManagementTest extends TestCase
             ->assertSee('id="collegeModal'.$college->id.'"', false);
     }
 
+    public function test_adding_a_course_reopens_the_college_settings_modal(): void
+    {
+        $college = Department::create(['name' => 'College of Teachers Education', 'code' => 'CTE']);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->followingRedirects()
+            ->post(route('super-admin.departments.courses.store', $college), [
+                'name' => 'Bachelor of Elementary Education',
+            ])
+            ->assertOk()
+            ->assertSee('Bachelor of Elementary Education')
+            ->assertSee('data-open-after-redirect', false)
+            ->assertSee('Course added to College of Teachers Education');
+
+        $this->assertDatabaseHas('courses', [
+            'department_id' => $college->id,
+            'name' => 'Bachelor of Elementary Education',
+        ]);
+    }
+
     public function test_super_admin_college_settings_shows_major_tags_and_a_save_control(): void
     {
         $college = Department::create(['name' => 'College of Education', 'code' => 'COE']);
