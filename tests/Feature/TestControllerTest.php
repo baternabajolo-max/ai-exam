@@ -466,10 +466,156 @@ class TestControllerTest extends TestCase
                 'question_bank_item_ids' => [$disabledItem->id],
             ])
             ->assertSessionHasErrors([
-                'question_bank_item_ids' => 'One or more selected questions are disabled and cannot be added to an examination.',
+                'question_bank_item_ids' => 'One or more selected questions are disabled or archived and cannot be added to an examination.',
             ]);
 
         $this->assertDatabaseMissing('tests', ['title' => 'Exam with disabled question']);
+    }
+
+    public function test_archived_questions_are_not_available_for_new_exams(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $archivedItem = QuestionBankItem::create([
+            'course_id' => $course->id,
+            'author_id' => $faculty->id,
+            'question' => 'Archived question?',
+            'options' => ['A', 'B', 'C', 'D'],
+            'correct_answer' => 'A',
+            'archived_at' => now()->subYear(),
+        ]);
+
+        $this->actingAs($faculty)
+            ->get(route('admin.tests.create', ['course_id' => $course->id]))
+            ->assertDontSee($archivedItem->question);
+
+        $this->from(route('admin.tests.create', ['course_id' => $course->id]))
+            ->post(route('admin.tests.store-manual'), [
+                'course_id' => $course->id,
+                'title' => 'Exam with archived question',
+                'topic' => 'Topic',
+                'available_from' => now()->addDay()->toDateTimeLocalString(),
+                'time_limit' => 60,
+                'question_count' => 1,
+                'question_bank_item_ids' => [$archivedItem->id],
+            ])
+            ->assertSessionHasErrors([
+                'question_bank_item_ids' => 'One or more selected questions are disabled or archived and cannot be added to an examination.',
+            ]);
+
+        $this->assertDatabaseMissing('tests', ['title' => 'Exam with archived question']);
+    }
+
+    public function test_questions_in_archived_folders_are_not_available_for_new_exams(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $topic = Topic::create([
+            'course_id' => $course->id,
+            'created_by' => $faculty->id,
+            'is_folder' => true,
+            'name' => 'Archived folder',
+            'archived_at' => now()->subDay(),
+            'archived_by' => $faculty->id,
+            'archive_source' => 'manual',
+        ]);
+        $item = QuestionBankItem::create([
+            'course_id' => $course->id,
+            'topic_id' => $topic->id,
+            'author_id' => $faculty->id,
+            'question' => 'Question in archived folder?',
+            'options' => ['A', 'B', 'C', 'D'],
+            'correct_answer' => 'A',
+            'topic' => $topic->name,
+        ]);
+
+        $this->actingAs($faculty)
+            ->get(route('admin.tests.create', ['course_id' => $course->id]))
+            ->assertDontSee($item->question);
+
+        $this->from(route('admin.tests.create', ['course_id' => $course->id]))
+            ->post(route('admin.tests.store-manual'), [
+                'course_id' => $course->id,
+                'title' => 'Exam with archived folder question',
+                'topic' => 'Topic',
+                'available_from' => now()->addDay()->toDateTimeLocalString(),
+                'time_limit' => 60,
+                'question_count' => 1,
+                'question_bank_item_ids' => [$item->id],
+            ])
+            ->assertSessionHasErrors([
+                'question_bank_item_ids' => 'One or more selected questions are disabled or archived and cannot be added to an examination.',
+            ]);
+
+        $this->assertDatabaseMissing('tests', ['title' => 'Exam with archived folder question']);
+    }
+
+    public function test_archived_questions_already_in_an_exam_remain_available_when_editing_it(): void
+    {
+        $this->travelTo('2026-03-20 10:00:00');
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $admin = User::factory()->create(['role' => 'super-admin']);
+        $topic = Topic::create([
+            'course_id' => $course->id,
+            'created_by' => $faculty->id,
+            'is_folder' => true,
+            'name' => 'Archived folder',
+            'archived_at' => now()->subDay(),
+            'archived_by' => $faculty->id,
+            'archive_source' => 'manual',
+        ]);
+        $archivedItem = QuestionBankItem::create([
+            'course_id' => $course->id,
+            'topic_id' => $topic->id,
+            'author_id' => $faculty->id,
+            'question' => 'Question retained in this exam?',
+            'options' => ['A', 'B', 'C', 'D'],
+            'correct_answer' => 'A',
+            'topic' => $topic->name,
+        ]);
+        $exam = Exam::create([
+            'title' => 'Existing exam',
+            'topic' => 'Topic',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'created_by' => $faculty->id,
+            'is_general' => false,
+            'is_scheduled_exam' => true,
+            'is_published' => true,
+            'approval_status' => Exam::APPROVAL_STATUS_APPROVED,
+            'reviewed_by' => $admin->id,
+            'available_from' => now()->addHours(2),
+            'available_until' => now()->addDay(),
+            'time_limit' => 60,
+        ]);
+        Question::create([
+            'test_id' => $exam->id,
+            'question_bank_item_id' => $archivedItem->id,
+            'topic_id' => $topic->id,
+            'question' => $archivedItem->question,
+            'options' => $archivedItem->options,
+            'correct_answer' => $archivedItem->correct_answer,
+        ]);
+
+        $this->actingAs($faculty)
+            ->get(route('admin.tests.edit', $exam))
+            ->assertSee($archivedItem->question);
     }
 
     public function test_faculty_can_submit_an_exam_only_for_assigned_programs(): void

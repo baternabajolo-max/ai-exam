@@ -503,6 +503,16 @@ class AcademicTermController extends Controller
                     'archived_by' => null,
                 ]);
 
+            $term->topics()
+                ->where('archive_source', 'academic_term')
+                ->where('archived_at', $term->archived_at)
+                ->where('archived_by', $term->archived_by)
+                ->update([
+                    'archived_at' => null,
+                    'archived_by' => null,
+                    'archive_source' => null,
+                ]);
+
             $term->update([
                 'status' => AcademicTerm::STATUS_ACTIVE,
                 'activated_at' => $reopenedAt,
@@ -567,6 +577,15 @@ class AcademicTermController extends Controller
             ->update([
                 'archived_at' => $archivedAt,
                 'archived_by' => $actor->id,
+            ]);
+
+        $term->topics()
+            ->where('is_folder', true)
+            ->whereNull('archived_at')
+            ->update([
+                'archived_at' => $archivedAt,
+                'archived_by' => $actor->id,
+                'archive_source' => 'academic_term',
             ]);
 
         $term->enrollments()

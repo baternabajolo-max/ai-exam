@@ -33,6 +33,11 @@
     gap: .35rem;
     margin-bottom: 1rem;
     overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.monitoring-level-tabs::-webkit-scrollbar {
+    display: none;
 }
 
 .monitoring-level-tab {

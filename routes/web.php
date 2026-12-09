@@ -298,6 +298,7 @@ Route::middleware(['auth', 'role:admin', TrackFacultyActivity::class])->prefix('
     Route::post('/question-bank/topics', [QuestionBankController::class, 'storeTopic'])->name('question-bank.topics.store');
     Route::get('/question-bank/topics/{topic}', [QuestionBankController::class, 'showTopic'])->name('question-bank.topics.show');
     Route::put('/question-bank/topics/{topic}', [QuestionBankController::class, 'updateTopic'])->name('question-bank.topics.update');
+    Route::patch('/question-bank/topics/{topic}/archive', [QuestionBankController::class, 'updateTopicArchiveStatus'])->name('question-bank.topics.archive');
     Route::delete('/question-bank/topics/{topic}', [QuestionBankController::class, 'destroyTopic'])->name('question-bank.topics.destroy');
     Route::post('/question-bank', [QuestionBankController::class, 'store'])->name('question-bank.store');
     Route::patch('/question-bank/{questionBankItem}/status', [QuestionBankController::class, 'updateStatus'])->name('question-bank.status');

@@ -455,11 +455,11 @@
                                 </select>
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label small fw-semibold" for="starts-on">Starts On</label>
+                                <label class="form-label small fw-semibold" for="starts-on">Starts On (Optional)</label>
                                 <input id="starts-on" type="date" name="starts_on" class="form-control term-tabular" value="{{ old('starts_on') }}">
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label small fw-semibold" for="ends-on">Ends On</label>
+                                <label class="form-label small fw-semibold" for="ends-on">Ends On (Optional)</label>
                                 <input id="ends-on" type="date" name="ends_on" class="form-control term-tabular" value="{{ old('ends_on') }}">
                             </div>
                         </div>

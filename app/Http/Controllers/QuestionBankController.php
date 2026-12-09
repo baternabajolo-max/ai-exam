@@ -42,6 +42,8 @@ class QuestionBankController extends Controller
                 'program_scope' => $data['selectedScopeKind'] === 'program'
                     ? null
                     : $data['selectedProgramScope'],
+                'folder_status' => $data['folderStatus'] === 'archived' ? 'archived' : null,
+                'academic_year' => $data['archiveAcademicYear'],
             ]));
         }
 
@@ -52,6 +54,9 @@ class QuestionBankController extends Controller
     {
         $this->ensureFacultyCanUseCourse($request->user(), $topic->course_id);
         abort_unless($topic->is_folder, 404);
+        if ($topic->archived_at !== null && ! $request->query->has('folder_status')) {
+            $request->query->set('folder_status', 'archived');
+        }
         $request->query->set('course_id', (string) $topic->course_id);
         $request->query->set('topic_id', (string) $topic->id);
 
@@ -72,6 +77,8 @@ class QuestionBankController extends Controller
             'faculty_id' => ['nullable', 'integer', 'exists:users,id'],
             'difficulty' => ['nullable', Rule::in(['easy', 'medium', 'hard'])],
             'health' => ['nullable', Rule::in(['all', 'healthy', 'needs_review', 'flagged', 'untested'])],
+            'folder_status' => ['nullable', Rule::in(['active', 'archived'])],
+            'academic_year' => ['nullable', 'string', 'max:32'],
         ];
         if ($readOnly) {
             $rules['department_id'] = ['nullable', 'integer', 'exists:departments,id'];
@@ -255,6 +262,13 @@ class QuestionBankController extends Controller
         $selectedTopicId = isset($validated['topic_id']) ? (int) $validated['topic_id'] : null;
         $selectedDifficulty = $validated['difficulty'] ?? null;
         $selectedHealth = $validated['health'] ?? 'all';
+        $folderStatus = $validated['folder_status'] ?? 'active';
+        $archiveAcademicYear = $validated['academic_year'] ?? null;
+        if ($folderStatus !== 'archived' && $archiveAcademicYear !== null) {
+            throw ValidationException::withMessages([
+                'academic_year' => 'Choose archived folders before filtering by academic year.',
+            ]);
+        }
         abort_if($selectedTopicId !== null && $selectedCourseId === null, 404);
 
         $activeTerm = $user->role === 'admin' && $user->department_id !== null
@@ -263,16 +277,33 @@ class QuestionBankController extends Controller
                 ->where('status', AcademicTerm::STATUS_ACTIVE)
                 ->first()
             : null;
+        $archivedAcademicYears = $selectedCourseId === null
+            ? collect()
+            : AcademicTerm::query()
+                ->whereHas('topics', fn (Builder $query) => $query
+                    ->where('course_id', $selectedCourseId)
+                    ->where('is_folder', true)
+                    ->whereNotNull('archived_at'))
+                ->orderByDesc('academic_year')
+                ->pluck('academic_year')
+                ->unique()
+                ->values();
         $topics = $selectedCourseId === null
             ? collect()
             : Topic::query()
                 ->where('course_id', $selectedCourseId)
                 ->where('is_folder', true)
-                ->when($activeTerm !== null, fn ($query) => $query
+                ->when($folderStatus === 'archived', fn ($query) => $query
+                    ->whereNotNull('archived_at')
+                    ->when($archiveAcademicYear !== null, fn ($query) => $query
+                        ->whereHas('academicTerm', fn ($termQuery) => $termQuery
+                            ->where('academic_year', $archiveAcademicYear))))
+                ->when($folderStatus === 'active', fn ($query) => $query->whereNull('archived_at'))
+                ->when(! $readOnly && $folderStatus === 'active' && $activeTerm !== null, fn ($query) => $query
                     ->where(fn ($termQuery) => $termQuery
                         ->whereNull('academic_term_id')
                         ->orWhere('academic_term_id', $activeTerm->id)))
-                ->with('createdBy:id,name')
+                ->with(['createdBy:id,name', 'academicTerm:id,academic_year,status'])
                 ->withCount([
                     'bankItems as questions_count' => fn ($query) => $query
                         ->when($selectedFacultyId !== null, fn ($query) => $query->where('author_id', $selectedFacultyId))
@@ -282,6 +313,14 @@ class QuestionBankController extends Controller
                                 ->orWhere('major_id', $selectedMajorId)))
                         ->when(in_array($selectedScopeKind, ['program', 'shared'], true), fn ($query) => $query
                             ->whereNull('major_id')),
+                    'questions as exam_snapshots_count',
+                    'bankItems as linked_exam_snapshots_count' => fn ($query) => $query
+                        ->whereHas('testQuestions'),
+                    'bankItems as other_faculty_questions_count' => fn ($query) => $query
+                        ->where(function (Builder $authorQuery) use ($user): void {
+                            $authorQuery->whereNull('author_id')
+                                ->orWhere('author_id', '!=', $user->id);
+                        }),
                 ])
                 ->orderBy('name')
                 ->get();
@@ -290,12 +329,10 @@ class QuestionBankController extends Controller
             : $topics->firstWhere('id', $selectedTopicId);
         abort_if($selectedTopicId !== null && $selectedTopic === null, 404);
         $topicHasOtherFacultyQuestions = ! $readOnly && $selectedTopic !== null
-            && $selectedTopic->bankItems()
-                ->where(function (Builder $query) use ($user): void {
-                    $query->whereNull('author_id')
-                        ->orWhere('author_id', '!=', $user->id);
-                })
-                ->exists();
+            && (int) $selectedTopic->other_faculty_questions_count > 0;
+        $topicHasExamUsage = $selectedTopic !== null
+            && ((int) $selectedTopic->exam_snapshots_count > 0
+                || (int) $selectedTopic->linked_exam_snapshots_count > 0);
 
         $itemsQuery = QuestionBankItem::query()
             ->where('course_id', $selectedCourseId)
@@ -375,8 +412,12 @@ class QuestionBankController extends Controller
             'topics' => $topics,
             'selectedTopic' => $selectedTopic,
             'topicHasOtherFacultyQuestions' => $topicHasOtherFacultyQuestions,
+            'topicHasExamUsage' => $topicHasExamUsage,
             'selectedDifficulty' => $selectedDifficulty,
             'selectedHealth' => $selectedHealth,
+            'folderStatus' => $folderStatus,
+            'archiveAcademicYear' => $archiveAcademicYear,
+            'archivedAcademicYears' => $archivedAcademicYears,
             'readOnly' => $readOnly,
         ];
     }
@@ -449,6 +490,7 @@ class QuestionBankController extends Controller
     public function updateTopic(Request $request, Topic $topic): RedirectResponse
     {
         $this->ensureFacultyOwnsTopic($request->user(), $topic);
+        abort_if($topic->archived_at !== null, 404);
         $activeTerm = AcademicTerm::query()
             ->where('department_id', $request->user()->department_id)
             ->where('status', AcademicTerm::STATUS_ACTIVE)
@@ -497,17 +539,30 @@ class QuestionBankController extends Controller
             $topic->academic_term_id ??= $activeTerm?->id;
             $topic->save();
             $topic->bankItems()->update(['topic' => $name]);
+            $this->promoteLegacyQuestionArchives($topic);
         });
 
-        return redirect()->route('admin.question-bank.topics.show', $topic)
+        $topic->refresh();
+
+        return redirect()->route('admin.question-bank.topics.show', array_filter([
+            'topic' => $topic,
+            'folder_status' => $topic->archived_at !== null ? 'archived' : null,
+            'academic_year' => $topic->archived_at !== null
+                ? $topic->academicTerm()->value('academic_year')
+                : null,
+        ]))
             ->with('success', 'Topic folder updated.');
     }
 
     public function destroyTopic(Request $request, Topic $topic): RedirectResponse
     {
         $faculty = $request->user();
-        $this->ensureFacultyOwnsTopic($faculty, $topic);
+        $this->ensureFacultyCanManageTopic($faculty, $topic);
         $courseId = $topic->course_id;
+        $wasArchived = $topic->archived_at !== null;
+        $archiveAcademicYear = $wasArchived
+            ? $topic->academicTerm()->value('academic_year')
+            : null;
         $imagePaths = DB::transaction(function () use ($topic, $faculty): array {
             $lockedTopic = Topic::query()->whereKey($topic->id)->lockForUpdate()->firstOrFail();
             $bankItems = $lockedTopic->bankItems()
@@ -526,6 +581,13 @@ class QuestionBankController extends Controller
                 ]);
             }
 
+            if ($lockedTopic->questions()->exists()
+                || $lockedTopic->bankItems()->whereHas('testQuestions')->exists()) {
+                throw ValidationException::withMessages([
+                    'topic' => 'This folder is linked to examination history and cannot be permanently deleted. Archive it instead.',
+                ]);
+            }
+
             $lockedTopic->bankItems()->delete();
             $lockedTopic->delete();
 
@@ -536,7 +598,11 @@ class QuestionBankController extends Controller
             $this->deleteQuestionImageWhenUnreferenced($imagePath, null);
         }
 
-        return redirect()->route('admin.question-bank.index', ['course_id' => $courseId])
+        return redirect()->route('admin.question-bank.index', array_filter([
+            'course_id' => $courseId,
+            'folder_status' => $wasArchived ? 'archived' : null,
+            'academic_year' => $archiveAcademicYear,
+        ]))
             ->with('success', 'Topic folder and its bank questions were deleted. Existing exam copies remain unchanged.');
     }
 
@@ -561,18 +627,89 @@ class QuestionBankController extends Controller
             $questionBankItem->author->notify(new QuestionBankItemDisabledNotification($questionBankItem, $user));
         }
 
+        $topic = $questionBankItem->topicRecord;
+        $archivedTopicContext = $topic?->archived_at !== null
+            ? [
+                'folder_status' => 'archived',
+                'academic_year' => $topic->academicTerm?->academic_year,
+            ]
+            : [];
         $redirect = $user->role === 'super-admin'
-            ? redirect()->route('super-admin.question-bank.index', [
+            ? redirect()->route('super-admin.question-bank.index', array_filter([
                 'department_id' => $questionBankItem->course()->value('department_id'),
                 'course_id' => $questionBankItem->course_id,
                 'topic_id' => $questionBankItem->topic_id,
-            ])
+            ] + $archivedTopicContext))
             : redirect()->route('admin.question-bank.topics.show', [
                 'topic' => $questionBankItem->topic_id,
                 'program_scope' => $this->programScopeForQuestion($questionBankItem),
-            ]);
+            ] + $archivedTopicContext);
 
         return $redirect->with('success', $isActive ? 'Question enabled for future exams.' : 'Question disabled for future exams.');
+    }
+
+    public function updateTopicArchiveStatus(Request $request, Topic $topic): RedirectResponse
+    {
+        $user = $request->user();
+        $this->ensureFacultyOwnsTopic($user, $topic);
+        $validated = $request->validate([
+            'archived' => ['required', 'boolean'],
+        ]);
+        $isArchived = (bool) $validated['archived'];
+
+        DB::transaction(function () use ($topic, $user, $isArchived): void {
+            $lockedTopic = Topic::query()->whereKey($topic->id)->lockForUpdate()->firstOrFail();
+            abort_unless($lockedTopic->is_folder && $lockedTopic->created_by === $user->id, 404);
+
+            if ($lockedTopic->academic_term_id === null) {
+                throw ValidationException::withMessages([
+                    'topic' => 'Assign this folder to an active academic year before archiving it.',
+                ]);
+            }
+
+            $term = AcademicTerm::query()
+                ->whereKey($lockedTopic->academic_term_id)
+                ->where('department_id', $user->department_id)
+                ->where('status', AcademicTerm::STATUS_ACTIVE)
+                ->lockForUpdate()
+                ->first();
+            abort_unless($term !== null, 404);
+
+            if ($isArchived) {
+                if ($lockedTopic->archived_at !== null) {
+                    throw ValidationException::withMessages([
+                        'topic' => 'This folder is already archived.',
+                    ]);
+                }
+
+                $lockedTopic->update([
+                    'archived_at' => now(),
+                    'archived_by' => $user->id,
+                    'archive_source' => 'manual',
+                ]);
+            } else {
+                if ($lockedTopic->archive_source !== 'manual') {
+                    throw ValidationException::withMessages([
+                        'topic' => 'Folders archived when an academic year ended are restored when that year is reopened.',
+                    ]);
+                }
+
+                $lockedTopic->update([
+                    'archived_at' => null,
+                    'archived_by' => null,
+                    'archive_source' => null,
+                ]);
+            }
+
+            $lockedTopic->bankItems()
+                ->whereNotNull('archived_at')
+                ->update([
+                    'archived_at' => null,
+                    'archived_by' => null,
+                ]);
+        });
+
+        return back()->with('success', $isArchived ? 'Topic folder and its questions were archived.' : 'Topic folder restored.');
     }
 
     public function updateRevisionFlag(Request $request, QuestionBankItem $questionBankItem): JsonResponse
@@ -656,6 +793,7 @@ class QuestionBankController extends Controller
     public function destroy(Request $request, QuestionBankItem $questionBankItem): RedirectResponse
     {
         $this->ensureFacultyOwnsQuestion($request->user(), $questionBankItem);
+        abort_if($questionBankItem->topicRecord?->archived_at !== null, 404);
         $imagePath = $questionBankItem->image_path;
         $questionBankItem->delete();
         $this->deleteQuestionImageWhenUnreferenced($imagePath, null);
@@ -726,6 +864,11 @@ class QuestionBankController extends Controller
         if ($topic === null) {
             throw ValidationException::withMessages([
                 'topic_id' => 'Choose a topic from the selected program.',
+            ]);
+        }
+        if ($topic->archived_at !== null) {
+            throw ValidationException::withMessages([
+                'topic_id' => 'Questions cannot be changed while their topic folder is archived.',
             ]);
         }
 
@@ -847,8 +990,7 @@ class QuestionBankController extends Controller
 
     private function ensureFacultyOwnsTopic(User $faculty, Topic $topic): void
     {
-        $this->ensureFacultyCanUseCourse($faculty, $topic->course_id);
-        abort_unless($topic->is_folder && $topic->created_by === $faculty->id, 404);
+        $this->ensureFacultyCanManageTopic($faculty, $topic);
         if ($topic->academic_term_id !== null) {
             abort_unless(AcademicTerm::query()
                 ->whereKey($topic->academic_term_id)
@@ -856,5 +998,44 @@ class QuestionBankController extends Controller
                 ->where('status', AcademicTerm::STATUS_ACTIVE)
                 ->exists(), 404);
         }
+    }
+
+    private function ensureFacultyCanManageTopic(User $faculty, Topic $topic): void
+    {
+        abort_unless(
+            $faculty->role === 'admin'
+                && $topic->is_folder
+                && (int) $topic->created_by === (int) $faculty->id
+                && $faculty->managesCourse((int) $topic->course_id),
+            404,
+        );
+    }
+
+    private function promoteLegacyQuestionArchives(Topic $topic): void
+    {
+        if ($topic->academic_term_id === null) {
+            return;
+        }
+
+        $legacyArchive = $topic->bankItems()
+            ->whereNotNull('archived_at')
+            ->orderBy('archived_at')
+            ->orderBy('id')
+            ->first(['archived_at', 'archived_by']);
+
+        if ($legacyArchive !== null && $topic->archived_at === null) {
+            $topic->update([
+                'archived_at' => $legacyArchive->archived_at,
+                'archived_by' => $legacyArchive->archived_by,
+                'archive_source' => 'manual',
+            ]);
+        }
+
+        $topic->bankItems()
+            ->whereNotNull('archived_at')
+            ->update([
+                'archived_at' => null,
+                'archived_by' => null,
+            ]);
     }
 }

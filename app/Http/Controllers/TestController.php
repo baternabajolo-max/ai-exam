@@ -210,12 +210,14 @@ class TestController extends Controller
             ? QuestionBankItem::query()
                 ->where('course_id', $selectedCourseId)
                 ->where('is_active', true)
+                ->whereNull('archived_at')
+                ->whereDoesntHave('topicRecord', fn ($query) => $query->whereNotNull('archived_at'))
                 ->with([
                     'course:id,name,department_id',
                     'major:id,name',
                     'author:id,name',
                     'subtopic:id,title',
-                    'topicRecord:id,name',
+                    'topicRecord:id,name,archived_at',
                 ])
                 ->orderBy('topic')
                 ->orderBy('id')
@@ -332,14 +334,16 @@ class TestController extends Controller
                     $query->orWhere('major_id', $majorId);
                 }
             })
-            ->with('topicRecord:id,name')
+            ->with('topicRecord:id,name,archived_at')
             ->get();
         if ($items->count() !== count($validated['question_bank_item_ids'])) {
             abort(404);
         }
-        if ($items->contains(fn (QuestionBankItem $item): bool => ! $item->is_active)) {
+        if ($items->contains(fn (QuestionBankItem $item): bool => ! $item->is_active
+            || $item->archived_at !== null
+            || $item->topicRecord?->archived_at !== null)) {
             throw ValidationException::withMessages([
-                'question_bank_item_ids' => 'One or more selected questions are disabled and cannot be added to an examination.',
+                'question_bank_item_ids' => 'One or more selected questions are disabled or archived and cannot be added to an examination.',
             ]);
         }
         $topicLabel = $items
@@ -436,10 +440,15 @@ class TestController extends Controller
                 }
             })
             ->where(function ($query) use ($currentQuestionBankItemIds): void {
-                $query->where('is_active', true)
+                $query->where(function ($availableQuery): void {
+                    $availableQuery->where('is_active', true)
+                        ->whereNull('archived_at')
+                        ->whereDoesntHave('topicRecord', fn ($topicQuery) => $topicQuery
+                            ->whereNotNull('archived_at'));
+                })
                     ->orWhereIn('id', $currentQuestionBankItemIds);
             })
-            ->with(['author:id,name'])
+            ->with(['author:id,name', 'topicRecord:id,archived_at'])
             ->orderBy('topic')
             ->orderBy('id')
             ->get();
@@ -488,18 +497,21 @@ class TestController extends Controller
                     $query->orWhereIn('id', $currentQuestionBankItemIds);
                 }
             })
+            ->with('topicRecord:id,archived_at')
             ->get()
             ->keyBy('id');
         if ($itemsById->count() !== count($validated['question_bank_item_ids'])) {
             abort(404);
         }
         $disabledItems = $itemsById->filter(
-            fn (QuestionBankItem $item): bool => ! $item->is_active
+            fn (QuestionBankItem $item): bool => (! $item->is_active
+                || $item->archived_at !== null
+                || $item->topicRecord?->archived_at !== null)
                 && ! in_array($item->id, $currentQuestionBankItemIds, true),
         );
         if ($disabledItems->isNotEmpty()) {
             throw ValidationException::withMessages([
-                'question_bank_item_ids' => 'One or more selected questions are disabled and cannot be added to an examination.',
+                'question_bank_item_ids' => 'One or more selected questions are disabled or archived and cannot be added to an examination.',
             ]);
         }
 

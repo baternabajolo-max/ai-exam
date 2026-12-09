@@ -21,12 +21,16 @@ class Topic extends Model
         'created_by',
         'is_folder',
         'name',
+        'archived_at',
+        'archived_by',
+        'archive_source',
     ];
 
     protected function casts(): array
     {
         return [
             'is_folder' => 'boolean',
+            'archived_at' => 'datetime',
         ];
     }
 
@@ -51,6 +55,11 @@ class Topic extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function archivedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'archived_by');
     }
 
     public function questions(): HasMany

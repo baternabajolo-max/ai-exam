@@ -12,6 +12,7 @@ use App\Models\StudentEnrollment;
 use App\Models\StudySession;
 use App\Models\Subtopic;
 use App\Models\Test as StudentTest;
+use App\Models\Topic;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -142,8 +143,8 @@ class AcademicTermManagementTest extends TestCase
             ->assertSee('Software Engineering')
             ->assertSee('Start with a draft. Review its program offering before activation.')
             ->assertSee('data-college-tab', false)
-            ->assertSee('Starts On')
-            ->assertSee('Ends On')
+            ->assertSee('Starts On (Optional)')
+            ->assertSee('Ends On (Optional)')
             ->assertSee('name="academic_year"', false)
             ->assertDontSee('name="semester"', false);
 
@@ -613,6 +614,30 @@ class AcademicTermManagementTest extends TestCase
             'archived_at' => $manuallyArchivedAt,
             'archived_by' => $superAdmin->id,
         ]);
+        $folder = Topic::create([
+            'course_id' => $course->id,
+            'academic_term_id' => $term->id,
+            'created_by' => $superAdmin->id,
+            'is_folder' => true,
+            'name' => 'Current question folder',
+        ]);
+        $manuallyArchivedFolderAt = now()->subDay();
+        $manuallyArchivedFolder = Topic::create([
+            'course_id' => $course->id,
+            'academic_term_id' => $term->id,
+            'created_by' => $superAdmin->id,
+            'is_folder' => true,
+            'name' => 'Manually archived question folder',
+            'archived_at' => $manuallyArchivedFolderAt,
+            'archived_by' => $superAdmin->id,
+            'archive_source' => 'manual',
+        ]);
+        $legacyFolder = Topic::create([
+            'course_id' => $course->id,
+            'created_by' => $superAdmin->id,
+            'is_folder' => true,
+            'name' => 'Unassigned legacy question folder',
+        ]);
         $subtopic = Subtopic::create([
             'module_id' => $module->id,
             'academic_term_id' => $term->id,
@@ -641,6 +666,18 @@ class AcademicTermManagementTest extends TestCase
             ->post(route('super-admin.academic-terms.archive', $term))
             ->assertRedirect(route('super-admin.academic-terms.index'));
 
+        $termArchive = $term->fresh();
+        $this->assertSame(
+            $termArchive->archived_at->toDateTimeString(),
+            $folder->fresh()->archived_at->toDateTimeString(),
+        );
+        $this->assertSame('academic_term', $folder->fresh()->archive_source);
+        $this->assertSame(
+            $manuallyArchivedFolderAt->toDateTimeString(),
+            $manuallyArchivedFolder->fresh()->archived_at->toDateTimeString(),
+        );
+        $this->assertNull($legacyFolder->fresh()->archived_at);
+
         $endedAt = $session->fresh()->ended_at;
         $this->get(route('super-admin.academic-terms.index'))
             ->assertSee('Reopen term');
@@ -652,10 +689,18 @@ class AcademicTermManagementTest extends TestCase
         $this->assertSame(AcademicTerm::STATUS_ACTIVE, $term->fresh()->status);
         $this->assertNull($term->fresh()->archived_at);
         $this->assertNull($module->fresh()->archived_at);
+        $this->assertNull($folder->fresh()->archived_at);
+        $this->assertNull($folder->fresh()->archive_source);
         $this->assertSame(
             $manuallyArchivedAt->toDateTimeString(),
             $manuallyArchivedModule->fresh()->archived_at->toDateTimeString(),
         );
+        $this->assertSame(
+            $manuallyArchivedFolderAt->toDateTimeString(),
+            $manuallyArchivedFolder->fresh()->archived_at->toDateTimeString(),
+        );
+        $this->assertSame('manual', $manuallyArchivedFolder->fresh()->archive_source);
+        $this->assertNull($legacyFolder->fresh()->archived_at);
         $this->assertSame($endedAt->toDateTimeString(), $session->fresh()->ended_at->toDateTimeString());
         $this->assertSame('term_archived', $session->fresh()->pause_reason);
         $this->assertSame(StudentEnrollment::STATUS_ACTIVE, $enrollment->fresh()->status);

@@ -114,8 +114,10 @@
         border-radius: 1rem;
         box-shadow: 0 .65rem 1.4rem rgb(15 23 42 / 6%), inset 0 1px #fff;
         color: inherit;
+        display: flex;
+        flex-direction: column;
         min-height: 8.5rem;
-        overflow: hidden;
+        overflow: visible;
         transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
     }
 
@@ -131,6 +133,7 @@
         color: inherit;
         display: flex;
         flex-direction: column;
+        flex: 1 1 auto;
         gap: 1.1rem;
         justify-content: space-between;
         min-height: 8.5rem;
@@ -455,6 +458,16 @@
 </style>
 
 <main class="container py-4 faculty-question-bank">
+    @php
+        $folderBrowseParameters = array_filter([
+            'department_id' => $readOnly ? $selectedDepartmentId : null,
+            'program_scope' => $selectedProgramScope,
+            'course_id' => $selectedProgramScope === null ? $course?->id : null,
+            'faculty_id' => $selectedFacultyId,
+            'folder_status' => $folderStatus,
+            'academic_year' => $archiveAcademicYear,
+        ]);
+    @endphp
     <header class="faculty-question-bank__hero d-flex flex-wrap justify-content-between align-items-center gap-4 mb-4">
         <div class="d-flex align-items-center gap-3 gap-md-4">
             <span class="faculty-question-bank__hero-icon" aria-hidden="true"><i class="bi bi-journal-richtext"></i></span>
@@ -462,16 +475,16 @@
                 <div class="faculty-question-bank__eyebrow">{{ $readOnly ? 'Academic oversight' : 'Faculty workspace' }}</div>
                 <h1 class="display-6 fw-bold mt-1 mb-2">Question Bank</h1>
                 <p class="mb-0 text-white-50">
-                    {{ $readOnly ? 'Review shared question folders by college and program. Disable questions that should not be used in future exams.' : 'Create and manage your questions in folders shared with Faculty in the same program.' }}
+                    {{ $readOnly ? 'Review shared question folders by college and program. Manage question availability for future exams.' : 'Organize questions in shared program folders. Archive a whole folder when its academic year is complete.' }}
                 </p>
             </div>
         </div>
         @if ($showTopicPage && ! $readOnly)
-            <a href="{{ route('admin.question-bank.index', array_filter(['program_scope' => $selectedProgramScope, 'course_id' => $selectedProgramScope === null ? $course->id : null, 'faculty_id' => $selectedFacultyId])) }}" class="btn btn-light rounded-pill px-4">
+            <a href="{{ route('admin.question-bank.index', $folderBrowseParameters) }}" class="btn btn-light rounded-pill px-4">
                 <i class="bi bi-arrow-left me-1" aria-hidden="true"></i> Back to Topics
             </a>
         @elseif ($showTopicPage)
-            <a href="{{ route('super-admin.question-bank.index', ['department_id' => $selectedDepartmentId, 'program_scope' => $selectedProgramScope, 'course_id' => $selectedProgramScope === null ? $course->id : null, 'faculty_id' => $selectedFacultyId]) }}" class="btn btn-light rounded-pill px-4">
+            <a href="{{ route('super-admin.question-bank.index', $folderBrowseParameters) }}" class="btn btn-light rounded-pill px-4">
                 <i class="bi bi-arrow-left me-1" aria-hidden="true"></i> Back to Topics
             </a>
         @endif
@@ -513,6 +526,9 @@
                             <p class="small text-muted mb-0">Browse shared folders and manage questions for each program scope.</p>
                         </div>
                         <form method="GET" action="{{ route('admin.question-bank.index') }}" class="d-flex flex-wrap align-items-center gap-2 faculty-question-bank__filter">
+                            @if ($folderStatus === 'archived')
+                                <input type="hidden" name="folder_status" value="archived">
+                            @endif
                             <label class="visually-hidden" for="faculty-question-course">Program and major filter</label>
                             <select class="form-select" id="faculty-question-course" name="program_scope" onchange="this.form.submit()">
                                 <option value="">All my programs</option>
@@ -522,7 +538,7 @@
                                     @endif
                                 @endforeach
                             </select>
-                            @if ($course !== null)
+                            @if ($course !== null && $folderStatus !== 'archived')
                                 <button class="btn btn-primary btn-lg rounded-pill px-4 faculty-question-bank__add-button ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#createTopicModal">
                                     <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Create Bank
                                 </button>
@@ -537,6 +553,9 @@
                     <div class="modal-dialog modal-dialog-centered question-bank-modal-dialog">
                         <div class="modal-content question-bank-modal border-0 shadow-lg rounded-4">
                             <form method="GET" action="{{ route('super-admin.question-bank.index') }}">
+                                @if ($folderStatus === 'archived')
+                                    <input type="hidden" name="folder_status" value="archived">
+                                @endif
                                 <div class="modal-header px-4 pt-4">
                                     <div>
                                         <span class="faculty-question-bank__eyebrow text-primary">Refine your results</span>
@@ -626,45 +645,167 @@
 
     @if ($course !== null && ! $showTopicPage)
         <section class="mb-4" aria-labelledby="topics-heading">
+            @php
+                $folderSwitchParameters = $folderBrowseParameters;
+                unset($folderSwitchParameters['academic_year']);
+                $folderSwitchParameters['folder_status'] = $folderStatus === 'archived' ? 'active' : 'archived';
+            @endphp
             <div class="faculty-question-bank__section-heading mb-3">
                 <div>
                     <span class="faculty-question-bank__eyebrow text-primary">{{ $readOnly ? 'Shared collection' : 'Organize your collection' }}</span>
-                    <h2 class="h4 fw-bold mb-1" id="topics-heading">Topic folders</h2>
+                    <h2 class="h4 fw-bold mb-1" id="topics-heading">{{ $folderStatus === 'archived' ? 'Archived topic folders' : 'Topic folders' }}</h2>
                     <p class="small text-muted mb-0">{{ $course->name }} · Shared with Faculty in this program.</p>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    @if ($folderStatus === 'archived')
+                        <form method="GET" action="{{ route($readOnly ? 'super-admin.question-bank.index' : 'admin.question-bank.index') }}" class="d-flex align-items-center gap-2">
+                            @foreach ($folderBrowseParameters as $parameter => $value)
+                                @if ($parameter !== 'academic_year')
+                                    <input type="hidden" name="{{ $parameter }}" value="{{ $value }}">
+                                @endif
+                            @endforeach
+                            <label class="visually-hidden" for="archived-folder-year">Filter archived folders by academic year</label>
+                            <select class="form-select" id="archived-folder-year" name="academic_year" onchange="this.form.submit()">
+                                <option value="">All academic years</option>
+                                @foreach ($archivedAcademicYears as $academicYear)
+                                    <option value="{{ $academicYear }}" @selected($archiveAcademicYear === $academicYear)>{{ $academicYear }}</option>
+                                @endforeach
+                            </select>
+                            <noscript><button class="btn btn-outline-primary" type="submit">Filter</button></noscript>
+                        </form>
+                    @endif
+                    <a href="{{ route($readOnly ? 'super-admin.question-bank.index' : 'admin.question-bank.index', $folderSwitchParameters) }}"
+                        class="btn btn-outline-primary rounded-pill px-3">
+                        <i class="bi {{ $folderStatus === 'archived' ? 'bi-folder2-open' : 'bi-archive' }} me-1" aria-hidden="true"></i>
+                        {{ $folderStatus === 'archived' ? 'Active folders' : 'Archived folders' }}
+                    </a>
                 </div>
             </div>
             @if ($topics->isNotEmpty())
                 <div class="faculty-question-bank__topic-grid">
                     @foreach ($topics as $topic)
-                        <a
-                            class="faculty-question-bank__topic-card faculty-question-bank__topic-card-link"
-                            href="{{ $readOnly
-                                ? route('super-admin.question-bank.index', ['department_id' => $selectedDepartmentId, 'program_scope' => $selectedProgramScope, 'course_id' => $selectedProgramScope === null ? $course->id : null, 'faculty_id' => $selectedFacultyId, 'topic_id' => $topic->id])
-                                : route('admin.question-bank.topics.show', array_filter(['topic' => $topic, 'faculty_id' => $selectedFacultyId, 'program_scope' => $selectedProgramScope])) }}"
-                            aria-label="Open {{ $topic->name }} topic folder"
-                        >
-                            <span class="d-flex align-items-center justify-content-between gap-3">
-                                <span class="d-flex align-items-center gap-3 faculty-question-bank__topic-copy">
-                                    <span class="faculty-question-bank__topic-icon" aria-hidden="true"><i class="bi bi-folder2-open"></i></span>
-                                    <span class="fw-bold text-break">{{ $topic->name }}</span>
+                        @php
+                            $topicHasExamUsage = (int) $topic->exam_snapshots_count > 0
+                                || (int) $topic->linked_exam_snapshots_count > 0;
+                            $topicHasOtherFacultyQuestions = (int) $topic->other_faculty_questions_count > 0;
+                            $topicCanBeDeleted = ! $topicHasExamUsage && ! $topicHasOtherFacultyQuestions;
+                            $topicCanBeManuallyRestored = $topic->archive_source === 'manual'
+                                && $topic->academicTerm?->status === 'active';
+                        @endphp
+                        <article class="faculty-question-bank__topic-card">
+                            <a
+                                class="faculty-question-bank__topic-card-link"
+                                href="{{ $readOnly
+                                    ? route('super-admin.question-bank.index', array_filter($folderBrowseParameters + ['topic_id' => $topic->id]))
+                                    : route('admin.question-bank.topics.show', array_filter($folderBrowseParameters + ['topic' => $topic])) }}"
+                                aria-label="Open {{ $topic->name }} topic folder"
+                            >
+                                <span class="d-flex align-items-center justify-content-between gap-3">
+                                    <span class="d-flex align-items-center gap-3 faculty-question-bank__topic-copy">
+                                        <span class="faculty-question-bank__topic-icon" aria-hidden="true"><i class="bi bi-folder2-open"></i></span>
+                                        <span class="fw-bold text-break">{{ $topic->name }}</span>
+                                    </span>
+                                    <span class="badge rounded-pill text-bg-primary">{{ $topic->questions_count }}</span>
                                 </span>
-                                <span class="badge rounded-pill text-bg-primary">{{ $topic->questions_count }}</span>
-                            </span>
-                            <span class="d-flex align-items-center justify-content-between gap-2">
-                                <span class="small text-muted">
-                                    {{ $topic->questions_count === 1 ? '1 question' : $topic->questions_count.' questions' }}
-                                    @if ($topic->createdBy)
-                                        · Created by {{ $topic->createdBy->name }}
-                                    @endif
+                                <span class="d-flex align-items-center justify-content-between gap-2">
+                                    <span class="small text-muted">
+                                        {{ $topic->questions_count === 1 ? '1 question' : $topic->questions_count.' questions' }}
+                                        @if ($topic->createdBy)
+                                            · Created by {{ $topic->createdBy->name }}
+                                        @endif
+                                        @if ($folderStatus === 'archived' && $topic->academicTerm)
+                                            · {{ $topic->academicTerm->academic_year }}
+                                        @endif
+                                    </span>
+                                    <span class="small text-primary fw-semibold text-nowrap">Open folder <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></span>
                                 </span>
-                                <span class="small text-primary fw-semibold text-nowrap">Open folder <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></span>
-                            </span>
-                        </a>
+                            </a>
+                            @if (! $readOnly && (int) $topic->created_by === (int) auth()->id())
+                                <div class="border-top p-3 d-flex justify-content-end">
+                                    <div class="dropdown">
+                                        <button class="btn btn-sm btn-outline-secondary rounded-pill px-3" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                            <i class="bi bi-three-dots me-1" aria-hidden="true"></i>Actions
+                                        </button>
+                                        <ul class="dropdown-menu dropdown-menu-end shadow">
+                                            @if ($folderStatus === 'active')
+                                                <li>
+                                                    <button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#editTopicModal{{ $topic->id }}">
+                                                        <i class="bi bi-pencil me-2" aria-hidden="true"></i>Edit folder
+                                                    </button>
+                                                </li>
+                                                <li>
+                                                    @if ($topic->academicTerm?->status === 'active')
+                                                        <form
+                                                            action="{{ route('admin.question-bank.topics.archive', $topic) }}"
+                                                            method="POST"
+                                                            data-confirm-title="Archive this topic folder?"
+                                                            data-confirm-text="All questions in this folder will be archived together and excluded from new exams. Existing exams and student results will be preserved."
+                                                            data-confirm-button="Archive folder"
+                                                        >
+                                                            @csrf
+                                                            @method('PATCH')
+                                                            <input type="hidden" name="archived" value="1">
+                                                            <button class="dropdown-item" type="submit">
+                                                                <i class="bi bi-archive me-2" aria-hidden="true"></i>Archive folder
+                                                            </button>
+                                                        </form>
+                                                    @else
+                                                        <span class="dropdown-item text-muted" title="Assign the folder to an active academic year before archiving.">
+                                                            <i class="bi bi-archive me-2" aria-hidden="true"></i>Archive folder (active year required)
+                                                        </span>
+                                                    @endif
+                                                </li>
+                                            @elseif ($topic->archive_source === 'manual')
+                                                <li>
+                                                    @if ($topicCanBeManuallyRestored)
+                                                        <form action="{{ route('admin.question-bank.topics.archive', $topic) }}" method="POST">
+                                                            @csrf
+                                                            @method('PATCH')
+                                                            <input type="hidden" name="archived" value="0">
+                                                            <button class="dropdown-item" type="submit">
+                                                                <i class="bi bi-arrow-counterclockwise me-2" aria-hidden="true"></i>Restore folder
+                                                            </button>
+                                                        </form>
+                                                    @else
+                                                        <span class="dropdown-item text-muted" title="The original academic year must be active to restore this folder.">
+                                                            <i class="bi bi-arrow-counterclockwise me-2" aria-hidden="true"></i>Restore folder (active year required)
+                                                        </span>
+                                                    @endif
+                                                </li>
+                                            @else
+                                                <li><span class="dropdown-item text-muted">Restored when the academic year is reopened</span></li>
+                                            @endif
+                                            <li><hr class="dropdown-divider"></li>
+                                            <li>
+                                                @if ($topicCanBeDeleted)
+                                                    <form action="{{ route('admin.question-bank.topics.destroy', $topic) }}" method="POST" data-confirm-title="Delete this topic folder?" data-confirm-text="This folder and its bank questions will be permanently deleted." data-confirm-button="Delete folder">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button class="dropdown-item text-danger" type="submit">
+                                                            <i class="bi bi-trash3 me-2" aria-hidden="true"></i>Delete folder
+                                                        </button>
+                                                    </form>
+                                                @else
+                                                    <span class="dropdown-item text-muted" title="{{ $topicHasExamUsage ? 'The folder is linked to examination history.' : 'The folder contains questions from other faculty.' }}">
+                                                        <i class="bi bi-trash3 me-2" aria-hidden="true"></i>Delete unavailable (history/shared questions)
+                                                    </span>
+                                                @endif
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </div>
+                                @if ($folderStatus === 'active')
+                                    @include('admin.question-bank.partials.topic-edit-modal', ['topic' => $topic])
+                                @endif
+                            @endif
+                        </article>
                     @endforeach
                 </div>
             @else
                 <div class="faculty-question-bank__surface p-4 text-center text-muted">
-                    @if ($readOnly)
+                    @if ($folderStatus === 'archived')
+                        No archived topic folders found for {{ $course->name }}{{ $archiveAcademicYear ? ' in '.$archiveAcademicYear : '' }}.
+                    @elseif ($readOnly)
                         No shared topic folders have been created for {{ $course->name }} yet.
                     @else
                         No topics yet. Create the first topic for {{ $course->name }}.
@@ -673,7 +814,7 @@
             @endif
         </section>
 
-        @if (! $readOnly)
+        @if (! $readOnly && $folderStatus === 'active')
         <div class="modal fade" id="createTopicModal" tabindex="-1" aria-labelledby="create-topic-heading" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered question-bank-modal-dialog">
                 <div class="modal-content question-bank-modal border-0 shadow-lg rounded-4">
@@ -717,12 +858,21 @@
     @endif
 
     @if ($showTopicPage && $selectedTopic !== null)
+        @php
+            $selectedTopicIsArchived = $selectedTopic->archived_at !== null;
+            $selectedTopicCanBeDeleted = ! $topicHasOtherFacultyQuestions && ! $topicHasExamUsage;
+            $selectedTopicCanBeManuallyRestored = $selectedTopic->archive_source === 'manual'
+                && $selectedTopic->academicTerm?->status === 'active';
+        @endphp
         <section class="faculty-question-bank__surface d-flex flex-wrap align-items-center justify-content-between gap-3 p-3 p-md-4 mb-4">
             <div class="d-flex align-items-center gap-3">
                 <i class="bi bi-folder2-open faculty-question-bank__topic-icon" aria-hidden="true"></i>
                 <div>
                     <span class="faculty-question-bank__eyebrow text-primary">
                         {{ $selectedProgramLabel ?? $course->name }} · Shared topic folder
+                        @if ($selectedTopicIsArchived)
+                            · Archived{{ $selectedTopic->academicTerm ? ' · '.$selectedTopic->academicTerm->academic_year : '' }}
+                        @endif
                         @if ($selectedTopic->createdBy)
                             · Created by {{ $selectedTopic->createdBy->name }}
                         @endif
@@ -732,15 +882,46 @@
             </div>
             @if (! $readOnly && $selectedTopic->created_by === auth()->id())
             <div class="d-flex flex-wrap gap-2">
-                <button class="btn btn-outline-secondary rounded-pill px-3" type="button" data-bs-toggle="modal" data-bs-target="#editTopicModal{{ $selectedTopic->id }}">
-                    <i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit folder
-                </button>
-                @if (! $topicHasOtherFacultyQuestions)
+                @if (! $selectedTopicIsArchived)
+                    <button class="btn btn-outline-secondary rounded-pill px-3" type="button" data-bs-toggle="modal" data-bs-target="#editTopicModal{{ $selectedTopic->id }}">
+                        <i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit folder
+                    </button>
+                    @if ($selectedTopic->academicTerm?->status === 'active')
+                        <form
+                            action="{{ route('admin.question-bank.topics.archive', $selectedTopic) }}"
+                            method="POST"
+                            data-confirm-title="Archive this topic folder?"
+                            data-confirm-text="All questions in this folder will be archived together and excluded from new exams. Existing exams and student results will be preserved."
+                            data-confirm-button="Archive folder"
+                        >
+                            @csrf
+                            @method('PATCH')
+                            <input type="hidden" name="archived" value="1">
+                            <button class="btn btn-outline-secondary rounded-pill px-3" type="submit">
+                                <i class="bi bi-archive me-1" aria-hidden="true"></i>Archive folder
+                            </button>
+                        </form>
+                    @else
+                        <button class="btn btn-outline-secondary rounded-pill px-3" type="button" disabled title="Assign the folder to an active academic year before archiving.">
+                            <i class="bi bi-archive me-1" aria-hidden="true"></i>Archive folder
+                        </button>
+                    @endif
+                @elseif ($selectedTopicCanBeManuallyRestored)
+                    <form action="{{ route('admin.question-bank.topics.archive', $selectedTopic) }}" method="POST">
+                        @csrf
+                        @method('PATCH')
+                        <input type="hidden" name="archived" value="0">
+                        <button class="btn btn-outline-success rounded-pill px-3" type="submit">
+                            <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Restore folder
+                        </button>
+                    </form>
+                @endif
+                @if ($selectedTopicCanBeDeleted)
                 <form
                     action="{{ route('admin.question-bank.topics.destroy', $selectedTopic) }}"
                     method="POST"
                     data-confirm-title="Delete this topic folder?"
-                    data-confirm-message="Your questions in this folder will be deleted. Existing exam copies remain unchanged."
+                    data-confirm-text="This folder and its bank questions will be permanently deleted."
                     data-confirm-button="Delete folder"
                 >
                     @csrf
@@ -749,6 +930,10 @@
                         <i class="bi bi-trash3 me-1" aria-hidden="true"></i>Delete folder
                     </button>
                 </form>
+                @else
+                    <button class="btn btn-outline-danger rounded-pill px-3" type="button" disabled title="{{ $topicHasExamUsage ? 'The folder is linked to examination history.' : 'The folder contains questions from other faculty.' }}">
+                        <i class="bi bi-trash3 me-1" aria-hidden="true"></i>Delete folder
+                    </button>
                 @endif
             </div>
             @endif
@@ -756,12 +941,16 @@
         @if (! $readOnly && $selectedTopic->created_by === auth()->id())
             @if ($topicHasOtherFacultyQuestions)
                 <p class="small text-muted mb-3">This folder contains questions from other Faculty, so it cannot be deleted.</p>
+            @elseif ($topicHasExamUsage)
+                <p class="small text-muted mb-3">This folder is linked to examination history, so it cannot be permanently deleted. Archive it instead.</p>
             @endif
-            @include('admin.question-bank.partials.topic-edit-modal', ['topic' => $selectedTopic])
+            @if (! $selectedTopicIsArchived)
+                @include('admin.question-bank.partials.topic-edit-modal', ['topic' => $selectedTopic])
+            @endif
         @endif
     @endif
 
-    @if ($selectedTopic !== null && ! $readOnly)
+    @if ($selectedTopic !== null && ! $readOnly && $selectedTopic->archived_at === null)
         <div class="modal fade" id="createQuestionModal" tabindex="-1" aria-labelledby="create-question-heading" aria-hidden="true">
             <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable question-bank-modal-dialog">
                 <div class="modal-content question-bank-modal border-0 shadow-lg rounded-4">
@@ -846,7 +1035,7 @@
                     @if ($selectedFaculty !== null)
                         Showing questions added by {{ $selectedFaculty->name }} in {{ $selectedProgramLabel ?? $course->name }}.
                     @else
-                        {{ $readOnly ? 'Questions are shared across Faculty in this program. Disabled questions cannot be added to future exams.' : 'Questions are shared across Faculty in this program scope. You can edit or remove only questions you created.' }}
+                        {{ $readOnly ? 'Questions are shared across Faculty in this program. Disabled questions and archived folders are excluded from new exams.' : ($selectedTopic?->archived_at !== null ? 'Questions in this archived folder are preserved for review. Restore the folder to return it to active use.' : 'Questions are shared across Faculty in this program scope. You can edit or remove only questions you created; archive this folder to retire its questions together.') }}
                     @endif
                 </p>
             </div>
@@ -875,12 +1064,14 @@
                                         $readOnly ? 'super-admin.question-bank.index' : 'admin.question-bank.topics.show',
                                         array_filter([
                                             'department_id' => $readOnly ? $selectedDepartmentId : null,
-                                            'course_id' => $readOnly ? $course->id : null,
+                                            'course_id' => $readOnly && $selectedProgramScope === null ? $course->id : null,
                                             'faculty_id' => $selectedFacultyId,
                                             'topic_id' => $readOnly ? $selectedTopic->id : null,
                                             'topic' => $readOnly ? null : $selectedTopic->id,
-                                            'program_scope' => $readOnly ? null : $selectedProgramScope,
+                                            'program_scope' => $selectedProgramScope,
                                             'health' => $selectedHealth === 'all' ? null : $selectedHealth,
+                                            'folder_status' => $folderStatus === 'archived' ? 'archived' : null,
+                                            'academic_year' => $archiveAcademicYear,
                                         ])
                                     ) }}"
                                 >All difficulties</a>
@@ -893,13 +1084,15 @@
                                             $readOnly ? 'super-admin.question-bank.index' : 'admin.question-bank.topics.show',
                                             array_filter([
                                                 'department_id' => $readOnly ? $selectedDepartmentId : null,
-                                                'course_id' => $readOnly ? $course->id : null,
+                                                'course_id' => $readOnly && $selectedProgramScope === null ? $course->id : null,
                                                 'faculty_id' => $selectedFacultyId,
                                                 'topic_id' => $readOnly ? $selectedTopic->id : null,
                                                 'topic' => $readOnly ? null : $selectedTopic->id,
-                                                'program_scope' => $readOnly ? null : $selectedProgramScope,
+                                                'program_scope' => $selectedProgramScope,
                                                 'difficulty' => $value,
                                                 'health' => $selectedHealth === 'all' ? null : $selectedHealth,
+                                                'folder_status' => $folderStatus === 'archived' ? 'archived' : null,
+                                                'academic_year' => $archiveAcademicYear,
                                             ])
                                         ) }}"
                                     >{{ $label }}</a>
@@ -946,13 +1139,15 @@
                                             $readOnly ? 'super-admin.question-bank.index' : 'admin.question-bank.topics.show',
                                             array_filter([
                                                 'department_id' => $readOnly ? $selectedDepartmentId : null,
-                                                'course_id' => $readOnly ? $course->id : null,
+                                                'course_id' => $readOnly && $selectedProgramScope === null ? $course->id : null,
                                                 'faculty_id' => $selectedFacultyId,
                                                 'topic_id' => $readOnly ? $selectedTopic->id : null,
                                                 'topic' => $readOnly ? null : $selectedTopic->id,
-                                                'program_scope' => $readOnly ? null : $selectedProgramScope,
+                                                'program_scope' => $selectedProgramScope,
                                                 'difficulty' => $selectedDifficulty,
                                                 'health' => $healthValue === 'all' ? null : $healthValue,
+                                                'folder_status' => $folderStatus === 'archived' ? 'archived' : null,
+                                                'academic_year' => $archiveAcademicYear,
                                             ])
                                         ) }}"
                                     >{{ $healthLabel }}</a>
@@ -960,12 +1155,16 @@
                             @endforeach
                         </ul>
                     </div>
-                    @if (! $readOnly && $selectedScopeKind !== 'all')
-                        <button class="btn btn-primary rounded-pill px-4 faculty-question-bank__add-button" type="button" data-bs-toggle="modal" data-bs-target="#createQuestionModal">
-                            <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Create Question
-                        </button>
-                    @elseif (! $readOnly)
-                        <span class="small text-muted">Choose a major or shared scope to add questions.</span>
+                    @if (! $readOnly)
+                        @if ($selectedTopic?->archived_at !== null)
+                            <span class="small text-muted">Archived folders are view-only. Restore this folder to add questions.</span>
+                        @elseif ($selectedScopeKind !== 'all')
+                            <button class="btn btn-primary rounded-pill px-4 faculty-question-bank__add-button" type="button" data-bs-toggle="modal" data-bs-target="#createQuestionModal">
+                                <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Create Question
+                            </button>
+                        @else
+                            <span class="small text-muted">Choose a major or shared scope to add questions.</span>
+                        @endif
                     @endif
                 @endif
             </div>
@@ -975,6 +1174,7 @@
         @forelse ($items as $item)
             @php
                 $canManageQuestion = ! $readOnly && $item->author_id === auth()->id();
+                $canEditQuestion = $canManageQuestion && $selectedTopic?->archived_at === null;
                 $canFlagQuestion = $canFlagQuestions
                     && (int) $item->author_id !== (int) auth()->id();
                 $questionMetrics = $questionQualityMetrics[$item->id] ?? [
@@ -1015,7 +1215,9 @@
                                 data-quality-status="{{ $questionMetrics['quality_status'] }}"
                                 data-unflagged-quality-status="{{ $questionMetrics['unflagged_quality_status'] }}"
                             >{{ $qualityLabel }}</span>
-                            <span class="badge rounded-pill {{ $item->is_active ? 'text-bg-success' : 'text-bg-secondary' }} mb-2">{{ $item->is_active ? 'Enabled' : 'Disabled' }} for new exams</span>
+                            <span class="badge rounded-pill {{ $item->is_active ? 'text-bg-success' : 'text-bg-secondary' }} mb-2">
+                                {{ $item->is_active ? 'Enabled' : 'Disabled' }} {{ $selectedTopic?->archived_at !== null ? 'question status' : 'for new exams' }}
+                            </span>
                             <h3 class="faculty-question-bank__question-text h6 fw-semibold text-break mb-1">{{ $item->question }}</h3>
                             @if ($item->image_path)
                                 <img src="{{ asset('storage/'.$item->image_path) }}" alt="Question illustration" class="img-fluid rounded border mt-2" style="max-height: 9rem; object-fit: contain;">
@@ -1213,7 +1415,7 @@
                         </div>
                         <div class="modal-footer justify-content-between">
                             <div class="d-flex flex-wrap align-items-center gap-2">
-                                @if ($canManageQuestion)
+                                @if ($canEditQuestion)
                                     <form action="{{ route('admin.question-bank.destroy', $item) }}" method="POST" data-confirm-title="Remove this question from the bank?" data-confirm-message="Existing examinations will not change." data-confirm-button="Remove question">
                                         @csrf
                                         @method('DELETE')
@@ -1236,7 +1438,7 @@
                             </div>
                             <div class="d-flex gap-2">
                                 <button class="btn btn-light" type="button" data-bs-dismiss="modal">Close</button>
-                                @if ($canManageQuestion)
+                                @if ($canEditQuestion)
                                 <button
                                     class="btn btn-primary"
                                     type="button"
@@ -1251,7 +1453,7 @@
                 </div>
             </div>
 
-            @if ($canManageQuestion)
+            @if ($canEditQuestion)
             <div class="modal fade" id="editQuestionModal{{ $item->id }}" tabindex="-1" aria-labelledby="editQuestionModalLabel{{ $item->id }}" aria-hidden="true">
                             <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable question-bank-modal-dialog">
                                 <div class="modal-content question-bank-modal border-0 shadow-lg rounded-4">

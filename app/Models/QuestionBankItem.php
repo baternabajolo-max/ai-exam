@@ -28,6 +28,8 @@ class QuestionBankItem extends Model
         'difficulty',
         'is_active',
         'needs_revision',
+        'archived_at',
+        'archived_by',
     ];
 
     protected function casts(): array
@@ -36,6 +38,7 @@ class QuestionBankItem extends Model
             'options' => 'array',
             'is_active' => 'boolean',
             'needs_revision' => 'boolean',
+            'archived_at' => 'datetime',
         ];
     }
 
