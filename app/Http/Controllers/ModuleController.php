@@ -332,6 +332,7 @@ class ModuleController extends Controller
             'major_id' => ['nullable', 'integer'],
             'program_scope' => ['nullable', 'regex:/^[1-9][0-9]*(?::(?:all|shared|[1-9][0-9]*))?$/'],
             'academic_term_id' => ['nullable', 'regex:/^(legacy|[1-9][0-9]*)$/'],
+            'archive' => ['nullable', 'boolean'],
             'status' => ['nullable', 'in:active,archived,all'],
         ]);
         $courses = Course::query()
@@ -416,31 +417,57 @@ class ModuleController extends Controller
         }
         $selectedProgramLabel = collect($programOptions)
             ->firstWhere('value', $selectedProgramScope)['label'] ?? null;
-        $terms = AcademicTerm::query()
+        $availableTerms = AcademicTerm::query()
             ->where('department_id', $departmentId)
             ->whereHas('courses', fn ($query) => $query->whereIn(
                 'courses.id',
                 $selectedCourseId === null ? $courses->modelKeys() : [$selectedCourseId],
             ))
+            ->whereIn('status', [AcademicTerm::STATUS_ACTIVE, AcademicTerm::STATUS_ARCHIVED])
             ->orderByDesc('academic_year')
             ->get();
         $requestedAcademicTermId = $validated['academic_term_id'] ?? null;
-        $showLegacyModules = $requestedAcademicTermId === 'legacy'
-            || ($requestedAcademicTermId === null && $terms->isEmpty());
+        $requestedAcademicTerm = is_numeric($requestedAcademicTermId)
+            ? $availableTerms->firstWhere('id', (int) $requestedAcademicTermId)
+            : null;
+        $archiveView = $requestedAcademicTermId !== 'legacy'
+            && ($request->boolean('archive')
+                || $requestedAcademicTerm?->status === AcademicTerm::STATUS_ARCHIVED);
+        $activeAcademicTerm = $availableTerms->firstWhere('status', AcademicTerm::STATUS_ACTIVE);
+        $archivedTerms = $availableTerms
+            ->where('status', AcademicTerm::STATUS_ARCHIVED)
+            ->take(1)
+            ->values();
+        $terms = $archiveView
+            ? collect([$activeAcademicTerm, $archivedTerms->first()])
+                ->filter()
+                ->unique('id')
+                ->values()
+            : collect([$activeAcademicTerm])
+                ->filter()
+                ->values();
+        $showLegacyModules = ! $archiveView && (
+            $requestedAcademicTermId === 'legacy'
+            || ($requestedAcademicTermId === null && $terms->isEmpty())
+        );
         $selectedAcademicTermId = $showLegacyModules
             ? null
-            : ($requestedAcademicTermId !== null
-                ? (int) $requestedAcademicTermId
-                : $terms->first()?->id);
+            : ($requestedAcademicTermId !== null ? (int) $requestedAcademicTermId : (
+                $archiveView ? null : $terms->first()?->id
+            ));
         if ($requestedAcademicTermId !== null && ! $showLegacyModules
             && ! $terms->contains('id', $selectedAcademicTermId)) {
             abort(404);
         }
-        $includeLegacyModulesWithLatestTerm = ! $showLegacyModules
+        $includeLegacyModulesWithLatestTerm = ! $archiveView
+            && ! $showLegacyModules
             && $selectedAcademicTermId !== null
-            && $selectedAcademicTermId === $terms->first()?->id;
-        $moduleStatus = $validated['status'] ?? 'active';
+            && $selectedAcademicTermId === $terms->firstWhere('status', AcademicTerm::STATUS_ACTIVE)?->id;
         $activeTerm = $this->activeTermForDepartment((int) $departmentId);
+        $selectedAcademicTerm = $terms->firstWhere('id', $selectedAcademicTermId);
+        $moduleStatus = $archiveView
+            ? ($selectedAcademicTerm?->status === AcademicTerm::STATUS_ACTIVE ? 'archived' : 'all')
+            : ($validated['status'] ?? 'active');
         $termSetupExists = AcademicTerm::query()->where('department_id', $departmentId)->exists();
         $copyAvailableCourseIds = $activeTerm === null
             ? []
@@ -459,6 +486,10 @@ class ModuleController extends Controller
             ->withCount('subtopics')
             ->forFaculty($faculty)
             ->when($showLegacyModules, fn ($query) => $query->whereNull('academic_term_id'))
+            ->when($archiveView && $selectedAcademicTermId === null, fn ($query) => $query->whereIn(
+                'academic_term_id',
+                [],
+            ))
             ->when(! $showLegacyModules && $selectedAcademicTermId !== null, function ($query) use (
                 $selectedAcademicTermId,
                 $includeLegacyModulesWithLatestTerm,
@@ -505,7 +536,9 @@ class ModuleController extends Controller
             'selectedProgramLabel',
             'terms',
             'selectedAcademicTermId',
+            'selectedAcademicTerm',
             'showLegacyModules',
+            'archiveView',
             'moduleStatus',
             'copyAvailableCourseIds',
             'activeTerm',
@@ -598,14 +631,14 @@ class ModuleController extends Controller
 
     public function edit(Module $module): View
     {
-        $this->ensureModuleCanBeModified($module);
+        $this->ensureModuleCanBeEdited($module);
 
         return view('admin.modules.edit', compact('module'));
     }
 
     public function update(Request $request, Module $module): RedirectResponse
     {
-        $this->ensureModuleCanBeModified($module);
+        $this->ensureModuleCanBeEdited($module);
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
@@ -670,6 +703,82 @@ class ModuleController extends Controller
             ->with('success', 'Module archived. Its learning and assessment history has been preserved.');
     }
 
+    public function restore(Module $module): RedirectResponse
+    {
+        $this->ensureModuleBelongsToAuthenticatedAdmin($module);
+
+        $result = DB::transaction(function () use ($module): array {
+            $archivedModule = Module::query()->lockForUpdate()->findOrFail($module->id);
+            $activeTerm = $this->activeTermForDepartment((int) $archivedModule->department_id);
+
+            abort_unless(
+                $archivedModule->archived_at !== null
+                    && $activeTerm !== null
+                    && $archivedModule->academic_term_id === $activeTerm->id,
+                404,
+            );
+
+            $activeCopies = Module::query()
+                ->where('copied_from_module_id', $archivedModule->id)
+                ->where('academic_term_id', $activeTerm->id)
+                ->whereNull('archived_at')
+                ->lockForUpdate()
+                ->get();
+            $isLegacyCopy = false;
+
+            if ($activeCopies->isEmpty()) {
+                $legacyCopies = $this->findMatchingLegacyCopies($archivedModule, $activeTerm);
+
+                if ($legacyCopies->count() > 1) {
+                    throw ValidationException::withMessages([
+                        'module' => 'Multiple active modules share this program, term, and name. The copy cannot be identified safely.',
+                    ]);
+                }
+
+                if ($legacyCopies->isNotEmpty()) {
+                    $activeCopies = $legacyCopies;
+                    $isLegacyCopy = true;
+                }
+            }
+
+            if ($activeCopies->count() > 1) {
+                throw ValidationException::withMessages([
+                    'module' => 'Multiple active copies were found. The module cannot be merged automatically.',
+                ]);
+            }
+
+            if ($activeCopies->isEmpty()) {
+                $archivedModule->update([
+                    'archived_at' => null,
+                    'archived_by' => null,
+                ]);
+
+                return ['module' => $archivedModule, 'merged' => false, 'files' => []];
+            }
+
+            $activeCopy = $activeCopies->first();
+            $filesToDelete = $this->mergeArchivedModuleIntoActiveCopy(
+                $archivedModule,
+                $activeCopy,
+                $isLegacyCopy,
+            );
+
+            return ['module' => $activeCopy, 'merged' => true, 'files' => $filesToDelete];
+        });
+
+        if ($result['files'] !== [] && ! Storage::disk('public')->delete($result['files'])) {
+            throw new RuntimeException('Merged module files could not be cleaned up.');
+        }
+
+        $successMessage = $result['merged']
+            ? 'Module restored by merging its student history with the existing active copy.'
+            : 'Module restored to active modules. Its topics and student history are unchanged.';
+
+        return redirect()
+            ->route('admin.modules.index', ['course_id' => $result['module']->course_id])
+            ->with('success', $successMessage);
+    }
+
     public function copy(Module $module): RedirectResponse
     {
         $faculty = auth()->user();
@@ -683,7 +792,10 @@ class ModuleController extends Controller
             ]);
         }
 
-        abort_if($module->academic_term_id === $activeTerm->id, 404);
+        abort_if(
+            $module->academic_term_id === $activeTerm->id && $module->archived_at === null,
+            404,
+        );
         abort_unless(
             $activeTerm->activeCourses()->where('courses.id', $module->course_id)->exists(),
             404,
@@ -744,6 +856,7 @@ class ModuleController extends Controller
                     'course_id' => $module->course_id,
                     'major_id' => $module->major_id,
                     'academic_term_id' => $targetTerm->id,
+                    'copied_from_module_id' => $module->id,
                     'created_by' => $faculty->id,
                 ]);
 
@@ -752,6 +865,7 @@ class ModuleController extends Controller
                     $sourceSubtopic = $copiedSubtopic['source'];
                     $newModule->subtopics()->create([
                         'academic_term_id' => $targetTerm->id,
+                        'copied_from_subtopic_id' => $sourceSubtopic->id,
                         'title' => $sourceSubtopic->title,
                         'description' => $sourceSubtopic->description,
                         'file_path' => $copiedSubtopic['file_path'],
@@ -773,6 +887,120 @@ class ModuleController extends Controller
 
         return redirect()->route('admin.modules.index', ['course_id' => $module->course_id])
             ->with('success', 'Module copied into the active academic term without its student history.');
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function mergeArchivedModuleIntoActiveCopy(
+        Module $archivedModule,
+        Module $activeCopy,
+        bool $isLegacyCopy,
+    ): array {
+        $sourceSubtopics = $archivedModule->subtopics()->orderBy('id')->lockForUpdate()->get();
+        $copiedSubtopics = $activeCopy->subtopics()->orderBy('id')->lockForUpdate()->get();
+        if ($isLegacyCopy) {
+            $sourceSubtopicsByTitle = $sourceSubtopics->groupBy(
+                fn (Subtopic $subtopic): string => mb_strtolower(trim($subtopic->title), 'UTF-8'),
+            );
+            $copiedSubtopicsByTitle = $copiedSubtopics->groupBy(
+                fn (Subtopic $subtopic): string => mb_strtolower(trim($subtopic->title), 'UTF-8'),
+            );
+            $copiedSubtopics = $sourceSubtopicsByTitle->mapWithKeys(
+                function (Collection $sourceTopics, string $title) use ($copiedSubtopicsByTitle): array {
+                    $copyTopics = $copiedSubtopicsByTitle->get($title, collect());
+
+                    if ($sourceTopics->count() !== 1 || $copyTopics->count() !== 1) {
+                        return [];
+                    }
+
+                    return [$sourceTopics->first()->id => $copyTopics->first()];
+                },
+            );
+        } else {
+            $copiedSubtopics = $copiedSubtopics
+                ->whereIn('copied_from_subtopic_id', $sourceSubtopics->modelKeys())
+                ->keyBy('copied_from_subtopic_id');
+        }
+        $subtopicIdMap = [];
+        $filesToDelete = array_filter([$archivedModule->logo_path]);
+
+        foreach ($sourceSubtopics as $sourceSubtopic) {
+            $copiedSubtopic = $copiedSubtopics->get($sourceSubtopic->id);
+
+            if ($copiedSubtopic === null) {
+                $sourceSubtopic->update([
+                    'module_id' => $activeCopy->id,
+                    'academic_term_id' => $activeCopy->academic_term_id,
+                ]);
+
+                continue;
+            }
+
+            $subtopicIdMap[$sourceSubtopic->id] = $copiedSubtopic->id;
+
+            DB::table('tests')
+                ->where('subtopic_id', $sourceSubtopic->id)
+                ->update(['subtopic_id' => $copiedSubtopic->id]);
+            DB::table('study_sessions')
+                ->where('subtopic_id', $sourceSubtopic->id)
+                ->update(['subtopic_id' => $copiedSubtopic->id]);
+            DB::table('question_bank_items')
+                ->where('subtopic_id', $sourceSubtopic->id)
+                ->update(['subtopic_id' => $copiedSubtopic->id]);
+            DB::table('flashcards')
+                ->where('subtopic_id', $sourceSubtopic->id)
+                ->update(['subtopic_id' => $copiedSubtopic->id]);
+
+            if ($sourceSubtopic->file_path !== null
+                && $sourceSubtopic->file_path !== $copiedSubtopic->file_path) {
+                $filesToDelete[] = $sourceSubtopic->file_path;
+            }
+
+            $copiedSubtopic->update(['copied_from_subtopic_id' => null]);
+        }
+
+        DB::table('study_sessions')
+            ->where('module_id', $archivedModule->id)
+            ->update(['module_id' => $activeCopy->id]);
+
+        $notifications = DB::table('notifications')
+            ->where('type', SubtopicNeedsRevisionNotification::class)
+            ->where('data->module_id', (string) $archivedModule->id)
+            ->get(['id', 'data']);
+
+        foreach ($notifications as $notification) {
+            $data = json_decode($notification->data, true, flags: JSON_THROW_ON_ERROR);
+            $data['module_id'] = $activeCopy->id;
+            if (isset($data['subtopic_id'])) {
+                $data['subtopic_id'] = $subtopicIdMap[$data['subtopic_id']] ?? $data['subtopic_id'];
+            }
+            $data['url'] = route('admin.modules.show', $activeCopy);
+
+            DB::table('notifications')
+                ->where('id', $notification->id)
+                ->update(['data' => json_encode($data, JSON_THROW_ON_ERROR)]);
+        }
+
+        $activeCopy->update(['copied_from_module_id' => null]);
+        $archivedModule->delete();
+
+        return array_values(array_unique($filesToDelete));
+    }
+
+    private function findMatchingLegacyCopies(Module $archivedModule, AcademicTerm $activeTerm): Collection
+    {
+        return Module::query()
+            ->where('department_id', $archivedModule->department_id)
+            ->where('course_id', $archivedModule->course_id)
+            ->where('major_id', $archivedModule->major_id)
+            ->where('academic_term_id', $activeTerm->id)
+            ->whereNull('archived_at')
+            ->whereNull('copied_from_module_id')
+            ->where('title', $archivedModule->title)
+            ->where('created_at', '>=', $archivedModule->archived_at)
+            ->lockForUpdate()
+            ->get();
     }
 
     public function show(Module $module): View
@@ -995,7 +1223,7 @@ class ModuleController extends Controller
         $hasStudyHistory = StudySession::query()->where('module_id', $module->id)->exists();
         if ($hasAssessmentHistory || $hasStudyHistory) {
             throw ValidationException::withMessages([
-                'module' => 'This module has assessment or study history. Archive it to preserve student records.',
+                'module' => 'This module has assessment or study history and cannot be deleted. Its student records have been preserved.',
             ]);
         }
 
@@ -1149,6 +1377,26 @@ class ModuleController extends Controller
         $this->ensureModuleBelongsToAuthenticatedAdmin($module);
         abort_unless($module->archived_at === null, 404);
 
+        $this->ensureModuleBelongsToActiveTerm($module);
+    }
+
+    private function ensureModuleCanBeEdited(Module $module): void
+    {
+        $this->ensureModuleBelongsToAuthenticatedAdmin($module);
+
+        if ($module->academic_term_id !== null) {
+            abort_unless(
+                AcademicTerm::query()
+                    ->whereKey($module->academic_term_id)
+                    ->whereIn('status', [AcademicTerm::STATUS_ACTIVE, AcademicTerm::STATUS_ARCHIVED])
+                    ->exists(),
+                404,
+            );
+        }
+    }
+
+    private function ensureModuleBelongsToActiveTerm(Module $module): void
+    {
         if ($module->academic_term_id !== null) {
             abort_unless(
                 AcademicTerm::query()

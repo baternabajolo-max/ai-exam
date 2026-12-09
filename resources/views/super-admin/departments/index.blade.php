@@ -13,9 +13,6 @@
                 <h1 class="super-admin-page-title">Colleges &amp; courses</h1>
                 <p class="super-admin-page-subtitle">Organize the colleges, programs, and student accounts in LEMU.</p>
             </div>
-            <a href="{{ route('super-admin.dashboard') }}" class="btn btn-outline-secondary">
-                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Analytics
-            </a>
         </header>
         @if($errors->has('major'))
             <div class="alert alert-danger" role="alert">{{ $errors->first('major') }}</div>

@@ -1208,7 +1208,9 @@ class AcademicTermManagementTest extends TestCase
         $this->from(route('admin.modules.index'))
             ->delete(route('admin.modules.destroy', $module))
             ->assertRedirect(route('admin.modules.index'))
-            ->assertSessionHasErrors('module');
+            ->assertSessionHasErrors([
+                'module' => 'This module has assessment or study history and cannot be deleted. Its student records have been preserved.',
+            ]);
         $this->assertModelExists($test);
         $this->assertModelExists($module);
 
@@ -1268,6 +1270,12 @@ class AcademicTermManagementTest extends TestCase
             'academic_term_id' => $oldTerm->id,
             'archived_at' => now(),
         ]);
+        $historicalModule = Module::create([
+            'title' => 'Historical Networking',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $oldTerm->id,
+        ]);
         Module::create([
             'title' => 'Current Networking',
             'department_id' => $department->id,
@@ -1275,18 +1283,38 @@ class AcademicTermManagementTest extends TestCase
             'academic_term_id' => $activeTerm->id,
         ]);
 
-        $this->actingAs($faculty)
-            ->get(route('admin.modules.index', [
-                'status' => 'archived',
-                'academic_term_id' => $oldTerm->id,
-            ]))
+        $archiveQuery = [
+            'archive' => 1,
+            'academic_term_id' => $oldTerm->id,
+            'program_scope' => (string) $course->id,
+        ];
+        $archiveIndex = $this->actingAs($faculty)
+            ->get(route('admin.modules.index', $archiveQuery))
             ->assertSee($archivedModule->title)
+            ->assertSee($historicalModule->title)
+            ->assertSee('More actions for Archived Networking')
+            ->assertSee('Copy to active term')
+            ->assertSee('Edit module')
+            ->assertDontSee('Restore module')
             ->assertDontSee('Current Networking')
             ->assertSee('2025-2026')
-            ->assertDontSee('Semester');
+            ->assertDontSee('Semester')
+            ->assertViewHas('moduleStatus', 'all');
+        $archiveIndex->assertSee(route('admin.modules.show', [
+            'module' => $archivedModule,
+            ...$archiveQuery,
+        ]));
+
+        $this->get(route('admin.modules.show', [
+            'module' => $archivedModule,
+            ...$archiveQuery,
+        ]))
+            ->assertSee('Back')
+            ->assertSee(route('admin.modules.index', $archiveQuery))
+            ->assertSee('aria-label="Back to archived modules"', false);
     }
 
-    public function test_faculty_modules_default_to_latest_year_and_filter_legacy_modules_separately(): void
+    public function test_faculty_modules_show_only_the_active_and_latest_archived_year(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create([
@@ -1294,8 +1322,10 @@ class AcademicTermManagementTest extends TestCase
             'code' => 'SE',
             'department_id' => $department->id,
         ]);
-        $this->createTerm($department, $course, '2025-2026', AcademicTerm::STATUS_ARCHIVED);
-        $latestTerm = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_DRAFT);
+        $olderArchivedTerm = $this->createTerm($department, $course, '2024-2025', AcademicTerm::STATUS_ARCHIVED);
+        $latestArchivedTerm = $this->createTerm($department, $course, '2025-2026', AcademicTerm::STATUS_ARCHIVED);
+        $activeTerm = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $draftTerm = $this->createTerm($department, $course, '2027-2028', AcademicTerm::STATUS_DRAFT);
         $faculty = User::factory()->create([
             'role' => 'admin',
             'department_id' => $department->id,
@@ -1306,33 +1336,416 @@ class AcademicTermManagementTest extends TestCase
             'department_id' => $department->id,
             'course_id' => $course->id,
         ]);
-        $latestTermModule = Module::create([
+        $activeTermModule = Module::create([
             'title' => 'Current Networking',
             'department_id' => $department->id,
             'course_id' => $course->id,
-            'academic_term_id' => $latestTerm->id,
+            'academic_term_id' => $activeTerm->id,
+        ]);
+        $activeTermArchivedModule = Module::create([
+            'title' => 'Retired Active Module',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+            'archived_at' => now(),
+        ]);
+        $latestArchivedModule = Module::create([
+            'title' => 'Archived Networking',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $latestArchivedTerm->id,
+            'archived_at' => now(),
+        ]);
+        $historicalTermModule = Module::create([
+            'title' => 'Historical Curriculum',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $latestArchivedTerm->id,
+        ]);
+        Module::create([
+            'title' => 'Older Archived Networking',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $olderArchivedTerm->id,
+            'archived_at' => now(),
+        ]);
+        Module::create([
+            'title' => 'Draft Networking',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $draftTerm->id,
         ]);
 
         $defaultResponse = $this->actingAs($faculty)
             ->get(route('admin.modules.index'))
-            ->assertSee($latestTermModule->title)
+            ->assertSee($activeTermModule->title)
             ->assertSee($legacyModule->title)
-            ->assertSee('value="'.$latestTerm->id.'" selected', false)
-            ->assertSee('value="legacy"', false)
-            ->assertSee('Legacy modules')
-            ->assertSee('id="moduleAcademicTerm" name="academic_term_id" class="form-select" onchange="this.form.requestSubmit()"', false)
-            ->assertSee('id="moduleStatus" name="status" class="form-select" onchange="this.form.requestSubmit()"', false)
+            ->assertSee('View archived modules')
+            ->assertDontSee('moduleAcademicTermMenu')
+            ->assertDontSee('2026-2027')
+            ->assertDontSee('2025-2026')
+            ->assertSee('module-image-fallback')
+            ->assertSee('No cover image uploaded')
+            ->assertDontSee('images/default-placeholder.png')
+            ->assertDontSee('Module status')
+            ->assertDontSee('2024-2025')
+            ->assertDontSee('2027-2028')
+            ->assertDontSee($latestArchivedModule->title)
+            ->assertDontSee($activeTermArchivedModule->title)
             ->assertDontSee('<option value="all"', false)
             ->assertDontSee('Apply filters')
-            ->assertViewHas('selectedAcademicTermId', $latestTerm->id);
+            ->assertViewHas('archiveView', false)
+            ->assertViewHas('selectedAcademicTermId', $activeTerm->id)
+            ->assertViewHas('terms', fn ($terms): bool => $terms->pluck('id')->all() === [$activeTerm->id]);
+
+        $this->get(route('admin.modules.index', ['archive' => 1]))
+            ->assertSee('Archived Modules')
+            ->assertSee('Academic term')
+            ->assertSee('Choose a term')
+            ->assertSee('Select a term above')
+            ->assertSee('2026-2027')
+            ->assertSee('2025-2026')
+            ->assertDontSee('module-term-status-dot')
+            ->assertDontSee('Term status legend')
+            ->assertDontSee($activeTermModule->title)
+            ->assertDontSee($activeTermArchivedModule->title)
+            ->assertDontSee($latestArchivedModule->title)
+            ->assertDontSee($historicalTermModule->title)
+            ->assertViewHas('archiveView', true)
+            ->assertViewHas('selectedAcademicTermId', null)
+            ->assertViewHas('terms', fn ($terms): bool => $terms->pluck('id')->all() === [$activeTerm->id, $latestArchivedTerm->id])
+            ->assertViewHas('modules', fn ($modules): bool => $modules->isEmpty());
+
+        $this->get(route('admin.modules.index', [
+            'archive' => 1,
+            'academic_term_id' => $activeTerm->id,
+        ]))
+            ->assertSee($activeTermArchivedModule->title)
+            ->assertDontSee($activeTermModule->title)
+            ->assertDontSee($latestArchivedModule->title)
+            ->assertViewHas('moduleStatus', 'archived');
+
+        $this->get(route('admin.modules.index', [
+            'archive' => 1,
+            'academic_term_id' => $latestArchivedTerm->id,
+        ]))
+            ->assertSee($latestArchivedModule->title)
+            ->assertSee($historicalTermModule->title)
+            ->assertDontSee($activeTermModule->title)
+            ->assertDontSee('Older Archived Networking')
+            ->assertViewHas('moduleStatus', 'all');
 
         $this->get(route('admin.modules.index', [
             'academic_term_id' => 'legacy',
             'status' => 'active',
         ]))
             ->assertSee($legacyModule->title)
-            ->assertDontSee($latestTermModule->title)
+            ->assertDontSee($activeTermModule->title)
             ->assertViewHas('showLegacyModules', true);
+    }
+
+    public function test_archive_term_picker_shows_only_the_active_year_when_no_year_has_ended(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $activeTerm = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $archivedModule = Module::create([
+            'title' => 'Archived Current Module',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+            'archived_at' => now(),
+        ]);
+
+        $this->actingAs($faculty)
+            ->get(route('admin.modules.index', ['archive' => 1]))
+            ->assertSee('Choose a term')
+            ->assertSee('2026-2027')
+            ->assertDontSee('2025-2026')
+            ->assertDontSee($archivedModule->title)
+            ->assertViewHas('terms', fn ($terms): bool => $terms->pluck('id')->all() === [$activeTerm->id])
+            ->assertViewHas('modules', fn ($modules): bool => $modules->isEmpty());
+
+        $this->get(route('admin.modules.index', [
+            'archive' => 1,
+            'academic_term_id' => $activeTerm->id,
+        ]))
+            ->assertSee($archivedModule->title)
+            ->assertSee('Edit module')
+            ->assertSee('Restore module')
+            ->assertSee('Copy to active term')
+            ->assertSee('Delete module')
+            ->assertSee(route('admin.modules.restore', $archivedModule))
+            ->assertViewHas('moduleStatus', 'archived');
+    }
+
+    public function test_faculty_can_edit_an_archived_module_in_the_active_term(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $activeTerm = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $archivedAt = now()->subDay();
+        $module = Module::create([
+            'title' => 'Archived Networking',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+            'archived_at' => $archivedAt,
+            'archived_by' => $faculty->id,
+        ]);
+
+        $this->actingAs($faculty)
+            ->get(route('admin.modules.edit', $module))
+            ->assertOk()
+            ->assertSee('Archived Networking');
+
+        $this->put(route('admin.modules.update', $module), [
+            'title' => 'Revised Networking',
+            'description' => 'Updated module details',
+        ])
+            ->assertRedirect(route('admin.modules.show', $module));
+
+        $this->assertSame('Revised Networking', $module->fresh()->title);
+        $this->assertSame($archivedAt->toDateTimeString(), $module->fresh()->archived_at->toDateTimeString());
+        $this->assertSame($faculty->id, $module->fresh()->archived_by);
+    }
+
+    public function test_faculty_can_edit_module_metadata_from_an_ended_term_archive(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $oldTerm = $this->createTerm($department, $course, '2025-2026', AcademicTerm::STATUS_ARCHIVED);
+        $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $archivedAt = now()->subDay();
+        $module = Module::create([
+            'title' => 'Historical Networking',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $oldTerm->id,
+            'archived_at' => $archivedAt,
+            'archived_by' => $faculty->id,
+        ]);
+
+        $this->actingAs($faculty)
+            ->get(route('admin.modules.edit', $module))
+            ->assertOk()
+            ->assertSee('Historical Networking');
+
+        $this->put(route('admin.modules.update', $module), [
+            'title' => 'Revised Historical Networking',
+            'description' => 'Updated module details',
+        ])
+            ->assertRedirect(route('admin.modules.show', $module));
+
+        $this->assertSame('Revised Historical Networking', $module->fresh()->title);
+        $this->assertSame($oldTerm->id, $module->fresh()->academic_term_id);
+        $this->assertSame($archivedAt->toDateTimeString(), $module->fresh()->archived_at->toDateTimeString());
+    }
+
+    public function test_faculty_can_restore_an_active_term_module_without_changing_student_history(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $activeTerm = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $enrollment = StudentEnrollment::create([
+            'user_id' => $student->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+        ]);
+        $module = Module::create([
+            'title' => 'Archived Networking',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+            'archived_at' => now(),
+            'archived_by' => $faculty->id,
+        ]);
+        $subtopic = Subtopic::create([
+            'module_id' => $module->id,
+            'academic_term_id' => $activeTerm->id,
+            'title' => 'Network Fundamentals',
+        ]);
+        $test = StudentTest::create([
+            'title' => 'Networking Quiz',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+            'subtopic_id' => $subtopic->id,
+        ]);
+        $result = Result::create([
+            'user_id' => $student->id,
+            'test_id' => $test->id,
+            'academic_term_id' => $activeTerm->id,
+            'score' => 8,
+            'total_questions' => 10,
+        ]);
+        $studySession = StudySession::create([
+            'user_id' => $student->id,
+            'module_id' => $module->id,
+            'subtopic_id' => $subtopic->id,
+            'academic_term_id' => $activeTerm->id,
+            'student_enrollment_id' => $enrollment->id,
+            'activity_date' => today(),
+            'active_seconds' => 300,
+            'started_at' => now()->subMinutes(5),
+            'last_heartbeat_at' => now(),
+        ]);
+
+        $this->assertFalse(
+            Module::query()->forStudent($student)->whereKey($module->id)->exists(),
+        );
+
+        $this->actingAs($faculty)
+            ->post(route('admin.modules.restore', $module))
+            ->assertRedirect(route('admin.modules.index', ['course_id' => $course->id]))
+            ->assertSessionHas(
+                'success',
+                'Module restored to active modules. Its topics and student history are unchanged.',
+            );
+
+        $this->assertNull($module->fresh()->archived_at);
+        $this->assertNull($module->fresh()->archived_by);
+        $this->assertTrue(
+            Module::query()->forStudent($student)->whereKey($module->id)->exists(),
+        );
+        $this->assertModelExists($subtopic);
+        $this->assertModelExists($test);
+        $this->assertModelExists($result);
+        $this->assertModelExists($studySession);
+    }
+
+    public function test_faculty_cannot_restore_an_archived_module_from_an_ended_term(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $oldTerm = $this->createTerm($department, $course, '2025-2026', AcademicTerm::STATUS_ARCHIVED);
+        $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $module = Module::create([
+            'title' => 'Historical Networking',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $oldTerm->id,
+            'archived_at' => now(),
+            'archived_by' => $faculty->id,
+        ]);
+
+        $this->actingAs($faculty)
+            ->post(route('admin.modules.restore', $module))
+            ->assertNotFound();
+
+        $this->assertSame($oldTerm->id, $module->fresh()->academic_term_id);
+        $this->assertNotNull($module->fresh()->archived_at);
+        $this->assertSame($faculty->id, $module->fresh()->archived_by);
+    }
+
+    public function test_restore_merges_a_unique_legacy_copy_even_when_its_topics_changed(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $activeTerm = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $archivedModule = Module::create([
+            'title' => 'Archived Networking',
+            'description' => 'Networking fundamentals',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+            'archived_at' => now()->subMinute(),
+        ]);
+        $archivedSubtopic = Subtopic::create([
+            'module_id' => $archivedModule->id,
+            'academic_term_id' => $activeTerm->id,
+            'title' => 'Original topic',
+        ]);
+        $possibleLegacyCopy = Module::create([
+            'title' => $archivedModule->title,
+            'description' => $archivedModule->description,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+        ]);
+        $copiedSubtopic = Subtopic::create([
+            'module_id' => $possibleLegacyCopy->id,
+            'academic_term_id' => $activeTerm->id,
+            'title' => 'Changed topic',
+        ]);
+
+        $this->actingAs($faculty)
+            ->post(route('admin.modules.restore', $archivedModule))
+            ->assertRedirect(route('admin.modules.index', ['course_id' => $course->id]))
+            ->assertSessionHas(
+                'success',
+                'Module restored by merging its student history with the existing active copy.',
+            );
+
+        $this->assertModelMissing($archivedModule);
+        $this->assertModelExists($possibleLegacyCopy);
+        $this->assertSame(1, Module::query()
+            ->where('academic_term_id', $activeTerm->id)
+            ->count());
+        $this->assertSame($possibleLegacyCopy->id, $archivedSubtopic->fresh()->module_id);
+        $this->assertModelExists($copiedSubtopic);
     }
 
     public function test_copying_a_module_duplicates_content_and_files_without_copying_student_history(): void
@@ -1394,9 +1807,12 @@ class AcademicTermManagementTest extends TestCase
         ]);
 
         $this->actingAs($faculty)
+            ->followingRedirects()
             ->post(route('admin.modules.copy', $sourceModule))
-            ->assertRedirect(route('admin.modules.index', ['course_id' => $course->id]))
-            ->assertSessionHas('success');
+            ->assertOk()
+            ->assertSee('id="app-toast-container"', false)
+            ->assertSee('Module copied into the active academic term without its student history.')
+            ->assertDontSee('class="alert alert-success"', false);
 
         $copiedModule = Module::query()
             ->where('title', $sourceModule->title)
@@ -1420,6 +1836,205 @@ class AcademicTermManagementTest extends TestCase
         $this->assertDatabaseMissing('tests', ['subtopic_id' => $copiedSubtopic->id]);
         $this->assertDatabaseMissing('results', ['test_id' => $sourceTest->id, 'academic_term_id' => $activeTerm->id]);
         $this->assertDatabaseMissing('study_sessions', ['module_id' => $copiedModule->id]);
+    }
+
+    public function test_faculty_can_copy_an_archived_active_term_module_without_copying_student_history(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $activeTerm = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $enrollment = StudentEnrollment::create([
+            'user_id' => $student->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+        ]);
+        $sourceModule = Module::create([
+            'title' => 'Archived Software Foundations',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+            'archived_at' => now(),
+        ]);
+        $sourceSubtopic = Subtopic::create([
+            'module_id' => $sourceModule->id,
+            'academic_term_id' => $activeTerm->id,
+            'title' => 'Data Structures',
+        ]);
+        $sourceTest = StudentTest::create([
+            'title' => 'Data Structures Quiz',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+            'subtopic_id' => $sourceSubtopic->id,
+        ]);
+        $sourceResult = Result::create([
+            'user_id' => $student->id,
+            'test_id' => $sourceTest->id,
+            'academic_term_id' => $activeTerm->id,
+            'score' => 7,
+            'total_questions' => 10,
+        ]);
+        $sourceStudySession = StudySession::create([
+            'user_id' => $student->id,
+            'module_id' => $sourceModule->id,
+            'subtopic_id' => $sourceSubtopic->id,
+            'academic_term_id' => $activeTerm->id,
+            'student_enrollment_id' => $enrollment->id,
+            'activity_date' => today(),
+            'active_seconds' => 300,
+            'started_at' => now()->subMinutes(5),
+            'last_heartbeat_at' => now(),
+        ]);
+
+        $this->actingAs($faculty)
+            ->get(route('admin.modules.index', [
+                'course_id' => $course->id,
+                'academic_term_id' => $activeTerm->id,
+                'archive' => 1,
+            ]))
+            ->assertOk()
+            ->assertSee('data-confirm-title="Copy module to active term?"', false)
+            ->assertSee('data-confirm-title="Restore module?"', false);
+
+        $this->actingAs($faculty)
+            ->post(route('admin.modules.copy', $sourceModule))
+            ->assertRedirect(route('admin.modules.index', ['course_id' => $course->id]))
+            ->assertSessionHas('success');
+
+        $copiedModule = Module::query()
+            ->where('title', $sourceModule->title)
+            ->where('academic_term_id', $activeTerm->id)
+            ->where('id', '!=', $sourceModule->id)
+            ->firstOrFail();
+        $copiedSubtopic = Subtopic::query()
+            ->where('module_id', $copiedModule->id)
+            ->sole();
+        $copiedTest = StudentTest::create([
+            'title' => 'Copied Data Structures Quiz',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+            'subtopic_id' => $copiedSubtopic->id,
+        ]);
+        $copiedResult = Result::create([
+            'user_id' => $student->id,
+            'test_id' => $copiedTest->id,
+            'academic_term_id' => $activeTerm->id,
+            'score' => 9,
+            'total_questions' => 10,
+        ]);
+        $copyOnlyStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $copyOnlyEnrollment = StudentEnrollment::create([
+            'user_id' => $copyOnlyStudent->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+        ]);
+        $copyOnlyResult = Result::create([
+            'user_id' => $copyOnlyStudent->id,
+            'test_id' => $copiedTest->id,
+            'academic_term_id' => $activeTerm->id,
+            'score' => 6,
+            'total_questions' => 10,
+        ]);
+        $copiedStudySession = StudySession::create([
+            'user_id' => $student->id,
+            'module_id' => $copiedModule->id,
+            'subtopic_id' => $copiedSubtopic->id,
+            'academic_term_id' => $activeTerm->id,
+            'student_enrollment_id' => $enrollment->id,
+            'activity_date' => today(),
+            'active_seconds' => 450,
+            'started_at' => now()->subMinutes(7),
+            'last_heartbeat_at' => now(),
+        ]);
+        $copyOnlyStudySession = StudySession::create([
+            'user_id' => $copyOnlyStudent->id,
+            'module_id' => $copiedModule->id,
+            'subtopic_id' => $copiedSubtopic->id,
+            'academic_term_id' => $activeTerm->id,
+            'student_enrollment_id' => $copyOnlyEnrollment->id,
+            'activity_date' => today(),
+            'active_seconds' => 210,
+            'started_at' => now()->subMinutes(4),
+            'last_heartbeat_at' => now(),
+        ]);
+
+        $this->assertNotSame($sourceSubtopic->id, $copiedSubtopic->id);
+        $this->assertSame($sourceModule->id, $copiedModule->copied_from_module_id);
+        $this->assertSame($sourceSubtopic->id, $copiedSubtopic->copied_from_subtopic_id);
+        $this->assertModelExists($sourceResult);
+        $this->assertModelExists($sourceStudySession);
+        $this->assertDatabaseHas('tests', [
+            'id' => $sourceTest->id,
+            'subtopic_id' => $sourceSubtopic->id,
+        ]);
+        $this->assertDatabaseMissing('study_sessions', ['id' => $sourceStudySession->id, 'module_id' => $copiedModule->id]);
+        DB::table('modules')->where('id', $copiedModule->id)->update(['copied_from_module_id' => null]);
+        DB::table('subtopics')->where('id', $copiedSubtopic->id)->update(['copied_from_subtopic_id' => null]);
+
+        $this->actingAs($faculty)
+            ->post(route('admin.modules.restore', $sourceModule))
+            ->assertRedirect(route('admin.modules.index', ['course_id' => $course->id]))
+            ->assertSessionHas(
+                'success',
+                'Module restored by merging its student history with the existing active copy.',
+            );
+
+        $this->assertModelMissing($sourceModule);
+        $this->assertSame(1, Module::query()
+            ->where('title', $sourceModule->title)
+            ->where('academic_term_id', $activeTerm->id)
+            ->count());
+        $this->assertNull($copiedModule->fresh()->copied_from_module_id);
+        $this->assertNull($copiedSubtopic->fresh()->copied_from_subtopic_id);
+        $this->assertSame(
+            $copiedSubtopic->id,
+            $sourceTest->fresh()->subtopic_id,
+        );
+        $this->assertModelExists($sourceResult);
+        $this->assertModelExists($copiedResult);
+        $this->assertModelExists($copyOnlyResult);
+        $this->assertModelExists($sourceStudySession);
+        $this->assertModelExists($copiedStudySession);
+        $this->assertModelExists($copyOnlyStudySession);
+        $this->assertDatabaseHas('study_sessions', [
+            'id' => $sourceStudySession->id,
+            'module_id' => $copiedModule->id,
+            'subtopic_id' => $copiedSubtopic->id,
+        ]);
+        $this->assertDatabaseHas('study_sessions', [
+            'id' => $copiedStudySession->id,
+            'module_id' => $copiedModule->id,
+            'subtopic_id' => $copiedSubtopic->id,
+        ]);
+        $this->assertDatabaseHas('study_sessions', [
+            'id' => $copyOnlyStudySession->id,
+            'module_id' => $copiedModule->id,
+            'subtopic_id' => $copiedSubtopic->id,
+        ]);
     }
 
     public function test_faculty_cannot_copy_a_module_into_a_program_not_offered_in_the_active_term(): void

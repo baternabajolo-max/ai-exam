@@ -314,6 +314,7 @@ Route::middleware(['auth', 'role:admin', TrackFacultyActivity::class])->prefix('
     Route::get('/modules/{module}/edit', [ModuleController::class, 'edit'])->name('modules.edit');
     Route::put('/modules/{module}', [ModuleController::class, 'update'])->name('modules.update');
     Route::post('/modules/{module}/archive', [ModuleController::class, 'archive'])->name('modules.archive');
+    Route::post('/modules/{module}/restore', [ModuleController::class, 'restore'])->name('modules.restore');
     Route::post('/modules/{module}/copy', [ModuleController::class, 'copy'])->name('modules.copy');
     Route::get('/modules/{module}', [ModuleController::class, 'show'])->name('modules.show');
     Route::get('/modules/{module}/students/{student}/overview', [StudentActivityController::class, 'adminModuleStudentOverview'])

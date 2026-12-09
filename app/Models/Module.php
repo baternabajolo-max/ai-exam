@@ -18,6 +18,7 @@ class Module extends Model
         'course_id',
         'major_id',
         'academic_term_id',
+        'copied_from_module_id',
         'archived_at',
         'archived_by',
         'created_by',
@@ -122,6 +123,16 @@ class Module extends Model
     public function subtopics(): HasMany
     {
         return $this->hasMany(Subtopic::class);
+    }
+
+    public function copies(): HasMany
+    {
+        return $this->hasMany(self::class, 'copied_from_module_id');
+    }
+
+    public function copiedFrom(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'copied_from_module_id');
     }
 
     public function creator(): BelongsTo

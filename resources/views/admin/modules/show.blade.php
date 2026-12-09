@@ -560,8 +560,12 @@
 <div class="module-hero-banner animate-entrance">
     <div class="container">
         <!-- Back Link -->
-        <a href="{{ route('admin.modules.index') }}" class="module-back-link text-decoration-none small fw-bold mb-3 d-inline-flex align-items-center gap-1.5">
-            <i class="bi bi-arrow-left"></i> Back to Modules
+        <a
+            href="{{ route('admin.modules.index', request()->only(['archive', 'academic_term_id', 'program_scope'])) }}"
+            class="module-back-link text-decoration-none small fw-bold mb-3 d-inline-flex align-items-center gap-1.5"
+            aria-label="{{ request()->boolean('archive') ? 'Back to archived modules' : 'Back to modules' }}"
+        >
+            <i class="bi bi-arrow-left"></i> Back
         </a>
 
         <!-- Header Banner Grid -->

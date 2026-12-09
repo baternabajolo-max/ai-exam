@@ -162,6 +162,7 @@ class CollegeManagementTest extends TestCase
         $this->actingAs($superAdmin)
             ->get(route('super-admin.departments.index'))
             ->assertSee('Colleges & courses')
+            ->assertDontSee('>Analytics</a>', false)
             ->assertSee('Create college')
             ->assertSee('Manage college')
             ->assertSee('College of Computing')

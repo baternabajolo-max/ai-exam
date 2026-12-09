@@ -20,94 +20,189 @@
         --lemu-gold-gradient: linear-gradient(135deg, #fef08a 0%, #eab308 50%, #ca8a04 100%);
     }
 
-    /* Staggered Entrance & Floating Keyframes */
+    /* Staggered entrance */
     @keyframes luxuryFadeUp {
         0% { opacity: 0; transform: translateY(20px) scale(0.98); }
         100% { opacity: 1; transform: translateY(0) scale(1); }
-    }
-
-    @keyframes cardFloat {
-        0%, 100% { transform: translateY(0px); }
-        50% { transform: translateY(-6px); }
     }
 
     .animate-entrance {
         animation: luxuryFadeUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
 
-    /* ==========================================================
-       3D PERSPECTIVE & FLOATING MODULE CARDS
-    ========================================================== */
-    .modules-perspective-scene {
-        perspective: 1400px;
+    .module-term-toolbar {
+        align-items: flex-end;
+        display: flex;
+        flex-wrap: wrap;
+        gap: .75rem 1.25rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .module-term-filter {
+        flex: 0 1 20rem;
+        max-width: 100%;
+    }
+
+    .module-term-trigger {
+        align-items: center;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: .625rem;
+        color: #1e293b;
+        display: flex;
+        font-weight: 600;
+        gap: .75rem;
+        justify-content: space-between;
+        min-height: 2.75rem;
+        padding: .625rem .875rem;
+        text-align: left;
+        transition: border-color .18s ease, box-shadow .18s ease;
+    }
+
+    .module-term-trigger:hover {
+        background: #ffffff;
+        border-color: #94a3b8;
+        color: #1e293b;
+    }
+
+    .module-term-trigger:focus-visible {
+        border-color: var(--lemu-burgundy);
+        box-shadow: 0 0 0 .2rem rgba(74, 14, 23, .15);
+        outline: 0;
+    }
+
+    .module-term-trigger[aria-expanded="true"] .module-term-chevron {
+        transform: rotate(180deg);
+    }
+
+    .module-term-chevron {
+        color: #64748b;
+        transition: transform .18s ease;
+    }
+
+    .module-term-dropdown {
+        border: 1px solid #e2e8f0;
+        border-radius: .75rem;
+        margin-top: .375rem !important;
+        min-width: 100%;
+        padding: .375rem;
+    }
+
+    .module-term-dropdown .dropdown-item {
+        border-radius: .5rem;
+        margin: .125rem 0;
+        padding: .625rem .75rem;
+    }
+
+    .module-term-dropdown .dropdown-item:not(.active):hover,
+    .module-term-dropdown .dropdown-item:not(.active):focus {
+        background: #f8ecee;
+        color: var(--lemu-burgundy);
+    }
+
+    .module-term-dropdown .dropdown-item.active {
+        background: var(--lemu-burgundy);
+        color: #ffffff;
+    }
+
+    .module-archive-toggle {
+        align-items: center;
+        background: var(--lemu-burgundy);
+        border: 1px solid rgba(234, 179, 8, .45);
+        border-radius: 50%;
+        bottom: 1.5rem;
+        box-shadow: 0 .5rem 1.25rem rgba(44, 7, 14, .25);
+        color: #fef08a;
+        display: inline-flex;
+        font-size: 1.15rem;
+        height: 3.25rem;
+        justify-content: center;
+        position: fixed;
+        right: 1.5rem;
+        text-decoration: none;
+        transition: background-color .18s ease, box-shadow .18s ease, transform .18s ease;
+        width: 3.25rem;
+        z-index: 1030;
+    }
+
+    .module-archive-toggle:hover {
+        background: var(--lemu-burgundy-dark);
+        box-shadow: 0 .75rem 1.5rem rgba(44, 7, 14, .3);
+        color: #ffffff;
+        transform: translateY(-2px);
+    }
+
+    .module-archive-toggle:focus-visible {
+        box-shadow: 0 0 0 .2rem rgba(74, 14, 23, .2), 0 .5rem 1.25rem rgba(44, 7, 14, .25);
+        outline: 0;
+    }
+
+    .module-card-menu-toggle {
+        align-items: center;
+        background: rgba(255, 255, 255, .96);
+        border: 1px solid #e2e8f0;
+        border-radius: 50%;
+        color: #475569;
+        display: inline-flex;
+        height: 2.75rem;
+        justify-content: center;
+        padding: 0;
+        transition: background-color .18s ease, border-color .18s ease, color .18s ease;
+        width: 2.75rem;
+    }
+
+    .module-card-menu-toggle:hover,
+    .module-card-menu-toggle:focus-visible {
+        background: #ffffff;
+        border-color: #cbd5e1;
+        color: var(--lemu-burgundy);
+    }
+
+    .module-card-menu {
+        border: 1px solid #e2e8f0;
+        border-radius: .75rem;
+        min-width: 13rem;
+        padding: .375rem;
+    }
+
+    .module-card-menu .dropdown-item {
+        align-items: center;
+        border-radius: .5rem;
+        display: flex;
+        gap: .625rem;
+        padding: .625rem .75rem;
+    }
+
+    .module-card-menu .dropdown-item i {
+        text-align: center;
+        width: 1rem;
+    }
+
+    .module-card-actions {
+        z-index: 10;
     }
 
     .module-card-3d {
-        border: 1px solid rgba(234, 179, 8, 0.15) !important;
-        border-radius: 1.5rem !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 1rem !important;
         background: #ffffff;
-        box-shadow: 0 15px 35px -10px rgba(74, 14, 23, 0.08), 0 5px 15px rgba(0, 0, 0, 0.03) !important;
-        transform-style: preserve-3d;
-        transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.4s ease, border-color 0.4s ease;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, .06) !important;
         position: relative;
         overflow: hidden;
-        animation: cardFloat 5s ease-in-out infinite;
-    }
-
-    /* Stagger floating delays for multiple cards */
-    .modules-grid > div:nth-child(even) .module-card-3d {
-        animation-delay: 2.5s;
+        transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
     }
 
     .module-card-3d:hover {
-        transform: translateY(-10px) rotateX(4deg) rotateY(-2deg) scale(1.02);
-        box-shadow: 0 25px 50px -12px rgba(74, 14, 23, 0.2), 0 0 20px rgba(234, 179, 8, 0.25) !important;
-        border-color: rgba(234, 179, 8, 0.5) !important;
-        animation-play-state: paused;
+        transform: translateY(-4px);
+        box-shadow: 0 12px 28px rgba(15, 23, 42, .1) !important;
+        border-color: #d6b7bc !important;
     }
 
-    /* Absolute Delete Button Refinement */
-    .delete-btn-absolute {
-        position: absolute;
-        top: 14px;
-        right: 14px;
-        width: 34px;
-        height: 34px;
-        border-radius: 50%;
-        background: rgba(44, 7, 14, 0.8);
-        color: #fef08a;
-        border: 1px solid rgba(234, 179, 8, 0.4);
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 0.85rem;
-        z-index: 10;
-        opacity: 0;
-        transform: scale(0.8);
-        transition: all 0.25s ease;
-        backdrop-filter: blur(4px);
-    }
-
-    .module-card-3d:hover .delete-btn-absolute {
-        opacity: 1;
-        transform: scale(1);
-    }
-
-    .delete-btn-absolute:hover {
-        background: #dc2626;
-        color: #ffffff;
-        border-color: #dc2626;
-        transform: scale(1.1);
-    }
-
-    /* Module Image Area with Zoom */
     .module-image-area {
         height: 190px;
         width: 100%;
         overflow: hidden;
-        background: #0f172a;
-        border-top-left-radius: 1.5rem;
-        border-top-right-radius: 1.5rem;
+        background: linear-gradient(135deg, #4a0e17 0%, #2c070e 70%, #61402a 100%);
         position: relative;
     }
 
@@ -123,21 +218,36 @@
         width: 100%;
         height: 100%;
         object-fit: cover;
-        transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: transform .3s ease;
     }
 
     .module-card-3d:hover .module-image-area img {
-        transform: scale(1.08);
+        transform: scale(1.04);
+    }
+
+    .module-image-fallback {
+        align-items: center;
+        color: #fef08a;
+        display: flex;
+        font-size: 3rem;
+        height: 100%;
+        justify-content: center;
+        position: relative;
+        z-index: 1;
+    }
+
+    .module-image-fallback i {
+        filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .2));
     }
 
     .module-content {
-        padding: 1.5rem;
-        background: linear-gradient(180deg, #ffffff 0%, #fffdfa 100%);
+        padding: 1.25rem;
+        background: #ffffff;
     }
 
     .module-title {
         font-size: 1.15rem;
-        font-weight: 800;
+        font-weight: 700;
         color: #2c070e;
         margin-bottom: 0.5rem;
         letter-spacing: -0.02em;
@@ -152,6 +262,15 @@
         -webkit-box-orient: vertical;
         overflow: hidden;
         margin-bottom: 0;
+    }
+
+    .module-program-badge {
+        background: #f8ecee;
+        color: var(--lemu-burgundy);
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     /* Primary Burgundy Button with Gold Glow */
@@ -178,12 +297,27 @@
         font-size: 0.65rem;
         font-weight: 800;
     }
+
+    @media (prefers-reduced-motion: reduce) {
+        .animate-entrance,
+        .module-card-3d,
+        .module-image-area img,
+        .module-term-chevron,
+        .module-archive-toggle {
+            animation: none;
+            transition: none;
+        }
+    }
+
+    @media (max-width: 576px) {
+        .module-archive-toggle {
+            bottom: 1rem;
+            right: 1rem;
+        }
+    }
 </style>
 
 <div class="container pt-2 pb-5 animate-entrance">
-    @if(session('success'))
-        <div class="alert alert-success" role="status">{{ session('success') }}</div>
-    @endif
     @if($errors->any())
         <div class="alert alert-danger" role="alert">
             <ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
@@ -193,13 +327,13 @@
     {{-- Modern Header Section (Flushed UP to remove gap) --}}
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4 pb-3 border-bottom">
         <div>
-            <h2 class="fw-extrabold mb-1 text-slate-900 tracking-tightest h3">Modules</h2>
-            <p class="text-secondary small mb-0 font-medium">Manage comprehensive learning tracks made up of bite-sized labs.</p>
-            @if($activeTerm)
-                <p class="text-secondary small mb-0 mt-1">Active academic year: <strong>{{ $activeTerm->academic_year }}</strong></p>
-            @elseif($termSetupExists)
+            <h2 class="fw-extrabold mb-1 text-slate-900 tracking-tightest h3">{{ $archiveView ? 'Archived Modules' : 'Modules' }}</h2>
+            <p class="text-secondary small mb-0 font-medium">
+                {{ $archiveView ? 'Select an academic year to view archived modules.' : 'Manage comprehensive learning tracks made up of bite-sized labs.' }}
+            </p>
+            @if(!$activeTerm && $termSetupExists)
                 <p class="text-warning-emphasis small mb-0 mt-1">No active academic term. Content changes are paused until a term is activated.</p>
-            @else
+            @elseif(!$activeTerm)
                 <p class="text-secondary small mb-0 mt-1">Academic terms are not configured yet. New modules will remain unassigned legacy content.</p>
             @endif
         </div>
@@ -219,8 +353,8 @@
                         <li>
                             <a class="dropdown-item {{ $selectedCourseId === null ? 'active' : '' }}"
                                href="{{ route('admin.modules.index', array_filter([
+                                    'archive' => $archiveView ? 1 : null,
                                     'academic_term_id' => $showLegacyModules ? 'legacy' : $selectedAcademicTermId,
-                                    'status' => $moduleStatus,
                                ])) }}">All programs</a>
                         </li>
                         @foreach($programOptions as $programOption)
@@ -229,8 +363,8 @@
                                 <a class="dropdown-item {{ $selectedProgramScope === $programOption['value'] ? 'active' : '' }}"
                                    href="{{ route('admin.modules.index', array_filter([
                                         'program_scope' => $programOption['value'],
+                                        'archive' => $archiveView ? 1 : null,
                                         'academic_term_id' => $showLegacyModules ? 'legacy' : $selectedAcademicTermId,
-                                        'status' => $moduleStatus,
                                    ])) }}">
                                     {{ $programOption['label'] }}
                                 </a>
@@ -240,7 +374,7 @@
                     </ul>
                 </div>
             @endif
-            @if($courses->isNotEmpty() && ($activeTerm || !$termSetupExists))
+            @if(!$archiveView && $courses->isNotEmpty() && ($activeTerm || !$termSetupExists))
                 <button class="btn btn-burgundy-gold fw-bold px-4 py-2.5 rounded-pill d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#createModuleModal">
                     <i class="bi bi-plus-lg text-warning"></i>
                     <span>Add New Module</span>
@@ -249,63 +383,155 @@
         </div>
     </div>
 
-    <form method="GET" action="{{ route('admin.modules.index') }}" class="row g-2 align-items-end mb-4">
-        @if($selectedProgramScope !== null)
-            <input type="hidden" name="program_scope" value="{{ $selectedProgramScope }}">
-        @endif
-        <div class="col-sm-5 col-lg-4">
-            <label for="moduleAcademicTerm" class="form-label small fw-semibold mb-1">Academic term</label>
-            <select id="moduleAcademicTerm" name="academic_term_id" class="form-select" onchange="this.form.requestSubmit()">
-                @foreach($terms as $term)
-                    <option value="{{ $term->id }}" @selected(! $showLegacyModules && $selectedAcademicTermId === $term->id)>
-                        {{ $term->academic_year }}
-                    </option>
-                @endforeach
-                <option value="legacy" @selected($showLegacyModules)>Legacy modules</option>
-            </select>
+    @if($archiveView && $terms->isNotEmpty())
+        <div class="module-term-toolbar">
+            <div class="module-term-filter">
+                <label for="moduleAcademicTerm" class="form-label small fw-semibold mb-1">Academic term</label>
+                <div class="dropdown">
+                    <button
+                        class="btn module-term-trigger w-100"
+                        type="button"
+                        id="moduleAcademicTerm"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        aria-controls="moduleAcademicTermMenu"
+                    >
+                        <span class="text-truncate">{{ $selectedAcademicTerm?->academic_year ?? 'Choose a term' }}</span>
+                        <span class="ms-auto">
+                            <i class="bi bi-chevron-down module-term-chevron" aria-hidden="true"></i>
+                        </span>
+                    </button>
+                    <ul class="dropdown-menu module-term-dropdown shadow" id="moduleAcademicTermMenu" aria-labelledby="moduleAcademicTerm">
+                        @foreach($terms as $term)
+                            <li>
+                                <a
+                                    class="dropdown-item {{ $selectedAcademicTermId === $term->id ? 'active' : '' }}"
+                                    href="{{ route('admin.modules.index', array_filter([
+                                        'archive' => 1,
+                                        'program_scope' => $selectedProgramScope,
+                                        'academic_term_id' => $term->id,
+                                    ])) }}"
+                                    @if($selectedAcademicTermId === $term->id) aria-current="page" @endif
+                                >
+                                    {{ $term->academic_year }}
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            </div>
         </div>
-        <div class="col-sm-4 col-lg-3">
-            <label for="moduleStatus" class="form-label small fw-semibold mb-1">Module status</label>
-            <select id="moduleStatus" name="status" class="form-select" onchange="this.form.requestSubmit()">
-                <option value="active" @selected($moduleStatus === 'active')>Active</option>
-                <option value="archived" @selected($moduleStatus === 'archived')>Archived</option>
-            </select>
-        </div>
-    </form>
+    @endif
 
-    {{-- Modules Grid with 3D Perspective Scene --}}
-    <div class="modules-grid modules-perspective-scene">
+    <div class="modules-grid">
         @forelse($modules ?? [] as $module)
             <div class="module-card-3d">
                 
-                <div class="position-absolute top-0 end-0 d-flex gap-2 p-3" style="z-index: 10;">
-                    @if($activeTerm && $module->academic_term_id !== $activeTerm->id && in_array($module->course_id, $copyAvailableCourseIds, true))
-                        <form action="{{ route('admin.modules.copy', $module) }}" method="POST" class="m-0">
-                            @csrf
-                            <button type="submit" class="btn btn-sm btn-success rounded-circle shadow-sm" aria-label="Copy {{ $module->title }} into the active term" title="Copy to active term">
-                                <i class="bi bi-copy"></i>
+                @php($isActiveTermModule = $activeTerm && $module->academic_term_id === $activeTerm->id)
+                @php($canCopyToActiveTerm = $activeTerm && (! $isActiveTermModule || $module->archived_at !== null) && in_array($module->course_id, $copyAvailableCourseIds, true))
+                @php($canRestoreModule = $module->archived_at !== null && $isActiveTermModule)
+                @php($canArchiveModule = $module->archived_at === null)
+                <div class="dropdown module-card-actions position-absolute top-0 end-0 p-3">
+                    <button
+                        class="btn module-card-menu-toggle shadow-sm"
+                        type="button"
+                        id="moduleActions{{ $module->id }}"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        aria-controls="moduleActionsMenu{{ $module->id }}"
+                        aria-label="More actions for {{ $module->title }}"
+                        title="More actions"
+                    >
+                        <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end module-card-menu shadow" id="moduleActionsMenu{{ $module->id }}" aria-labelledby="moduleActions{{ $module->id }}">
+                        @if($canCopyToActiveTerm)
+                            <li>
+                                <form
+                                    action="{{ route('admin.modules.copy', $module) }}"
+                                    method="POST"
+                                    data-confirm-icon="question"
+                                    data-confirm-title="Copy module to active term?"
+                                    data-confirm-text="Topics and files will be copied without student history."
+                                    data-confirm-button="Copy module"
+                                >
+                                    @csrf
+                                    <button type="submit" class="dropdown-item">
+                                        <i class="bi bi-copy" aria-hidden="true"></i>
+                                        Copy to active term
+                                    </button>
+                                </form>
+                            </li>
+                        @endif
+                        <li>
+                            <a href="{{ route('admin.modules.edit', $module) }}" class="dropdown-item">
+                                <i class="bi bi-pencil" aria-hidden="true"></i>
+                                Edit module
+                            </a>
+                        </li>
+                        @if($canRestoreModule)
+                            <li>
+                                <form
+                                    action="{{ route('admin.modules.restore', $module) }}"
+                                    method="POST"
+                                    data-confirm-icon="question"
+                                    data-confirm-title="Restore module?"
+                                    data-confirm-text="If an active copy exists, its topics will be combined and student history from both modules will be preserved."
+                                    data-confirm-button="Restore module"
+                                >
+                                    @csrf
+                                    <button type="submit" class="dropdown-item">
+                                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                                        Restore module
+                                    </button>
+                                </form>
+                            </li>
+                        @endif
+                        @if($canArchiveModule)
+                            <li>
+                                <form action="{{ route('admin.modules.archive', $module) }}" method="POST">
+                                    @csrf
+                                    <button type="submit" class="dropdown-item">
+                                        <i class="bi bi-archive" aria-hidden="true"></i>
+                                        Archive module
+                                    </button>
+                                </form>
+                            </li>
+                        @endif
+                        @if($canCopyToActiveTerm || $canRestoreModule || $canArchiveModule)
+                            <li><hr class="dropdown-divider"></li>
+                        @endif
+                        <li>
+                            <button
+                                type="button"
+                                class="dropdown-item text-danger"
+                                data-bs-toggle="modal"
+                                data-bs-target="#deleteModuleModal{{ $module->id }}"
+                            >
+                                <i class="bi bi-trash" aria-hidden="true"></i>
+                                Delete module
                             </button>
-                        </form>
-                    @endif
-                    @if($module->archived_at === null)
-                        <a href="{{ route('admin.modules.edit', $module) }}" class="btn btn-sm btn-light rounded-circle shadow-sm" aria-label="Edit {{ $module->title }}" title="Edit module"><i class="bi bi-pencil"></i></a>
-                        <form action="{{ route('admin.modules.archive', $module) }}" method="POST" class="m-0">
-                            @csrf
-                            <button type="submit" class="btn btn-sm btn-warning rounded-circle shadow-sm" aria-label="Archive {{ $module->title }}" title="Archive module"><i class="bi bi-archive"></i></button>
-                        </form>
-                        <button type="button" class="btn btn-sm btn-danger rounded-circle shadow-sm" data-bs-toggle="modal" data-bs-target="#deleteModuleModal{{ $module->id }}" aria-label="Delete {{ $module->title }}" title="Delete empty module">
-                            <i class="bi bi-trash"></i>
-                        </button>
-                    @endif
+                        </li>
+                    </ul>
                 </div>
 
                 {{-- Entire card links to module detail view --}}
-                <a href="{{ route('admin.modules.show', $module) }}" class="module-card-link text-decoration-none">
+                <a
+                    href="{{ route('admin.modules.show', array_filter([
+                        'module' => $module,
+                        'archive' => $archiveView ? 1 : null,
+                        'academic_term_id' => $archiveView ? $selectedAcademicTermId : null,
+                        'program_scope' => $archiveView ? $selectedProgramScope : null,
+                    ])) }}"
+                    class="module-card-link text-decoration-none"
+                >
                     <div class="module-image-area">
                         @if($module->logo_path)
-                            <img src="{{ asset('storage/' . $module->logo_path) }}" alt="{{ $module->title }}">
+                            <img src="{{ asset('storage/' . $module->logo_path) }}" alt="" loading="lazy">
                         @else
-                            <img src="{{ asset('images/default-placeholder.png') }}" alt="Default Module Image">
+                            <div class="module-image-fallback" role="img" aria-label="No cover image uploaded">
+                                <i class="bi bi-journal-richtext" aria-hidden="true"></i>
+                            </div>
                         @endif
                     </div>
                     
@@ -315,15 +541,10 @@
                     </div>
                 </a>
 
-                <div class="d-flex align-items-center justify-content-between gap-2 px-4 pb-4">
-                    <span class="badge rounded-pill {{ $module->course_id ? 'text-bg-primary' : 'text-bg-secondary' }}">
+                <div class="d-flex align-items-center gap-2 px-4 pb-4">
+                    <span class="badge rounded-pill module-program-badge" title="{{ $module->course?->name ?? 'Program not assigned' }}{{ $module->major ? ' — '.$module->major->name : '' }}">
                         {{ $module->course?->name ?? 'Program not assigned' }}{{ $module->major ? ' — '.$module->major->name : '' }}
                     </span>
-                    @if($module->academicTerm)
-                        <span class="small text-secondary">{{ $module->academicTerm->academic_year }}</span>
-                    @elseif($module->archived_at)
-                        <span class="small text-secondary">Term not assigned</span>
-                    @endif
                 </div>
             </div>
 
@@ -334,14 +555,37 @@
                         <div class="display-6 text-warning mb-3 opacity-75">
                             <i class="bi bi-folder2-open"></i>
                         </div>
-                        <h5 class="fw-bold text-slate-900 mb-1">No Modules Found</h5>
-                        <p class="text-secondary small mb-0">Click "Add New Module" to create a learning module for a program in your college.</p>
+                        @if($archiveView && $terms->isEmpty())
+                            <h5 class="fw-bold text-slate-900 mb-1">No Academic Years Available</h5>
+                            <p class="text-secondary small mb-0">There are no academic years available for your selected program.</p>
+                        @elseif($archiveView && $selectedAcademicTermId === null)
+                            <h5 class="fw-bold text-slate-900 mb-1">Choose a Term</h5>
+                            <p class="text-secondary small mb-0">Select a term above to view archived modules.</p>
+                        @elseif($archiveView)
+                            <h5 class="fw-bold text-slate-900 mb-1">No Archived Modules Found</h5>
+                            <p class="text-secondary small mb-0">There are no archived modules for {{ $selectedAcademicTerm?->academic_year }}.</p>
+                        @else
+                            <h5 class="fw-bold text-slate-900 mb-1">No Modules Found</h5>
+                            <p class="text-secondary small mb-0">Click "Add New Module" to create a learning module for a program in your college.</p>
+                        @endif
                     </div>
                 </div>
             </div>
         @endforelse
     </div>
 </div>
+
+<a
+    class="module-archive-toggle"
+    href="{{ route('admin.modules.index', array_filter([
+        'archive' => $archiveView ? null : 1,
+        'program_scope' => $selectedProgramScope,
+    ])) }}"
+    aria-label="{{ $archiveView ? 'Return to active modules' : 'View archived modules' }}"
+    title="{{ $archiveView ? 'Return to active modules' : 'View archived modules' }}"
+>
+    <i class="bi {{ $archiveView ? 'bi-arrow-left' : 'bi-archive' }}" aria-hidden="true"></i>
+</a>
 
 @foreach($modules ?? [] as $module)
     <div class="modal fade" id="deleteModuleModal{{ $module->id }}" tabindex="-1" aria-labelledby="deleteModuleModalLabel{{ $module->id }}" aria-hidden="true">
@@ -357,7 +601,7 @@
                     </div>
                     <h5 class="fw-bold text-slate-900 mb-2">Are you sure?</h5>
                     <p class="text-secondary small mb-0 px-2">
-                        This permanently removes the empty <strong>{{ $module->title }}</strong> module. Modules with assessment or study history must be archived instead.
+                        This permanently removes <strong>{{ $module->title }}</strong> if it has no assessment or study history. Modules with existing history cannot be deleted.
                     </p>
                 </div>
                 <div class="modal-footer bg-light border-top-0 px-4 pb-4 justify-content-center gap-2">

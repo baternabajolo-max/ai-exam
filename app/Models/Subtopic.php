@@ -21,6 +21,7 @@ class Subtopic extends Model
     protected $fillable = [
         'module_id',
         'academic_term_id',
+        'copied_from_subtopic_id',
         'title',
         'description',
         'file_path',
@@ -50,6 +51,11 @@ class Subtopic extends Model
     public function academicTerm(): BelongsTo
     {
         return $this->belongsTo(AcademicTerm::class);
+    }
+
+    public function copiedFrom(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'copied_from_subtopic_id');
     }
 
     public function tests(): HasMany
