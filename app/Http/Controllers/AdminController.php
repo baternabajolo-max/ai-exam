@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AcademicTerm;
+use App\Models\Course;
 use App\Models\Department;
 use App\Models\Module;
 use App\Models\Result;
@@ -16,11 +17,14 @@ use App\Services\LeaderboardPointsService;
 use App\Services\StudentReadinessService;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class AdminController extends Controller
@@ -203,24 +207,163 @@ class AdminController extends Controller
         ));
     }
 
-    public function students()
+    public function students(Request $request): View
     {
-        $admin = auth()->user();
+        $admin = $request->user();
+        $managedCourseIds = $admin->managedCourseIds();
+        $facultyAcademicTerms = AcademicTerm::query()
+            ->where('department_id', $admin->department_id)
+            ->whereIn('status', [AcademicTerm::STATUS_ACTIVE, AcademicTerm::STATUS_ARCHIVED])
+            ->whereHas('courses', fn (Builder $query) => $query->whereIn('courses.id', $managedCourseIds))
+            ->orderByDesc('academic_year')
+            ->get(['id', 'academic_year', 'status']);
+        $programs = Course::query()
+            ->whereIn('id', $managedCourseIds)
+            ->with('majors:id,course_id,name')
+            ->orderBy('name')
+            ->get(['id', 'name']);
+        $majorIds = $programs
+            ->flatMap(static fn (Course $program): array => $program->majors->modelKeys())
+            ->all();
+        $programFilterValues = $programs
+            ->flatMap(static fn (Course $program): array => $program->majors->isEmpty()
+                ? ['program:'.$program->id]
+                : $program->majors->modelKeys())
+            ->all();
+        $validated = $request->validate([
+            'program_filter' => ['nullable', Rule::in($programFilterValues)],
+            'major_id' => ['nullable', Rule::in($majorIds)],
+            'academic_year' => [
+                'nullable',
+                Rule::in(array_merge(['current', 'all'], $facultyAcademicTerms->modelKeys())),
+            ],
+        ]);
+        $selectedProgramFilter = $validated['program_filter'] ?? (
+            isset($validated['major_id']) ? (string) $validated['major_id'] : null
+        );
+        $selectedCourseId = is_string($selectedProgramFilter) && str_starts_with($selectedProgramFilter, 'program:')
+            ? (int) substr($selectedProgramFilter, strlen('program:'))
+            : null;
+        $selectedMajorId = $selectedProgramFilter !== null && $selectedCourseId === null
+            ? (int) $selectedProgramFilter
+            : null;
+        $selectedAcademicYear = (string) ($validated['academic_year'] ?? (
+            $facultyAcademicTerms->isEmpty() ? 'all' : 'current'
+        ));
+        $activeAcademicTerm = $facultyAcademicTerms->firstWhere('status', AcademicTerm::STATUS_ACTIVE);
+        $selectedAcademicTerm = ctype_digit($selectedAcademicYear)
+            ? $facultyAcademicTerms->firstWhere('id', (int) $selectedAcademicYear)
+            : null;
+
+        $applyProgramFilter = function (Builder|HasMany $query) use ($selectedCourseId, $selectedMajorId): void {
+            if ($selectedCourseId !== null) {
+                $query->where('course_id', $selectedCourseId);
+            } elseif ($selectedMajorId !== null) {
+                $query->where('major_id', $selectedMajorId);
+            }
+        };
+        if ($selectedAcademicYear === 'current') {
+            $approvedAcademicTermIds = $activeAcademicTerm === null ? [] : [(int) $activeAcademicTerm->id];
+        } elseif ($selectedAcademicYear === 'all') {
+            $approvedAcademicTermIds = $facultyAcademicTerms->modelKeys();
+        } else {
+            $approvedAcademicTermIds = [(int) $selectedAcademicYear];
+        }
+
+        $applyApprovedEnrollmentFilter = function (Builder|HasMany $query) use (
+            $admin,
+            $managedCourseIds,
+            $facultyAcademicTerms,
+            $approvedAcademicTermIds,
+            $selectedAcademicYear,
+        ): void {
+            $query->where('department_id', $admin->department_id)
+                ->whereIn('course_id', $managedCourseIds);
+
+            if ($facultyAcademicTerms->isNotEmpty()) {
+                $query->whereIn('academic_term_id', $approvedAcademicTermIds);
+
+                if ($selectedAcademicYear === 'current') {
+                    $query->where('status', StudentEnrollment::STATUS_ACTIVE);
+                }
+            }
+        };
+
         $pendingStudents = User::query()
             ->inFacultyPrograms($admin)
             ->where('role', 'student')
             ->where('status', 'pending')
-            ->with(['department', 'course'])
+            ->when($selectedProgramFilter !== null, $applyProgramFilter)
+            ->with(['department', 'course', 'major'])
             ->get();
 
-        $approvedStudents = User::query()
+        $approvedStudentsQuery = User::query()
             ->inFacultyPrograms($admin)
             ->where('role', 'student')
-            ->where('status', 'approved')
-            ->with(['department', 'course'])
+            ->where('status', 'approved');
+
+        if ($facultyAcademicTerms->isNotEmpty()) {
+            $approvedStudentsQuery->whereHas('studentEnrollments', function (Builder $query) use (
+                $applyApprovedEnrollmentFilter,
+                $applyProgramFilter,
+                $selectedProgramFilter,
+            ): void {
+                $applyApprovedEnrollmentFilter($query);
+
+                if ($selectedProgramFilter !== null) {
+                    $applyProgramFilter($query);
+                }
+            });
+        } elseif ($selectedProgramFilter !== null) {
+            $approvedStudentsQuery->where($applyProgramFilter);
+        }
+
+        $approvedStudents = $approvedStudentsQuery
+            ->with(['department', 'course', 'major'])
+            ->with(['studentEnrollments' => function (HasMany $query) use (
+                $applyApprovedEnrollmentFilter,
+                $applyProgramFilter,
+                $selectedProgramFilter,
+            ): void {
+                $applyApprovedEnrollmentFilter($query);
+
+                if ($selectedProgramFilter !== null) {
+                    $applyProgramFilter($query);
+                }
+
+                $query->with([
+                    'course:id,name',
+                    'major:id,name',
+                    'academicTerm:id,academic_year,status',
+                ])->orderByDesc('academic_term_id');
+            }])
             ->get();
 
-        return view('admin.students.index', compact('pendingStudents', 'approvedStudents'));
+        $approvedStudentCountLabel = 'Active';
+        if ($facultyAcademicTerms->isEmpty()) {
+            $approvedStudentCountLabel = 'Approved';
+        } elseif ($selectedAcademicYear === 'all') {
+            $approvedStudentCountLabel = 'All years';
+        } elseif ($selectedAcademicTerm?->status === AcademicTerm::STATUS_ARCHIVED) {
+            $approvedStudentCountLabel = 'Archived';
+        }
+
+        $approvedStudentTabLabel = $selectedAcademicTerm?->status === AcademicTerm::STATUS_ARCHIVED
+            ? 'Archived Students'
+            : 'Approved Students';
+        $showApprovedPanel = $request->query->has('academic_year');
+
+        return view('admin.students.index', compact(
+            'pendingStudents',
+            'approvedStudents',
+            'programs',
+            'selectedProgramFilter',
+            'facultyAcademicTerms',
+            'selectedAcademicYear',
+            'approvedStudentCountLabel',
+            'approvedStudentTabLabel',
+            'showApprovedPanel',
+        ));
     }
 
     public function studentSearchSuggestions(Request $request): JsonResponse
@@ -330,11 +473,20 @@ class AdminController extends Controller
 
         $alreadyActive = DB::transaction(function () use ($actor, $student, $test): bool {
             $lockedTest = Test::query()->lockForUpdate()->findOrFail($test->id);
+            $enrollment = $lockedTest->academic_term_id === null
+                ? null
+                : $student->studentEnrollments()
+                    ->where('academic_term_id', $lockedTest->academic_term_id)
+                    ->where('course_id', $lockedTest->course_id)
+                    ->first();
+            $studentMajorId = $enrollment === null ? $student->major_id : $enrollment->major_id;
             abort_unless(
                 $student->role === 'student'
                     && $student->course_id !== null
                     && (int) $student->department_id === (int) $lockedTest->department_id
                     && (int) $student->course_id === (int) $lockedTest->course_id
+                    && ($lockedTest->academic_term_id === null || $enrollment !== null)
+                    && ($lockedTest->major_id === null || (int) $lockedTest->major_id === (int) $studentMajorId)
                     && $lockedTest->is_scheduled_exam
                     && $lockedTest->isAvailableAt()
                     && $lockedTest->results()->where('user_id', $student->id)->exists(),
@@ -407,7 +559,10 @@ class AdminController extends Controller
                     ->first();
 
                 if ($activeTerm === null
-                    || ! $activeTerm->courses()->where('courses.id', $student->course_id)->exists()) {
+                    || ! $activeTerm->activeCourses()->where('courses.id', $student->course_id)->exists()
+                    || ! $activeTerm->offersMajorForCourse((int) $student->course_id, $student->major_id === null
+                        ? null
+                        : (int) $student->major_id)) {
                     return null;
                 }
 
@@ -419,6 +574,7 @@ class AdminController extends Controller
                     [
                         'department_id' => $student->department_id,
                         'course_id' => $student->course_id,
+                        'major_id' => $student->major_id,
                         'status' => StudentEnrollment::STATUS_ACTIVE,
                         'enrolled_at' => now(),
                     ],
@@ -430,7 +586,7 @@ class AdminController extends Controller
 
             if ($enrollment === null) {
                 return back()->withErrors([
-                    'student' => 'The student cannot be approved until their program is offered in an active academic term.',
+                    'student' => 'The student cannot be approved until their program and major are offered in an active academic term.',
                 ]);
             }
 
@@ -447,9 +603,13 @@ class AdminController extends Controller
             && $student->course_id !== null
             && $admin->managesCourse((int) $student->course_id)
             && $student->role === 'student') {
-            $student->delete();
+            $wasApproved = $student->status === 'approved';
+            $student->update(['status' => 'rejected']);
 
-            return back()->with('success', 'Student rejected and removed successfully.');
+            return back()->with(
+                'success',
+                $wasApproved ? 'Student access revoked successfully.' : 'Student rejected successfully.',
+            );
         }
 
         return back()->withErrors(['error' => 'Unauthorized action on student record.']);

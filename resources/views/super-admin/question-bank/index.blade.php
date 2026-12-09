@@ -5,16 +5,16 @@
     .admin-bank__hero {
         background:
             radial-gradient(circle at 90% 15%, rgb(255 255 255 / 13%) 0 4.5rem, transparent 4.6rem),
-            linear-gradient(125deg, #102a56 0%, #2948a3 58%, #5143a8 100%);
+            linear-gradient(125deg, #2c070e 0%, #701b2b 58%, #8a2c3d 100%);
         border: 1px solid rgb(255 255 255 / 18%);
         border-radius: 1.15rem;
-        box-shadow: 0 1rem 2rem rgb(35 54 115 / 16%);
+        box-shadow: 0 1rem 2rem rgb(74 14 23 / 16%);
         color: #fff;
         padding: clamp(1.25rem, 3vw, 2rem);
     }
 
     .admin-bank__eyebrow {
-        color: #c7d2fe;
+        color: #f1dce0;
         font-size: .72rem;
         font-weight: 800;
         letter-spacing: .14em;
@@ -23,7 +23,7 @@
 
     .admin-bank__filter-bar,
     .admin-bank__question {
-        background: linear-gradient(145deg, #fff, #f8faff);
+        background: linear-gradient(145deg, #fff, #fff9fa);
         border: 1px solid #e2e8f0;
         border-radius: 1rem;
         box-shadow: 0 .65rem 1.4rem rgb(15 23 42 / 6%);
@@ -31,10 +31,10 @@
 
     .admin-bank__applied-filter {
         align-items: center;
-        background: #eef2ff;
-        border: 1px solid #c7d2fe;
+        background: #fbf3f5;
+        border: 1px solid #f1dce0;
         border-radius: 999px;
-        color: #3730a3;
+        color: #4a0e17;
         display: inline-flex;
         font-size: .82rem;
         font-weight: 700;
@@ -54,7 +54,7 @@
     }
 
     .admin-bank__filter-modal .modal-header {
-        background: linear-gradient(145deg, #f8faff, #eef2ff);
+        background: linear-gradient(145deg, #fff9fa, #fbf3f5);
         border-bottom: 1px solid #e2e8f0;
         padding: 1.35rem 1.5rem;
     }
@@ -71,10 +71,10 @@
 
     .admin-bank__filter-icon {
         align-items: center;
-        background: #e0e7ff;
-        border: 1px solid #c7d2fe;
+        background: #f7ecee;
+        border: 1px solid #f1dce0;
         border-radius: .8rem;
-        color: #4338ca;
+        color: #701b2b;
         display: inline-flex;
         flex: 0 0 2.8rem;
         font-size: 1.15rem;
@@ -94,8 +94,8 @@
     }
 
     .admin-bank__question:hover {
-        border-color: #a5b4fc;
-        box-shadow: 0 1rem 1.6rem rgb(79 70 229 / 10%);
+        border-color: #d9aab4;
+        box-shadow: 0 1rem 1.6rem rgb(112 27 43 / 10%);
         transform: translateY(-2px);
     }
 
@@ -109,10 +109,10 @@
 
     .admin-bank__question-icon {
         align-items: center;
-        background: #eef2ff;
-        border: 1px solid #c7d2fe;
+        background: #fbf3f5;
+        border: 1px solid #f1dce0;
         border-radius: .75rem;
-        color: #4338ca;
+        color: #701b2b;
         display: inline-flex;
         flex: 0 0 2.5rem;
         height: 2.5rem;
@@ -177,9 +177,9 @@
     }
 
     html[data-bs-theme="dark"] .admin-bank__applied-filter {
-        background: #262f57;
-        border-color: #4855a3;
-        color: #c7d2fe;
+        background: #4a0e17;
+        border-color: #701b2b;
+        color: #f1dce0;
     }
 
     html[data-bs-theme="dark"] .admin-bank__filter-modal .modal-header,
@@ -190,9 +190,9 @@
 
     html[data-bs-theme="dark"] .admin-bank__filter-icon,
     html[data-bs-theme="dark"] .admin-bank__question-icon {
-        background: #262f57;
-        border-color: #4855a3;
-        color: #c7d2fe;
+        background: #4a0e17;
+        border-color: #701b2b;
+        color: #f1dce0;
     }
 
     html[data-bs-theme="dark"] .admin-bank__preview-choice {

@@ -579,7 +579,7 @@
                                     </span>
                                 </div>
                                 <h2 class="student-exams__title h4 fw-bold mb-1">{{ $exam->title }}</h2>
-                                <p class="student-exams__program"><i class="bi bi-mortarboard-fill" aria-hidden="true"></i>{{ $exam->course?->name ?? 'Program not specified' }}</p>
+                                <p class="student-exams__program"><i class="bi bi-mortarboard-fill" aria-hidden="true"></i>{{ $exam->course?->name ?? 'Program not specified' }}@if ($exam->major) <span class="ms-1">— {{ $exam->major->name }}</span>@endif</p>
                                 <p class="student-exams__description text-muted mb-3">{{ $exam->description ?: $exam->topic }}</p>
                                 <dl class="student-exams__details small">
                                     <div class="student-exams__detail"><dt><i class="bi bi-calendar-check me-1" aria-hidden="true"></i>Due date</dt><dd>{{ $exam->available_until?->format('M j, Y g:i A') ?? 'No due date' }}</dd></div>
@@ -640,7 +640,7 @@
                                     <span class="student-exams__attempt small text-muted"><i class="bi bi-check2" aria-hidden="true"></i>Attempt submitted</span>
                                 </div>
                                 <h2 class="student-exams__title h4 fw-bold mb-1">{{ $exam->title }}</h2>
-                                <p class="student-exams__program"><i class="bi bi-mortarboard-fill" aria-hidden="true"></i>{{ $exam->course?->name ?? 'Program not specified' }}</p>
+                                <p class="student-exams__program"><i class="bi bi-mortarboard-fill" aria-hidden="true"></i>{{ $exam->course?->name ?? 'Program not specified' }}@if ($exam->major) <span class="ms-1">— {{ $exam->major->name }}</span>@endif</p>
                                 <p class="student-exams__description text-muted mb-3">{{ $exam->description ?: $exam->topic }}</p>
                                 <dl class="student-exams__details small">
                                     <div class="student-exams__detail"><dt><i class="bi bi-calendar-check me-1" aria-hidden="true"></i>Date taken</dt><dd>{{ $completedResult->created_at?->format('M j, Y g:i A') ?? 'Date unavailable' }}</dd></div>
@@ -685,7 +685,7 @@
                                     </span>
                                 </div>
                                 <h2 class="student-exams__title h4 fw-bold mb-1">{{ $exam->title }}</h2>
-                                <p class="student-exams__program"><i class="bi bi-mortarboard-fill" aria-hidden="true"></i>{{ $exam->course?->name ?? 'Program not specified' }}</p>
+                                <p class="student-exams__program"><i class="bi bi-mortarboard-fill" aria-hidden="true"></i>{{ $exam->course?->name ?? 'Program not specified' }}@if ($exam->major) <span class="ms-1">— {{ $exam->major->name }}</span>@endif</p>
                                 <p class="student-exams__description text-muted mb-3">{{ $exam->description ?: $exam->topic }}</p>
                                 <dl class="student-exams__details small">
                                     <div class="student-exams__detail"><dt><i class="bi bi-calendar-x me-1" aria-hidden="true"></i>Deadline</dt><dd>{{ $exam->available_until?->format('M j, Y g:i A') ?? 'No deadline' }}</dd></div>

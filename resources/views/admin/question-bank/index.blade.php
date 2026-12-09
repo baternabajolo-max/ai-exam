@@ -5,10 +5,10 @@
     .faculty-question-bank__hero {
         background:
             radial-gradient(circle at 88% 18%, rgb(255 255 255 / 15%) 0 5.5rem, transparent 5.6rem),
-            linear-gradient(125deg, #102a56 0%, #2948a3 58%, #6953cf 100%);
+            linear-gradient(125deg, #2c070e 0%, #701b2b 58%, #8a2c3d 100%);
         border: 1px solid rgb(255 255 255 / 18%);
         border-radius: 1.5rem;
-        box-shadow: 0 1.25rem 2.5rem rgb(35 54 115 / 20%), inset 0 1px rgb(255 255 255 / 18%);
+        box-shadow: 0 1.25rem 2.5rem rgb(74 14 23 / 20%), inset 0 1px rgb(255 255 255 / 18%);
         color: #fff;
         overflow: hidden;
         padding: clamp(1.5rem, 4vw, 2.75rem);
@@ -21,7 +21,7 @@
         background: rgb(255 255 255 / 13%);
         border: 1px solid rgb(255 255 255 / 25%);
         border-radius: 1.15rem;
-        box-shadow: 0 1rem 2rem rgb(10 22 58 / 22%), inset 0 1px rgb(255 255 255 / 24%);
+        box-shadow: 0 1rem 2rem rgb(44 7 14 / 22%), inset 0 1px rgb(255 255 255 / 24%);
         display: inline-flex;
         flex: 0 0 3.75rem;
         font-size: 1.65rem;
@@ -30,7 +30,7 @@
     }
 
     .faculty-question-bank__eyebrow {
-        color: #c7d2fe;
+        color: #f1dce0;
         font-size: .72rem;
         font-weight: 800;
         letter-spacing: .16em;
@@ -39,7 +39,7 @@
 
     .faculty-question-bank__surface,
     .faculty-question-bank__question {
-        background: linear-gradient(145deg, #fff, #f8faff);
+        background: linear-gradient(145deg, #fff, #fff9fa);
         border: 1px solid #e2e8f0;
         border-radius: 1rem;
         box-shadow: 0 .75rem 1.75rem rgb(15 23 42 / 7%), inset 0 1px #fff;
@@ -55,8 +55,8 @@
     }
 
     .faculty-question-bank__question:hover {
-        border-color: #a5b4fc;
-        box-shadow: 0 1rem 1.75rem rgb(79 70 229 / 12%), inset 0 1px #fff;
+        border-color: #d9aab4;
+        box-shadow: 0 1rem 1.75rem rgb(112 27 43 / 12%), inset 0 1px #fff;
         transform: perspective(900px) translateY(-3px) rotateX(1deg);
     }
 
@@ -71,7 +71,7 @@
     .faculty-question-bank__hero .btn:focus-visible,
     .faculty-question-bank__filter-trigger:focus-visible,
     .faculty-question-bank__add-button:focus-visible {
-        box-shadow: 0 0 0 .25rem rgb(99 102 241 / 25%);
+        box-shadow: 0 0 0 .25rem rgb(112 27 43 / 25%);
         outline: 0;
     }
 
@@ -103,7 +103,7 @@
     }
 
     .faculty-question-bank__topic-card {
-        background: linear-gradient(145deg, #fff, #f8faff);
+        background: linear-gradient(145deg, #fff, #fff9fa);
         border: 1px solid #e2e8f0;
         border-radius: 1rem;
         box-shadow: 0 .65rem 1.4rem rgb(15 23 42 / 6%), inset 0 1px #fff;
@@ -115,8 +115,8 @@
 
     .faculty-question-bank__topic-card:hover,
     .faculty-question-bank__topic-card:focus-within {
-        border-color: #818cf8;
-        box-shadow: 0 1rem 1.8rem rgb(79 70 229 / 13%), inset 0 1px #fff;
+        border-color: #9e4b59;
+        box-shadow: 0 1rem 1.8rem rgb(112 27 43 / 13%), inset 0 1px #fff;
         color: inherit;
         transform: perspective(900px) translateY(-3px) rotateX(1deg);
     }
@@ -133,7 +133,7 @@
     }
 
     .faculty-question-bank__topic-card-link:focus-visible {
-        outline: 3px solid #818cf8;
+        outline: 3px solid #9e4b59;
         outline-offset: -3px;
     }
 
@@ -143,10 +143,10 @@
 
     .faculty-question-bank__topic-icon {
         align-items: center;
-        background: #eef2ff;
-        border: 1px solid #dbe3ff;
+        background: #fbf3f5;
+        border: 1px solid #e6c6cc;
         border-radius: .8rem;
-        color: #4f46e5;
+        color: #701b2b;
         display: inline-flex;
         flex: 0 0 2.75rem;
         font-size: 1.25rem;
@@ -155,9 +155,9 @@
     }
 
     .faculty-question-bank__topic-card--active {
-        background: linear-gradient(145deg, #eef2ff, #fff);
-        border-color: #6366f1;
-        box-shadow: 0 0 0 .2rem rgb(99 102 241 / 13%), 0 .8rem 1.5rem rgb(79 70 229 / 12%);
+        background: linear-gradient(145deg, #fbf3f5, #fff);
+        border-color: #701b2b;
+        box-shadow: 0 0 0 .2rem rgb(112 27 43 / 13%), 0 .8rem 1.5rem rgb(112 27 43 / 12%);
     }
 
     .faculty-question-bank__question-grid {
@@ -231,7 +231,7 @@
     }
 
     .faculty-question-bank__metric-info:focus-visible {
-        box-shadow: 0 0 0 .2rem rgb(99 102 241 / 20%);
+        box-shadow: 0 0 0 .2rem rgb(112 27 43 / 20%);
     }
 
     .faculty-question-bank__preview-letter {
@@ -250,10 +250,10 @@
 
     .faculty-question-bank__question-number {
         align-items: center;
-        background: #eef2ff;
-        border: 1px solid #c7d2fe;
+        background: #fbf3f5;
+        border: 1px solid #f1dce0;
         border-radius: .85rem;
-        color: #4338ca;
+        color: #701b2b;
         display: inline-flex;
         flex: 0 0 2.6rem;
         font-size: .9rem;
@@ -272,12 +272,12 @@
     }
 
     .faculty-question-bank__add-button {
-        box-shadow: 0 .6rem 1.1rem rgb(79 70 229 / 24%);
+        box-shadow: 0 .6rem 1.1rem rgb(112 27 43 / 24%);
         transition: box-shadow .2s ease, transform .2s ease;
     }
 
     .faculty-question-bank__add-button:hover {
-        box-shadow: 0 .9rem 1.5rem rgb(79 70 229 / 32%);
+        box-shadow: 0 .9rem 1.5rem rgb(112 27 43 / 32%);
         transform: translateY(-2px);
     }
 
@@ -335,8 +335,8 @@
 
     .question-bank-modal .form-control:focus,
     .question-bank-modal .form-select:focus {
-        border-color: #818cf8;
-        box-shadow: 0 0 0 .22rem rgb(99 102 241 / 15%);
+        border-color: #9e4b59;
+        box-shadow: 0 0 0 .22rem rgb(112 27 43 / 15%);
     }
 
     .question-bank-modal .modal-footer {
@@ -411,14 +411,14 @@
     }
 
     html[data-bs-theme="dark"] .faculty-question-bank__topic-card--active {
-        background: linear-gradient(145deg, #262f57, #1e293b);
-        border-color: #818cf8;
+        background: linear-gradient(145deg, #4a0e17, #1e293b);
+        border-color: #9e4b59;
     }
 
     html[data-bs-theme="dark"] .faculty-question-bank__question-number {
-        background: #262f57;
-        border-color: #4855a3;
-        color: #c7d2fe;
+        background: #4a0e17;
+        border-color: #701b2b;
+        color: #f1dce0;
     }
 
     html[data-bs-theme="dark"] .faculty-question-bank__preview-question,
@@ -457,7 +457,7 @@
             </div>
         </div>
         @if ($showTopicPage && ! $readOnly)
-            <a href="{{ route('admin.question-bank.index', ['course_id' => $course->id, 'faculty_id' => $selectedFacultyId]) }}" class="btn btn-light rounded-pill px-4">
+            <a href="{{ route('admin.question-bank.index', array_filter(['program_scope' => $selectedProgramScope, 'course_id' => $selectedProgramScope === null ? $course->id : null, 'faculty_id' => $selectedFacultyId])) }}" class="btn btn-light rounded-pill px-4">
                 <i class="bi bi-arrow-left me-1" aria-hidden="true"></i> Back to Topics
             </a>
         @elseif ($showTopicPage)
@@ -499,21 +499,22 @@
                     @else
                         <div>
                             <span class="faculty-question-bank__eyebrow text-primary">Your collection</span>
-                            <h2 class="h5 fw-bold mb-1">Filter by program and faculty</h2>
-                            <p class="small text-muted mb-0">Browse shared folders and manage your own questions.</p>
+                            <h2 class="h5 fw-bold mb-1">Filter by program and major</h2>
+                            <p class="small text-muted mb-0">Browse shared folders and manage questions for each program scope.</p>
                         </div>
                         <form method="GET" action="{{ route('admin.question-bank.index') }}" class="d-flex flex-wrap align-items-center gap-2 faculty-question-bank__filter">
-                            <label class="visually-hidden" for="faculty-question-course">Program filter</label>
-                            <select class="form-select form-select-lg" id="faculty-question-course" name="course_id" onchange="this.form.submit()">
+                            <label class="visually-hidden" for="faculty-question-course">Program and major filter</label>
+                            <select class="form-select form-select-lg" id="faculty-question-course" name="program_scope" onchange="this.form.submit()">
                                 <option value="">All my programs</option>
-                                @foreach($courses as $availableCourse)
-                                    <option value="{{ $availableCourse->id }}" @selected($selectedCourseId === $availableCourse->id)>{{ $availableCourse->name }}</option>
+                                @foreach($programOptions as $programOption)
+                                    @if($programOption['scope'] !== 'all')
+                                    <option value="{{ $programOption['value'] }}" @selected($selectedProgramScope === $programOption['value'])>{{ $programOption['label'] }}</option>
+                                    @endif
                                 @endforeach
                             </select>
-                                                        </select>
                             @if ($course !== null)
                                 <button class="btn btn-primary btn-lg rounded-pill px-4 faculty-question-bank__add-button ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#createTopicModal">
-                                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Create Topic
+                                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Create Bank
                                 </button>
                             @endif
                             <noscript><button class="btn btn-outline-primary" type="submit">Apply filter</button></noscript>
@@ -626,7 +627,7 @@
                             class="faculty-question-bank__topic-card faculty-question-bank__topic-card-link"
                             href="{{ $readOnly
                                 ? route('super-admin.question-bank.index', ['department_id' => $selectedDepartmentId, 'course_id' => $course->id, 'faculty_id' => $selectedFacultyId, 'topic_id' => $topic->id])
-                                : route('admin.question-bank.topics.show', array_filter(['topic' => $topic, 'faculty_id' => $selectedFacultyId])) }}"
+                                : route('admin.question-bank.topics.show', array_filter(['topic' => $topic, 'faculty_id' => $selectedFacultyId, 'program_scope' => $selectedProgramScope])) }}"
                             aria-label="Open {{ $topic->name }} topic folder"
                         >
                             <span class="d-flex align-items-center justify-content-between gap-3">
@@ -666,11 +667,14 @@
                     <form action="{{ route('admin.question-bank.topics.store') }}" method="POST">
                         @csrf
                         <input type="hidden" name="course_id" value="{{ $course->id }}">
+                        @if ($selectedProgramScope !== null)
+                            <input type="hidden" name="program_scope" value="{{ $selectedProgramScope }}">
+                        @endif
                         <input type="hidden" name="form_context" value="topic">
                         <div class="modal-header px-4 pt-4">
                             <div>
-                                <span class="faculty-question-bank__eyebrow text-primary">{{ $course->name }}</span>
-                                <h2 class="modal-title h4 fw-bold mt-1 mb-0" id="create-topic-heading">Create Topic</h2>
+                                <span class="faculty-question-bank__eyebrow text-primary">{{ $selectedProgramLabel ?? $course->name }}</span>
+                                <h2 class="modal-title h4 fw-bold mt-1 mb-0" id="create-topic-heading">Create Bank</h2>
                             </div>
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
@@ -705,7 +709,7 @@
                 <i class="bi bi-folder2-open faculty-question-bank__topic-icon" aria-hidden="true"></i>
                 <div>
                     <span class="faculty-question-bank__eyebrow text-primary">
-                        {{ $course->name }} · Shared folder
+                        {{ $selectedProgramLabel ?? $course->name }} · Shared topic folder
                         @if ($selectedTopic->createdBy)
                             · Created by {{ $selectedTopic->createdBy->name }}
                         @endif
@@ -751,13 +755,17 @@
                     <form action="{{ route('admin.question-bank.store') }}" method="POST" enctype="multipart/form-data">
                         @csrf
                         <input type="hidden" name="course_id" value="{{ $course->id }}">
+                        <input type="hidden" name="major_id" value="{{ $selectedMajorId }}">
+                        @if ($selectedProgramScope !== null)
+                            <input type="hidden" name="program_scope" value="{{ $selectedProgramScope }}">
+                        @endif
                         <input type="hidden" name="topic_id" value="{{ $selectedTopic->id }}">
                         <input type="hidden" name="form_context" value="create">
                         <div class="modal-header px-4 pt-4">
                             <div>
                                 <span class="faculty-question-bank__eyebrow text-primary">New bank item</span>
                                 <h2 class="modal-title h4 fw-bold mt-1 mb-1" id="create-question-heading">Create a question</h2>
-                                <p class="small text-muted mb-0"><strong>{{ $course->name }}</strong> · <span class="badge rounded-pill text-bg-primary">{{ $selectedTopic->name }}</span></p>
+                                <p class="small text-muted mb-0"><strong>{{ $selectedProgramLabel ?? $course->name }}</strong> · <span class="badge rounded-pill text-bg-primary">{{ $selectedTopic->name }}</span></p>
                             </div>
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
@@ -823,9 +831,9 @@
                 </h2>
                 <p class="small text-muted mb-0">
                     @if ($selectedFaculty !== null)
-                        Showing questions added by {{ $selectedFaculty->name }} in {{ $course->name }}.
+                        Showing questions added by {{ $selectedFaculty->name }} in {{ $selectedProgramLabel ?? $course->name }}.
                     @else
-                        {{ $readOnly ? 'Questions are shared across Faculty in this program. Disabled questions cannot be added to future exams.' : 'Questions are shared across Faculty in this program. You can edit or remove only questions you created.' }}
+                        {{ $readOnly ? 'Questions are shared across Faculty in this program. Disabled questions cannot be added to future exams.' : 'Questions are shared across Faculty in this program scope. You can edit or remove only questions you created.' }}
                     @endif
                 </p>
             </div>
@@ -858,6 +866,7 @@
                                             'faculty_id' => $selectedFacultyId,
                                             'topic_id' => $readOnly ? $selectedTopic->id : null,
                                             'topic' => $readOnly ? null : $selectedTopic->id,
+                                            'program_scope' => $readOnly ? null : $selectedProgramScope,
                                             'health' => $selectedHealth === 'all' ? null : $selectedHealth,
                                         ])
                                     ) }}"
@@ -875,6 +884,7 @@
                                                 'faculty_id' => $selectedFacultyId,
                                                 'topic_id' => $readOnly ? $selectedTopic->id : null,
                                                 'topic' => $readOnly ? null : $selectedTopic->id,
+                                                'program_scope' => $readOnly ? null : $selectedProgramScope,
                                                 'difficulty' => $value,
                                                 'health' => $selectedHealth === 'all' ? null : $selectedHealth,
                                             ])
@@ -927,6 +937,7 @@
                                                 'faculty_id' => $selectedFacultyId,
                                                 'topic_id' => $readOnly ? $selectedTopic->id : null,
                                                 'topic' => $readOnly ? null : $selectedTopic->id,
+                                                'program_scope' => $readOnly ? null : $selectedProgramScope,
                                                 'difficulty' => $selectedDifficulty,
                                                 'health' => $healthValue === 'all' ? null : $healthValue,
                                             ])
@@ -936,10 +947,12 @@
                             @endforeach
                         </ul>
                     </div>
-                    @if (! $readOnly)
+                    @if (! $readOnly && $selectedScopeKind !== 'all')
                         <button class="btn btn-primary rounded-pill px-4 faculty-question-bank__add-button" type="button" data-bs-toggle="modal" data-bs-target="#createQuestionModal">
                             <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Create Question
                         </button>
+                    @elseif (! $readOnly)
+                        <span class="small text-muted">Choose a major or shared scope to add questions.</span>
                     @endif
                 @endif
             </div>
@@ -1127,7 +1140,7 @@
                                 </div>
                                 <div class="col">
                                     <section class="faculty-question-bank__metric-card h-100">
-                                        <div class="faculty-question-bank__metric-heading d-flex justify-content-between gap-2 mb-2">
+                                         <div class="faculty-question-bank__metric-heading d-flex justify-content-between gap-2 mb-2">
                                             <h3 class="small fw-semibold mb-0">Exam Reuse &amp; Exposure</h3>
                                             <button
                                                 class="faculty-question-bank__metric-info"
@@ -1229,10 +1242,17 @@
             <div class="modal fade" id="editQuestionModal{{ $item->id }}" tabindex="-1" aria-labelledby="editQuestionModalLabel{{ $item->id }}" aria-hidden="true">
                             <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable question-bank-modal-dialog">
                                 <div class="modal-content question-bank-modal border-0 shadow-lg rounded-4">
+                                    @php
+                                        $editProgramScope = $item->major_id !== null
+                                            ? $item->course_id.':'.$item->major_id
+                                            : ($course->majors->isNotEmpty() ? $item->course_id.':shared' : (string) $item->course_id);
+                                    @endphp
                                     <form action="{{ route('admin.question-bank.update', $item) }}" method="POST" enctype="multipart/form-data">
                                         @csrf
                                         @method('PUT')
                                         <input type="hidden" name="course_id" value="{{ $item->course_id }}">
+                                        <input type="hidden" name="major_id" value="{{ $item->major_id }}">
+                                        <input type="hidden" name="program_scope" value="{{ $editProgramScope }}">
                                         <input type="hidden" name="topic_id" value="{{ $item->topic_id }}">
                                         <input type="hidden" name="form_context" value="edit-{{ $item->id }}">
                                         <div class="modal-header">

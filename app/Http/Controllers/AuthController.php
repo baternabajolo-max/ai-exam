@@ -59,6 +59,10 @@ class AuthController extends Controller
                     ])->onlyInput('email');
                 }
 
+                if ($user->must_change_password) {
+                    return redirect()->route('student.password.change');
+                }
+
                 return redirect()->route('student.dashboard');
             }
 

@@ -17,6 +17,12 @@
                 <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Analytics
             </a>
         </header>
+        @if($errors->has('major'))
+            <div class="alert alert-danger" role="alert">{{ $errors->first('major') }}</div>
+        @endif
+        @if($errors->has('major_names'))
+            <div class="alert alert-danger" role="alert">{{ $errors->first('major_names') }}</div>
+        @endif
 
         <section class="college-create-panel mb-4" aria-labelledby="create-college-title">
             <div class="college-create-copy">
@@ -49,7 +55,6 @@
                         <div class="college-card-header">
                             <span class="college-card-icon"><i class="bi bi-buildings" aria-hidden="true"></i></span>
                             <div class="college-card-title">
-                                <span class="college-card-code">{{ $department->code }}</span>
                                 <h3>{{ $department->name }}</h3>
                                 <p>{{ $department->courses->count() }} {{ \Illuminate\Support\Str::plural('course', $department->courses->count()) }} <span aria-hidden="true">·</span> {{ $department->users_count ?? 0 }} accounts</p>
                             </div>
@@ -138,6 +143,47 @@
                                     <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete {{ $course->name }}"><i class="bi bi-trash" aria-hidden="true"></i></button>
                                 </form>
                             </div>
+                            <details class="mt-2 mb-3">
+                                <summary class="small fw-semibold text-primary">
+                                    Manage majors <span class="badge text-bg-light border" data-major-count>{{ $course->majors->count() }}</span>
+                                </summary>
+                                <div class="border rounded-3 bg-body-tertiary p-3 mt-2" data-major-management>
+                                    <p class="small text-secondary mb-2">Majors belong to this program. Type a name and a comma to add it, then save when finished.</p>
+                                    <div class="major-tag-list mb-2" data-major-list aria-label="Majors for {{ $course->name }}">
+                                    @forelse($course->majors as $major)
+                                        @php
+                                            $majorHasRecords = $major->users_count > 0
+                                                || $major->student_enrollments_count > 0
+                                                || $major->modules_count > 0
+                                                || $major->tests_count > 0
+                                                || $major->reviewers_count > 0;
+                                        @endphp
+                                        <span class="major-tag" data-major-chip data-major-name="{{ $major->name }}">
+                                            <span>{{ $major->name }}</span>
+                                            @if($majorHasRecords)
+                                                <span class="major-in-use" title="Student or academic records depend on this major">In use</span>
+                                            @else
+                                                <button type="button" class="major-tag-remove" data-major-remove-url="{{ route('super-admin.majors.destroy', $major) }}" aria-label="Remove {{ $major->name }} major" title="Remove {{ $major->name }}">
+                                                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                                                </button>
+                                            @endif
+                                        </span>
+                                    @empty
+                                        <p class="small text-muted mb-0" data-major-empty>No majors have been defined for this program.</p>
+                                    @endforelse
+                                    </div>
+                                    <form action="{{ route('super-admin.courses.majors.store', $course) }}" method="POST" class="major-manager-form mt-3" data-major-form>
+                                        @csrf
+                                        <div class="major-input-group">
+                                            <div class="major-pending-list" data-major-pending-list aria-live="polite"></div>
+                                            <label class="visually-hidden" for="major-name-{{ $course->id }}">Major name</label>
+                                            <input id="major-name-{{ $course->id }}" type="text" class="form-control form-control-sm" data-major-entry placeholder="e.g. Mathematics, Science" maxlength="255" autocomplete="off">
+                                        </div>
+                                        <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap" data-major-save>Save</button>
+                                    </form>
+                                    <p class="small mt-2 mb-0" data-major-feedback role="status" aria-live="polite"></p>
+                                </div>
+                            </details>
                         @empty
                             <p class="college-no-courses">No courses have been added to this college.</p>
                         @endforelse
@@ -171,4 +217,7 @@
     </div>
 @endforeach
 
+@push('scripts')
+<script src="{{ asset('js/super-admin/college-settings.js') }}"></script>
+@endpush
 @endsection

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AcademicTerm;
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Major;
 use App\Models\Question;
 use App\Models\QuestionBankItem;
 use App\Models\Test;
@@ -28,18 +29,21 @@ class TestController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        $request->validate([
+        $validated = $request->validate([
             'view_all' => ['sometimes', 'boolean'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'course_id' => ['nullable', 'integer', 'exists:courses,id'],
+            'major_id' => ['nullable', 'regex:/^(none|[1-9][0-9]*)$/'],
         ]);
         $showAll = $request->boolean('view_all');
         $groupByCollege = $user->role === 'super-admin';
         $facultyCourses = collect();
         $departments = collect();
         $filterCourses = collect();
+        $filterMajors = collect();
         $selectedDepartmentId = null;
         $selectedCourseId = null;
+        $selectedMajorId = $validated['major_id'] ?? null;
         if ($groupByCollege) {
             $departments = Department::query()
                 ->orderBy('name')
@@ -72,6 +76,22 @@ class TestController extends Controller
                 abort_unless($facultyCourses->contains('id', $selectedCourseId), 404);
             }
         }
+        abort_if($selectedMajorId !== null && $selectedCourseId === null, 404);
+        $majorCourseIds = $groupByCollege
+            ? $filterCourses->pluck('id')
+            : $facultyCourses->pluck('id');
+        $filterMajors = Major::query()
+            ->whereIn('course_id', $majorCourseIds)
+            ->with('course:id,name')
+            ->orderBy('name')
+            ->get(['id', 'course_id', 'name']);
+        abort_if(
+            $selectedMajorId !== null
+                && $selectedMajorId !== 'none'
+                && ! $filterMajors->contains(fn (Major $major): bool => $major->id === (int) $selectedMajorId
+                    && $major->course_id === $selectedCourseId),
+            404,
+        );
         $testsQuery = Test::query()
             ->where('is_scheduled_exam', true)
             ->where(fn ($query) => $query
@@ -80,6 +100,9 @@ class TestController extends Controller
             ->when($groupByCollege && $selectedDepartmentId !== null, fn ($query) => $query
                 ->where('department_id', $selectedDepartmentId))
             ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId))
+            ->when($selectedMajorId === 'none', fn ($query) => $query->whereNull('major_id'))
+            ->when(is_string($selectedMajorId) && ctype_digit($selectedMajorId), fn ($query) => $query
+                ->where('major_id', (int) $selectedMajorId))
             ->when($user->role === 'admin', fn ($query) => $query
                 ->whereIn('course_id', $facultyCourses->pluck('id'))
                 ->where(fn ($query) => $query
@@ -96,6 +119,7 @@ class TestController extends Controller
         $tests = $testsQuery
             ->with([
                 'course:id,name',
+                'major:id,name',
                 'creator:id,name',
                 'questions:id,test_id,question_bank_item_id,question,options,correct_answer,topic,image_path,difficulty',
                 'questions.questionBankItem.author:id,name',
@@ -113,6 +137,8 @@ class TestController extends Controller
             'selectedDepartmentId',
             'facultyCourses',
             'selectedCourseId',
+            'filterMajors',
+            'selectedMajorId',
         ));
     }
 
@@ -181,6 +207,7 @@ class TestController extends Controller
                 ->where('is_active', true)
                 ->with([
                     'course:id,name,department_id',
+                    'major:id,name',
                     'author:id,name',
                     'subtopic:id,title',
                     'topicRecord:id,name',
@@ -189,6 +216,12 @@ class TestController extends Controller
                 ->orderBy('id')
                 ->get()
             : collect();
+        $majors = $selectedCourseId === null
+            ? collect()
+            : Major::query()
+                ->where('course_id', $selectedCourseId)
+                ->orderBy('name')
+                ->get(['id', 'course_id', 'name']);
         $questionBankTopics = $questionBankItems
             ->groupBy(static function (QuestionBankItem $item): string {
                 $topicName = trim((string) ($item->topicRecord?->name ?? $item->topic ?? 'General'));
@@ -231,6 +264,7 @@ class TestController extends Controller
             'hardCount',
             'selectedCourseId',
             'selectedDepartmentId',
+            'majors',
         ));
     }
 
@@ -241,6 +275,7 @@ class TestController extends Controller
 
         $validationRules = [
             'course_id' => ['required', 'integer', 'exists:courses,id'],
+            'major_id' => ['nullable', 'integer', 'exists:majors,id'],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'available_from' => ['required', 'date'],
@@ -252,6 +287,13 @@ class TestController extends Controller
         $validated = $request->validate($validationRules);
 
         $course = Course::query()->findOrFail($validated['course_id']);
+        $majorId = null;
+        if (isset($validated['major_id'])) {
+            $majorId = $course->majors()
+                ->whereKey($validated['major_id'])
+                ->firstOrFail()
+                ->id;
+        }
         abort_if(
             $creator->role === 'admin' && ! $this->facultyCanUseCourse($creator, $course->id),
             404,
@@ -265,7 +307,7 @@ class TestController extends Controller
         $termSetupExists = $creator->role === 'admin'
             && AcademicTerm::query()->where('department_id', $course->department_id)->exists();
         if ($creator->role === 'admin' && $termSetupExists
-            && ($activeTerm === null || ! $activeTerm->courses()->where('courses.id', $course->id)->exists())) {
+            && ($activeTerm === null || ! $activeTerm->activeCourses()->where('courses.id', $course->id)->exists())) {
             throw ValidationException::withMessages([
                 'course_id' => 'This program must be offered in an active academic term before an examination can be created.',
             ]);
@@ -273,6 +315,12 @@ class TestController extends Controller
         $items = QuestionBankItem::query()
             ->where('course_id', $course->id)
             ->whereIn('id', $validated['question_bank_item_ids'])
+            ->where(function ($query) use ($majorId): void {
+                $query->whereNull('major_id');
+                if ($majorId !== null) {
+                    $query->orWhere('major_id', $majorId);
+                }
+            })
             ->with('topicRecord:id,name')
             ->get();
         if ($items->count() !== count($validated['question_bank_item_ids'])) {
@@ -300,7 +348,7 @@ class TestController extends Controller
             : null;
 
         $isFacultyRequest = $creator->role === 'admin';
-        $test = DB::transaction(function () use ($creator, $course, $activeTerm, $validated, $items, $topicLabel, $startsAt, $closesAt, $isFacultyRequest): Test {
+        $test = DB::transaction(function () use ($creator, $course, $majorId, $activeTerm, $validated, $items, $topicLabel, $startsAt, $closesAt, $isFacultyRequest): Test {
             $test = Test::create([
                 'title' => $validated['title'],
                 'description' => $validated['description'] ?? null,
@@ -309,6 +357,7 @@ class TestController extends Controller
                 'duration_minutes' => (int) $validated['time_limit'],
                 'department_id' => $course->department_id,
                 'course_id' => $course->id,
+                'major_id' => $majorId,
                 'academic_term_id' => $activeTerm?->id,
                 'created_by' => $creator->id,
                 'question_type' => 'multiple_choice',
@@ -366,6 +415,15 @@ class TestController extends Controller
         $currentQuestionBankItemIds = $test->questions->pluck('question_bank_item_id')->filter()->all();
         $questionBankItems = QuestionBankItem::query()
             ->where('course_id', $test->course_id)
+            ->where(function ($query) use ($test, $currentQuestionBankItemIds): void {
+                $query->whereNull('major_id');
+                if ($test->major_id !== null) {
+                    $query->orWhere('major_id', $test->major_id);
+                }
+                if ($currentQuestionBankItemIds !== []) {
+                    $query->orWhereIn('id', $currentQuestionBankItemIds);
+                }
+            })
             ->where(function ($query) use ($currentQuestionBankItemIds): void {
                 $query->where('is_active', true)
                     ->orWhereIn('id', $currentQuestionBankItemIds);
@@ -402,19 +460,28 @@ class TestController extends Controller
                 ->withInput();
         }
 
-        $itemsById = QuestionBankItem::query()
-            ->where('course_id', $test->course_id)
-            ->whereIn('id', $validated['question_bank_item_ids'])
-            ->get()
-            ->keyBy('id');
-        if ($itemsById->count() !== count($validated['question_bank_item_ids'])) {
-            abort(404);
-        }
         $currentQuestionBankItemIds = $test->questions()
             ->whereNotNull('question_bank_item_id')
             ->pluck('question_bank_item_id')
             ->map(static fn (int|string $itemId): int => (int) $itemId)
             ->all();
+        $itemsById = QuestionBankItem::query()
+            ->where('course_id', $test->course_id)
+            ->whereIn('id', $validated['question_bank_item_ids'])
+            ->where(function ($query) use ($test, $currentQuestionBankItemIds): void {
+                $query->whereNull('major_id');
+                if ($test->major_id !== null) {
+                    $query->orWhere('major_id', $test->major_id);
+                }
+                if ($currentQuestionBankItemIds !== []) {
+                    $query->orWhereIn('id', $currentQuestionBankItemIds);
+                }
+            })
+            ->get()
+            ->keyBy('id');
+        if ($itemsById->count() !== count($validated['question_bank_item_ids'])) {
+            abort(404);
+        }
         $disabledItems = $itemsById->filter(
             fn (QuestionBankItem $item): bool => ! $item->is_active
                 && ! in_array($item->id, $currentQuestionBankItemIds, true),
@@ -557,19 +624,32 @@ class TestController extends Controller
 
     public function destroy(Request $request, Test $test): RedirectResponse
     {
-        $this->authorizeExamModification($request, $test);
-
-        if ($test->results()->exists()) {
-            return back()->withErrors([
-                'exam' => 'This examination has student results and cannot be deleted.',
-            ]);
-        }
+        $this->authorizeExamDeletion($request, $test);
 
         $test->delete();
 
         $indexRoute = $request->user()->role === 'admin' ? 'admin.tests.index' : 'super-admin.tests.index';
 
         return redirect()->route($indexRoute)->with('success', 'Scheduled examination deleted.');
+    }
+
+    private function authorizeExamDeletion(Request $request, Test $test): void
+    {
+        $user = $request->user();
+        abort_unless($test->is_scheduled_exam, 404);
+
+        if ($user->role === 'super-admin') {
+            return;
+        }
+
+        abort_unless(
+            $user->role === 'admin'
+                && (int) $test->created_by === (int) $user->id
+                && $test->course_id !== null
+                && (int) $test->department_id === (int) $user->department_id
+                && $this->facultyCanUseCourse($user, (int) $test->course_id),
+            404,
+        );
     }
 
     private function authorizeExamModification(Request $request, Test $test): void

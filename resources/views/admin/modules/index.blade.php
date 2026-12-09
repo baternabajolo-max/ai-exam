@@ -204,7 +204,7 @@
             @endif
         </div>
         <div class="d-flex flex-wrap gap-2">
-            @if($courses->count() >= 2)
+            @if(count($programOptions) > 1)
                 <div class="dropdown">
                     <button class="btn btn-light border fw-semibold px-4 py-2.5 rounded-pill d-inline-flex align-items-center gap-2"
                             type="button"
@@ -212,7 +212,7 @@
                             data-bs-toggle="dropdown"
                             aria-expanded="false">
                         <i class="bi bi-journal-bookmark"></i>
-                        <span>{{ $selectedCourseId ? $courses->firstWhere('id', $selectedCourseId)?->name : 'Choose Program' }}</span>
+                        <span>{{ $selectedProgramLabel ?? 'Choose Program' }}</span>
                         <i class="bi bi-chevron-down small"></i>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end shadow" aria-labelledby="chooseCourseDropdown">
@@ -223,17 +223,19 @@
                                     'status' => $moduleStatus,
                                ])) }}">All programs</a>
                         </li>
-                        @foreach($courses as $course)
+                        @foreach($programOptions as $programOption)
+                            @if($programOption['scope'] !== 'all')
                             <li>
-                                <a class="dropdown-item {{ $selectedCourseId === $course->id ? 'active' : '' }}"
+                                <a class="dropdown-item {{ $selectedProgramScope === $programOption['value'] ? 'active' : '' }}"
                                    href="{{ route('admin.modules.index', array_filter([
-                                        'course_id' => $course->id,
+                                        'program_scope' => $programOption['value'],
                                         'academic_term_id' => $selectedAcademicTermId,
                                         'status' => $moduleStatus,
                                    ])) }}">
-                                    {{ $course->name }}
+                                    {{ $programOption['label'] }}
                                 </a>
                             </li>
+                            @endif
                         @endforeach
                     </ul>
                 </div>
@@ -248,8 +250,8 @@
     </div>
 
     <form method="GET" action="{{ route('admin.modules.index') }}" class="row g-2 align-items-end mb-4">
-        @if($selectedCourseId !== null)
-            <input type="hidden" name="course_id" value="{{ $selectedCourseId }}">
+        @if($selectedProgramScope !== null)
+            <input type="hidden" name="program_scope" value="{{ $selectedProgramScope }}">
         @endif
         <div class="col-sm-5 col-lg-4">
             <label for="moduleAcademicTerm" class="form-label small fw-semibold mb-1">Academic term</label>
@@ -319,7 +321,7 @@
 
                 <div class="d-flex align-items-center justify-content-between gap-2 px-4 pb-4">
                     <span class="badge rounded-pill {{ $module->course_id ? 'text-bg-primary' : 'text-bg-secondary' }}">
-                        {{ $module->course?->name ?? 'Program not assigned' }}
+                        {{ $module->course?->name ?? 'Program not assigned' }}{{ $module->major ? ' — '.$module->major->name : '' }}
                     </span>
                     @if($module->academicTerm)
                         <span class="small text-secondary">{{ $module->academicTerm->academic_year }}</span>
@@ -396,13 +398,19 @@
                         </div>
 
                         <div class="mb-3">
-                            <label for="newModuleCourse" class="form-label fw-bold small text-slate-700">Academic program</label>
-                            <select id="newModuleCourse" name="course_id" class="form-select bg-light border-0 py-2.5 rounded-3" required>
-                                <option value="">Choose a program</option>
-                                @foreach($courses as $course)
-                                    <option value="{{ $course->id }}" @selected((int) old('course_id', $selectedCourseId) === $course->id)>{{ $course->name }}</option>
+                            <label for="newModuleProgramScope" class="form-label fw-bold small text-slate-700">Program and major</label>
+                            <select id="newModuleProgramScope" name="program_scope" class="form-select bg-light border-0 py-2.5 rounded-3" required>
+                                <option value="">Choose a program scope</option>
+                                @foreach($programOptions as $programOption)
+                                    @if($programOption['scope'] !== 'all')
+                                        <option
+                                            value="{{ $programOption['value'] }}"
+                                            @selected(old('program_scope', $selectedScopeKind === 'all' ? '' : $selectedProgramScope) === $programOption['value'])
+                                        >{{ $programOption['label'] }}</option>
+                                    @endif
                                 @endforeach
                             </select>
+                            @error('program_scope')<small class="text-danger">{{ $message }}</small>@enderror
                         </div>
 
                         <div class="mb-3">

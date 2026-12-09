@@ -124,7 +124,7 @@
             padding: .5rem 1rem;
             border: 0;
             border-radius: .4rem;
-            background: #2563eb;
+            background: #701b2b;
             color: #fff;
             font: inherit;
             cursor: pointer;

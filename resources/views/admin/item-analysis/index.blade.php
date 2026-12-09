@@ -5,16 +5,16 @@
     .faculty-analysis__hero {
         background:
             radial-gradient(circle at 90% 15%, rgb(255 255 255 / 13%) 0 4.5rem, transparent 4.6rem),
-            linear-gradient(125deg, #102a56 0%, #2948a3 58%, #5143a8 100%);
+            linear-gradient(125deg, #2c070e 0%, #701b2b 58%, #8a2c3d 100%);
         border: 1px solid rgb(255 255 255 / 18%);
         border-radius: 1.15rem;
-        box-shadow: 0 1rem 2rem rgb(35 54 115 / 16%);
+        box-shadow: 0 1rem 2rem rgb(74 14 23 / 16%);
         color: #fff;
         padding: clamp(1.25rem, 3vw, 2rem);
     }
 
     .faculty-analysis__eyebrow {
-        color: #c7d2fe;
+        color: #f1dce0;
         font-size: .72rem;
         font-weight: 800;
         letter-spacing: .14em;
@@ -31,10 +31,10 @@
     }
 
     .faculty-analysis__applied-filter {
-        background: #eef2ff;
-        border: 1px solid #c7d2fe;
+        background: #fbf3f5;
+        border: 1px solid #f1dce0;
         border-radius: 999px;
-        color: #3730a3;
+        color: #4a0e17;
         display: inline-flex;
         font-size: .82rem;
         font-weight: 700;
@@ -54,7 +54,7 @@
     }
 
     .faculty-analysis__modal .modal-header {
-        background: linear-gradient(145deg, #f8faff, #eef2ff);
+        background: linear-gradient(145deg, #fff9fa, #fbf3f5);
         border-bottom: 1px solid #e2e8f0;
         padding: 1.35rem 1.5rem;
     }
@@ -100,9 +100,9 @@
     .faculty-analysis__question-eyebrow {
         align-items: center;
         background: #eaf2ff;
-        border: 1px solid #d7e6ff;
+        border: 1px solid #e6c6cc;
         border-radius: 999px;
-        color: #1762c4;
+        color: #701b2b;
         display: inline-flex;
         font-size: .64rem;
         gap: .35rem;
@@ -143,9 +143,9 @@
     .faculty-analysis__answer-key {
         align-items: flex-start;
         background: linear-gradient(145deg, #e9f0ff, #dfeaff);
-        border: 1px solid #d3e2ff;
+        border: 1px solid #e6c6cc;
         border-radius: .8rem;
-        color: #183b78;
+        color: #4a0e17;
         display: flex;
         gap: .55rem;
         height: 100%;
@@ -170,7 +170,7 @@
     }
 
     .faculty-analysis__answer-key-value {
-        color: #1e376d;
+        color: #2c070e;
         font-size: .82rem;
         font-weight: 750;
     }
@@ -310,9 +310,9 @@
 
     .faculty-analysis__student-avatar {
         align-items: center;
-        background: #dbeafe;
+        background: #f3e2e5;
         border-radius: 50%;
-        color: #1d4ed8;
+        color: #4a0e17;
         display: inline-flex;
         flex: 0 0 1.65rem;
         font-size: .75rem;
@@ -384,9 +384,9 @@
     .faculty-analysis__question-bank-link {
         align-items: center;
         background: #eaf2ff;
-        border: 1px solid #d7e6ff;
+        border: 1px solid #e6c6cc;
         border-radius: .55rem;
-        color: #075be0;
+        color: #8a2c3d;
         display: flex;
         font-size: .78rem;
         gap: .45rem;
@@ -398,22 +398,22 @@
 
     .faculty-analysis__question-bank-link:hover,
     .faculty-analysis__question-bank-link:focus-visible {
-        background: #dceaff;
-        border-color: #b8d2ff;
-        color: #0649b5;
+        background: #f7ecee;
+        border-color: #f1dce0;
+        color: #701b2b;
     }
 
     .faculty-analysis__question-bank-link:focus-visible {
-        outline: 2px solid #4f83ef;
+        outline: 2px solid #8a2c3d;
         outline-offset: 2px;
     }
 
     .faculty-analysis__filter-icon {
         align-items: center;
-        background: #e0e7ff;
-        border: 1px solid #c7d2fe;
+        background: #f7ecee;
+        border: 1px solid #f1dce0;
         border-radius: .8rem;
-        color: #4338ca;
+        color: #701b2b;
         display: inline-flex;
         flex: 0 0 2.8rem;
         font-size: 1.15rem;
@@ -535,9 +535,9 @@
 
     .faculty-analysis__no-responses-icon {
         align-items: center;
-        background: #e0e7ff;
+        background: #f7ecee;
         border-radius: .75rem;
-        color: #4338ca;
+        color: #701b2b;
         display: inline-flex;
         flex: 0 0 2.5rem;
         height: 2.5rem;
@@ -633,12 +633,12 @@
 
     .analysis-response-choice:hover,
     .analysis-response-choice[aria-pressed="true"] {
-        background: #eef2ff;
-        color: #3730a3;
+        background: #fbf3f5;
+        color: #4a0e17;
     }
 
     .analysis-response-choice:focus-visible {
-        outline: 2px solid #6366f1;
+        outline: 2px solid #701b2b;
         outline-offset: 2px;
     }
 
@@ -691,17 +691,17 @@
 
     .faculty-analysis__response-filter-card:hover,
     .faculty-analysis__response-filter-card:focus-visible {
-        box-shadow: 0 0 0 .15rem rgb(99 102 241 / 14%);
+        box-shadow: 0 0 0 .15rem rgb(112 27 43 / 14%);
     }
 
     .faculty-analysis__response-filter-card:focus-visible {
-        outline: 2px solid #6366f1;
+        outline: 2px solid #701b2b;
         outline-offset: 2px;
     }
 
     .faculty-analysis__response-filter-card[aria-pressed="true"][data-faculty-result-filter="all"] {
-        background: #1768f5;
-        border-color: #1768f5;
+        background: #8a2c3d;
+        border-color: #8a2c3d;
         color: #fff;
     }
 
@@ -762,10 +762,10 @@
     }
 
     .faculty-analysis__insight {
-        background: #eef2ff;
-        border: 1px solid #c7d2fe;
+        background: #fbf3f5;
+        border: 1px solid #f1dce0;
         border-radius: 999px;
-        color: #3730a3;
+        color: #4a0e17;
         cursor: pointer;
         font-size: .75rem;
         font-weight: 700;
@@ -776,8 +776,8 @@
 
     .faculty-analysis__insight:hover,
     .faculty-analysis__insight:focus-visible {
-        background: #e0e7ff;
-        box-shadow: 0 0 0 .2rem rgb(99 102 241 / 18%);
+        background: #f7ecee;
+        box-shadow: 0 0 0 .2rem rgb(112 27 43 / 18%);
     }
 
     .faculty-analysis__empty {
@@ -888,9 +888,9 @@
 
     html[data-bs-theme="dark"] .faculty-analysis__applied-filter,
     html[data-bs-theme="dark"] .faculty-analysis__filter-icon {
-        background: #262f57;
-        border-color: #4855a3;
-        color: #c7d2fe;
+        background: #4a0e17;
+        border-color: #701b2b;
+        color: #f1dce0;
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__exam-options {
@@ -914,8 +914,8 @@
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__question-eyebrow {
-        background: #1e3a5f;
-        border-color: #365b89;
+        background: #2c070e;
+        border-color: #4a0e17;
         color: #bfdbfe;
     }
 
@@ -929,9 +929,9 @@
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__answer-key {
-        background: #1e3a5f;
-        border-color: #365b89;
-        color: #dbeafe;
+        background: #2c070e;
+        border-color: #4a0e17;
+        color: #f3e2e5;
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__answer-key-label {
@@ -939,7 +939,7 @@
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__answer-key-value {
-        color: #dbeafe;
+        color: #f3e2e5;
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__response-distribution {
@@ -978,16 +978,16 @@
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__question-bank-link {
-        background: #1e3a5f;
-        border-color: #365b89;
+        background: #2c070e;
+        border-color: #4a0e17;
         color: #bfdbfe;
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__question-bank-link:hover,
     html[data-bs-theme="dark"] .faculty-analysis__question-bank-link:focus-visible {
-        background: #274c77;
-        border-color: #4b77a8;
-        color: #eff6ff;
+        background: #4a0e17;
+        border-color: #701b2b;
+        color: #fbf3f5;
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__response-summary-metric[data-result="correct"] {
@@ -1009,7 +1009,7 @@
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__student-avatar {
-        background: #1e3a5f;
+        background: #2c070e;
         color: #bfdbfe;
     }
 
@@ -1049,14 +1049,14 @@
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__no-responses-icon {
-        background: #262f57;
-        color: #c7d2fe;
+        background: #4a0e17;
+        color: #f1dce0;
     }
 
     html[data-bs-theme="dark"] .analysis-response-choice:hover,
     html[data-bs-theme="dark"] .analysis-response-choice[aria-pressed="true"] {
-        background: #262f57;
-        color: #c7d2fe;
+        background: #4a0e17;
+        color: #f1dce0;
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__response-filter-card {
@@ -1072,9 +1072,9 @@
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__response-filter-card[aria-pressed="true"][data-faculty-result-filter="all"] {
-        background: #262f57;
-        border-color: #6366f1;
-        color: #c7d2fe;
+        background: #4a0e17;
+        border-color: #701b2b;
+        color: #f1dce0;
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__response-filter-card[aria-pressed="true"][data-faculty-result-filter="correct"] {
@@ -1102,9 +1102,9 @@
     }
 
     html[data-bs-theme="dark"] .faculty-analysis__insight {
-        background: #262f57;
-        border-color: #4855a3;
-        color: #c7d2fe;
+        background: #4a0e17;
+        border-color: #701b2b;
+        color: #f1dce0;
     }
 </style>
 
@@ -1119,7 +1119,7 @@
         <div>
             <div class="small text-uppercase text-muted fw-bold mb-1">Current analysis</div>
         @if ($selectedTest)
-            <span class="faculty-analysis__applied-filter"><i class="bi bi-mortarboard" aria-hidden="true"></i>{{ $selectedTest->course->name ?? 'Program' }} · {{ $selectedTest->title }}</span>
+            <span class="faculty-analysis__applied-filter"><i class="bi bi-mortarboard" aria-hidden="true"></i>{{ $selectedTest->course->name ?? 'Program' }}@if ($selectedTest->major) · {{ $selectedTest->major->name }}@endif · {{ $selectedTest->title }}</span>
         @else
             <span class="faculty-analysis__applied-filter"><i class="bi bi-journal" aria-hidden="true"></i>Choose a program and examination</span>
         @endif
@@ -1191,6 +1191,21 @@
                                     @endforeach
                                 </ul>
                             </div>
+                        </div>
+                        <div class="faculty-analysis__field mb-3">
+                            <label for="faculty-major" class="form-label fw-semibold"><i class="bi bi-diagram-3 me-1 text-primary" aria-hidden="true"></i>Major</label>
+                            <select id="faculty-major" name="major_id" class="form-select">
+                                <option value="">All majors</option>
+                                <option value="none" @selected($selectedMajorId === 'none')>No major assigned</option>
+                                @foreach ($majors as $major)
+                                    <option
+                                        value="{{ $major->id }}"
+                                        data-course-id="{{ $major->course_id }}"
+                                        @selected((string) $selectedMajorId === (string) $major->id)
+                                    >{{ $major->course?->name }} — {{ $major->name }}</option>
+                                @endforeach
+                            </select>
+                            <p class="form-text mb-0 mt-2">Limit shared examination results to students in one major.</p>
                         </div>
                         <div class="faculty-analysis__field">
                             <label for="faculty-exam-picker" class="form-label fw-semibold"><i class="bi bi-journal-check me-1 text-primary" aria-hidden="true"></i>Examination</label>
@@ -1306,7 +1321,7 @@
                 <a class="btn btn-outline-primary" href="{{ route('admin.question-bank.index', ['course_id' => $selectedTest->course_id]) }}">
                     <i class="bi bi-journal-text me-1" aria-hidden="true"></i>Open Question Bank
                 </a>
-                <a class="btn btn-primary" href="{{ route('admin.item-analysis.export', ['test_id' => $selectedTest->id]) }}">
+                <a class="btn btn-primary" href="{{ route('admin.item-analysis.export', array_filter(['test_id' => $selectedTest->id, 'major_id' => $selectedMajorId])) }}">
                     <i class="bi bi-download me-1" aria-hidden="true"></i>Export CSV
                 </a>
             </div>
@@ -1350,6 +1365,9 @@
                     <div class="modal-content faculty-analysis__modal shadow-lg">
                         <form method="GET" action="{{ route('admin.item-analysis.index') }}">
                             <input type="hidden" name="test_id" value="{{ $selectedTest->id }}">
+                            @if ($selectedMajorId !== null)
+                                <input type="hidden" name="major_id" value="{{ $selectedMajorId }}">
+                            @endif
                             <div class="modal-header">
                                 <div>
                                     <span class="faculty-analysis__eyebrow text-primary">Refine your results</span>
@@ -1395,7 +1413,7 @@
                                 </div>
                             </div>
                             <div class="modal-footer justify-content-between">
-                                <a class="btn btn-outline-secondary" href="{{ route('admin.item-analysis.index', ['test_id' => $selectedTest->id]) }}">Clear filters</a>
+                                <a class="btn btn-outline-secondary" href="{{ route('admin.item-analysis.index', array_filter(['test_id' => $selectedTest->id, 'major_id' => $selectedMajorId])) }}">Clear filters</a>
                                 <div class="d-flex gap-2">
                                     <button class="btn btn-light" type="reset" data-bs-dismiss="modal">Cancel</button>
                                     <button class="btn btn-primary px-4" type="submit"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>Apply Filter</button>
@@ -1470,7 +1488,7 @@
                                                             'incorrect' => $studentResponseCount - $row['correct'] - $unansweredStudentResponseCount,
                                                             'unanswered' => $unansweredStudentResponseCount,
                                                         ];
-                                                        $responseColors = ['#3478f6', '#10a981', '#f59e0b', '#e11d48', '#0891b2', '#64748b'];
+                                                        $responseColors = ['#8a2c3d', '#10a981', '#f59e0b', '#e11d48', '#0f766e', '#64748b'];
                                                         $responseSegments = [];
                                                         $responseColorsByIndex = [];
                                                         $responseColorIndex = 0;
@@ -1806,6 +1824,7 @@
         });
 
         const programInput = document.getElementById('faculty-program');
+        const majorPicker = document.getElementById('faculty-major');
         const programLabel = document.querySelector('[data-faculty-program-label]');
         const examPicker = document.getElementById('faculty-exam-picker');
         const examInput = document.getElementById('faculty-exam');
@@ -1863,13 +1882,43 @@
         };
 
         const programOptions = Array.from(document.querySelectorAll('[data-faculty-program-option]'));
+        const updateMajorOptions = () => {
+            if (!majorPicker) {
+                return;
+            }
+
+            const selectedProgram = programInput.value;
+            Array.from(majorPicker.options).forEach((option) => {
+                if (!option.dataset.courseId) {
+                    return;
+                }
+
+                option.hidden = option.dataset.courseId !== selectedProgram;
+            });
+            majorPicker.disabled = selectedProgram === '';
+            if (majorPicker.selectedOptions[0]?.dataset.courseId
+                && majorPicker.selectedOptions[0].dataset.courseId !== selectedProgram) {
+                majorPicker.value = '';
+            }
+        };
+        updateMajorOptions();
         programOptions.forEach((option) => {
             option.addEventListener('click', () => {
+                const previousMajorId = majorPicker?.value ?? '';
                 programInput.value = option.dataset.value;
                 programLabel.textContent = option.dataset.label;
+                updateMajorOptions();
                 setSelectedOption(programOptions, option);
                 updateExamOptions();
+                if (previousMajorId !== '' && majorPicker?.value === '') {
+                    examForm.requestSubmit();
+                }
             });
+        });
+
+        majorPicker?.addEventListener('change', () => {
+            examInput.value = '';
+            examForm.requestSubmit();
         });
 
         examOptions.forEach((option) => {

@@ -46,6 +46,7 @@ class StudentTestController extends Controller
         $enrollment = $activeTerm === null
             ? null
             : $this->enrollmentForTerm($student, $activeTerm->id);
+        $majorId = $enrollment === null ? $student->major_id : $enrollment->major_id;
         $exams = Test::query()
             ->where('department_id', $student->department_id)
             ->when($activeTerm !== null, function ($query) use ($activeTerm, $enrollment): void {
@@ -66,11 +67,19 @@ class StudentTestController extends Controller
 
                 $query->where('course_id', $student->course_id);
             })
+            ->where(function ($majorQuery) use ($majorId): void {
+                $majorQuery->whereNull('major_id');
+
+                if ($majorId !== null) {
+                    $majorQuery->orWhere('major_id', $majorId);
+                }
+            })
             ->where('is_scheduled_exam', true)
             ->where('approval_status', Test::APPROVAL_STATUS_APPROVED)
             ->where('is_published', true)
             ->with([
                 'course:id,name',
+                'major:id,name',
                 'results' => fn ($query) => $query
                     ->where('user_id', $student->id)
                     ->latest('created_at')
@@ -132,6 +141,7 @@ class StudentTestController extends Controller
         $test = Test::create([
             'department_id' => $user->department_id,
             'course_id' => $this->currentCourseId($user),
+            'major_id' => $this->currentMajorId($user),
             'academic_term_id' => $this->activeTermForStudent($user)?->id,
             'created_by' => $user->id,
             'title' => 'General Assessment - '.now()->format('Y-m-d H:i'),
@@ -162,6 +172,7 @@ class StudentTestController extends Controller
         $test = Test::create([
             'department_id' => $user->department_id,
             'course_id' => $enrollment?->course_id ?? $user->course_id,
+            'major_id' => $enrollment === null ? $user->major_id : $enrollment->major_id,
             'academic_term_id' => $activeTerm?->id,
             'created_by' => $user->id,
             'title' => 'Weak Area Remediation: '.$decodedTopic,
@@ -307,7 +318,18 @@ class StudentTestController extends Controller
         }
 
         $reviewerContext = '';
-        foreach (Reviewer::where('department_id', $user->department_id)->get() as $reviewer) {
+        $majorId = $this->currentMajorId($user);
+        $reviewers = Reviewer::query()
+            ->where('department_id', $user->department_id)
+            ->where(function ($majorQuery) use ($majorId): void {
+                $majorQuery->whereNull('major_id');
+
+                if ($majorId !== null) {
+                    $majorQuery->orWhere('major_id', $majorId);
+                }
+            })
+            ->get();
+        foreach ($reviewers as $reviewer) {
             if ($reviewer->file_path) {
                 $reviewerContext .= $this->extractStudyText($reviewer->file_path);
             }
@@ -336,6 +358,7 @@ class StudentTestController extends Controller
                 $test->is_general,
                 $test->department_id,
                 $test->course_id,
+                $this->currentMajorId($user),
                 $test->subtopic_id,
                 $test->academic_term_id,
                 $user->id,
@@ -442,6 +465,7 @@ class StudentTestController extends Controller
         bool $isGeneral,
         int $departmentId,
         ?int $courseId,
+        ?int $majorId,
         ?int $subtopicId,
         ?int $academicTermId,
         int $userId,
@@ -449,7 +473,7 @@ class StudentTestController extends Controller
         $results = Result::query()
             ->where('user_id', $userId)
             ->where('academic_term_id', $academicTermId)
-            ->whereHas('test', function ($query) use ($isGeneral, $departmentId, $courseId, $subtopicId, $academicTermId): void {
+            ->whereHas('test', function ($query) use ($isGeneral, $departmentId, $courseId, $majorId, $subtopicId, $academicTermId): void {
                 $query->where('is_general', $isGeneral);
                 $academicTermId === null
                     ? $query->whereNull('academic_term_id')
@@ -457,7 +481,14 @@ class StudentTestController extends Controller
 
                 if ($isGeneral) {
                     $query->where('department_id', $departmentId)
-                        ->where('course_id', $courseId);
+                        ->where('course_id', $courseId)
+                        ->where(function ($majorQuery) use ($majorId): void {
+                            $majorQuery->whereNull('major_id');
+
+                            if ($majorId !== null) {
+                                $majorQuery->orWhere('major_id', $majorId);
+                            }
+                        });
                 } elseif ($subtopicId !== null) {
                     $query->where('subtopic_id', $subtopicId);
                 } else {
@@ -504,12 +535,21 @@ class StudentTestController extends Controller
      */
     private function weakTopicsFor(User $user): array
     {
+        $courseId = $this->currentCourseId($user);
+        $majorId = $this->currentMajorId($user);
         $results = Result::query()
             ->where('user_id', $user->id)
             ->whereHas('test', fn ($query) => $query
                 ->where('department_id', $user->department_id)
-                ->where('course_id', $user->course_id)
-                ->where('is_general', true))
+                ->where('course_id', $courseId)
+                ->where('is_general', true)
+                ->where(function ($majorQuery) use ($majorId): void {
+                    $majorQuery->whereNull('major_id');
+
+                    if ($majorId !== null) {
+                        $majorQuery->orWhere('major_id', $majorId);
+                    }
+                }))
             ->with(['test.questions:id,test_id,question,topic'])
             ->latest()
             ->latest('id')
@@ -929,6 +969,7 @@ class StudentTestController extends Controller
                 false,
                 $user->department_id,
                 $user->course_id,
+                $this->currentMajorId($user),
                 $subtopic->id,
                 $subtopic->academic_term_id ?? $subtopic->module->academic_term_id,
                 $user->id,
@@ -949,8 +990,11 @@ class StudentTestController extends Controller
             'title' => $subtopic->title.' - Review Quiz',
             'topic' => $subtopic->title,
             'department_id' => $user->department_id ?? 1,
-            'course_id' => $this->currentCourseId($user),
-            'academic_term_id' => $this->activeTermForStudent($user)?->id,
+            'course_id' => $subtopic->module->course_id ?? $this->currentCourseId($user),
+            'major_id' => $subtopic->module->major_id,
+            'academic_term_id' => $subtopic->academic_term_id
+                ?? $subtopic->module->academic_term_id
+                ?? $this->activeTermForStudent($user)?->id,
             'created_by' => $user->id,
             'is_general' => false,
             'question_type' => $questionType,
@@ -999,6 +1043,7 @@ class StudentTestController extends Controller
                     && ($termIsActive || $attemptWasStarted),
                 404,
             );
+            $studentMajorId = $enrollment->major_id;
         } else {
             $attemptWasStarted = session()->has($this->assessmentAttemptSessionKey($test))
                 || session()->has($this->examTimerSessionKey($test));
@@ -1010,7 +1055,12 @@ class StudentTestController extends Controller
                 $test->course_id === null || $test->course_id === $student->course_id,
                 404,
             );
+            $studentMajorId = $student->major_id;
         }
+        abort_unless(
+            $test->major_id === null || (int) $test->major_id === (int) $studentMajorId,
+            404,
+        );
 
         if ($test->is_scheduled_exam) {
             abort_unless(
@@ -1049,6 +1099,14 @@ class StudentTestController extends Controller
         $enrollment = $term === null ? null : $this->enrollmentForTerm($student, $term->id);
 
         return $enrollment?->course_id ?? $student->course_id;
+    }
+
+    private function currentMajorId(User $student): ?int
+    {
+        $term = $this->activeTermForStudent($student);
+        $enrollment = $term === null ? null : $this->enrollmentForTerm($student, $term->id);
+
+        return $enrollment === null ? $student->major_id : $enrollment->major_id;
     }
 
     private function departmentHasAcademicTerms(User $student): bool

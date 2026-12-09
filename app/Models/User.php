@@ -25,6 +25,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
         'status',
         'department_id',
         'course_id',
+        'major_id',
         'password',
         'student_id_number',
         'total_points',
@@ -48,6 +49,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
         return [
             'email_verified_at' => 'datetime',
             'email_verification_required' => 'boolean',
+            'must_change_password' => 'boolean',
             'birthdate' => 'date',
             'last_active_at' => 'datetime',
             'ai_generation_date' => 'date',
@@ -136,6 +138,11 @@ class User extends Authenticatable implements MustVerifyEmailContract
         return $this->belongsTo(Course::class);
     }
 
+    public function major(): BelongsTo
+    {
+        return $this->belongsTo(Major::class);
+    }
+
     public function handledCourses(): BelongsToMany
     {
         return $this->belongsToMany(Course::class)->orderBy('courses.name');
@@ -149,6 +156,12 @@ class User extends Authenticatable implements MustVerifyEmailContract
         $courseIds = $this->handledCourses()
             ->where('courses.department_id', $this->department_id)
             ->pluck('courses.id');
+
+        if ($courseIds->isEmpty() && $this->course_id === null && $this->department_id !== null) {
+            $courseIds = Course::query()
+                ->where('department_id', $this->department_id)
+                ->pluck('id');
+        }
 
         if ($this->course_id !== null && ! $courseIds->contains($this->course_id)) {
             $primaryCourseIsInCollege = Course::query()

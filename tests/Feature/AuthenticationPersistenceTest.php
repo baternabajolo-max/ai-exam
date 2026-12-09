@@ -39,7 +39,9 @@ class AuthenticationPersistenceTest extends TestCase
             ->assertSee('id="app-toast-container"', false)
             ->assertSee('toast-container position-fixed bottom-0 end-0 p-3', false)
             ->assertSee("className: 'toast-container position-fixed bottom-0 end-0 p-3'", false)
-            ->assertSee('class="toast toast-success border-start border-4 border-success shadow-sm mb-2"', false)
+            ->assertSee('class="toast toast-success border-start border-4 border-success shadow-sm mb-2 toast-has-countdown"', false)
+            ->assertSee('<svg class="toast-countdown"', false)
+            ->assertSee('<rect x="1" y="1" width="98" height="98" rx="2"></rect>', false)
             ->assertSee('#app-toast-container .toast.toast-success', false)
             ->assertSee('Your profile was updated.')
             ->assertDontSee('auth-alert success');
@@ -56,6 +58,7 @@ class AuthenticationPersistenceTest extends TestCase
             ->assertSee('id="app-toast-container"', false)
             ->assertSee('class="toast toast-danger border-start border-4 border-danger shadow-sm mb-2"', false)
             ->assertSee('#app-toast-container .toast.toast-danger', false)
+            ->assertDontSee('<svg class="toast-countdown"', false)
             ->assertSee('Please review the form')
             ->assertDontSee('auth-alert error');
     }

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jobs\ProcessMathPdfJob;
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Major;
 use App\Models\Module;
 use App\Models\Result;
 use App\Models\StudentNotification;
@@ -22,6 +23,64 @@ use Tests\TestCase;
 class ModuleCourseSeparationTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    public function test_faculty_can_filter_and_create_modules_by_combined_program_and_major_scope(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $englishModule = Module::create([
+            'title' => 'English Literature',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+        ]);
+        $mathModule = Module::create([
+            'title' => 'Algebra Teaching',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+        ]);
+        $sharedModule = Module::create([
+            'title' => 'Teaching Foundations',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $englishScope = $course->id.':'.$english->id;
+
+        $this->actingAs($faculty)
+            ->get(route('admin.modules.index', ['program_scope' => $englishScope]))
+            ->assertSee($englishModule->title)
+            ->assertSee($sharedModule->title)
+            ->assertDontSee($mathModule->title)
+            ->assertSee('Secondary Education — English')
+            ->assertSee('Secondary Education — Shared across majors')
+            ->assertDontSee('All majors')
+            ->assertSee('id="newModuleProgramScope"', false)
+            ->assertDontSee('id="moduleMajor"', false)
+            ->assertDontSee('id="newModuleMajor"', false);
+
+        $this->post(route('admin.modules.store'), [
+            'title' => 'English Composition',
+            'program_scope' => $englishScope,
+        ])->assertRedirect(route('admin.modules.index', ['program_scope' => $englishScope]));
+
+        $this->assertDatabaseHas('modules', [
+            'title' => 'English Composition',
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+        ]);
+    }
 
     public function test_faculty_can_see_and_manage_modules_across_their_college(): void
     {

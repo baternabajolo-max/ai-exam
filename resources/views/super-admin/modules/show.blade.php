@@ -2,16 +2,16 @@
 
 @section('content')
 <style>
-    .module-review-hero { background:linear-gradient(125deg,#102a56,#2948a3 58%,#5143a8); border-radius:1.25rem; color:#fff; padding:2rem; box-shadow:0 1rem 2rem rgb(35 54 115 / 16%); }
+    .module-review-hero { background:linear-gradient(125deg,#2c070e,#701b2b 58%,#8a2c3d); border-radius:1.25rem; color:#fff; padding:2rem; box-shadow:0 1rem 2rem rgb(74 14 23 / 16%); }
     .module-tabs { align-items:center; background:#f8fafc; border:1px solid rgb(148 163 184 / 28%); border-radius:999px; display:inline-flex; gap:.25rem; margin-top:2rem; max-width:100%; overflow-x:auto; padding:.25rem; position:relative; scrollbar-width:none; }
     .module-tabs::-webkit-scrollbar { display:none; }
-    .module-tab { align-items:center; background:transparent; border:0; border-radius:999px; color:#0d6efd; display:inline-flex; flex:0 0 auto; font-size:.925rem; font-weight:700; gap:.45rem; min-height:40px; padding:.55rem 1rem; position:relative; transition:color .2s ease; z-index:1; }
-    .module-tab:hover, .module-tab:focus-visible { color:#0a58ca; }
-    .module-tab:focus-visible { outline:2px solid #0d6efd; outline-offset:2px; }
+    .module-tab { align-items:center; background:transparent; border:0; border-radius:999px; color:#701b2b; display:inline-flex; flex:0 0 auto; font-size:.925rem; font-weight:700; gap:.45rem; min-height:40px; padding:.55rem 1rem; position:relative; transition:color .2s ease; z-index:1; }
+    .module-tab:hover, .module-tab:focus-visible { color:#4a0e17; }
+    .module-tab:focus-visible { outline:2px solid #701b2b; outline-offset:2px; }
     .module-tab.is-active { color:#fff; }
     .module-tab-count { align-items:center; background:#e9ecef; border-radius:999px; color:#475569; display:inline-flex; font-size:.75rem; font-variant-numeric:tabular-nums; font-weight:700; justify-content:center; min-width:1.35rem; padding:.1rem .35rem; }
     .module-tab.is-active .module-tab-count { background:#ffc107; color:#212529; }
-    .module-tab-indicator { background:#0d6efd; border-radius:999px; height:calc(100% - .5rem); left:0; position:absolute; top:.25rem; transition:transform .22s ease-out,width .22s ease-out; }
+    .module-tab-indicator { background:#701b2b; border-radius:999px; height:calc(100% - .5rem); left:0; position:absolute; top:.25rem; transition:transform .22s ease-out,width .22s ease-out; }
     .module-tab-panel { opacity:0; transform:translateY(5px); transition:opacity .2s ease-out,transform .2s ease-out; }
     .module-tab-panel.is-active { opacity:1; transform:translateY(0); }
     .module-tab-panel[hidden] { display:none; }
@@ -24,10 +24,10 @@
     .module-review-table td { border-color:#edf2f7; padding:.9rem .75rem; }
     .module-tabular { font-variant-numeric:tabular-nums; }
     .module-review-student-row { cursor:pointer; }
-    .module-review-student-row:hover, .module-review-student-row:focus-visible { background:#eff6ff; outline:0; }
-    .module-student-activity-button { background:transparent; border:0; color:#0d6efd; font:inherit; font-weight:700; padding:0; text-align:left; text-decoration-color:transparent; text-underline-offset:.15em; transition:text-decoration-color .18s ease; }
-    .module-student-activity-button:hover, .module-student-activity-button:focus-visible { color:#0a58ca; text-decoration:underline; }
-    .module-student-activity-button:focus-visible { outline:2px solid #0d6efd; outline-offset:3px; }
+    .module-review-student-row:hover, .module-review-student-row:focus-visible { background:#fbf3f5; outline:0; }
+    .module-student-activity-button { background:transparent; border:0; color:#701b2b; font:inherit; font-weight:700; padding:0; text-align:left; text-decoration-color:transparent; text-underline-offset:.15em; transition:text-decoration-color .18s ease; }
+    .module-student-activity-button:hover, .module-student-activity-button:focus-visible { color:#4a0e17; text-decoration:underline; }
+    .module-student-activity-button:focus-visible { outline:2px solid #701b2b; outline-offset:3px; }
     .module-activity-kpis { display:grid; gap:.75rem; grid-template-columns:repeat(4,minmax(0,1fr)); }
     .module-activity-kpi { background:#fbf8f6; border:1px solid #eee5e2; border-radius:.875rem; min-width:0; padding:1rem; }
     .module-activity-kpi-label { align-items:center; color:#6b5558; display:flex; font-size:.72rem; font-weight:700; gap:.25rem; justify-content:space-between; margin-bottom:.35rem; }

@@ -64,6 +64,11 @@ class Course extends Model
         return $this->hasMany(StudentEnrollment::class);
     }
 
+    public function majors(): HasMany
+    {
+        return $this->hasMany(Major::class)->orderBy('name');
+    }
+
     public function academicTerms(): BelongsToMany
     {
         return $this->belongsToMany(AcademicTerm::class, 'academic_term_courses')->withTimestamps();

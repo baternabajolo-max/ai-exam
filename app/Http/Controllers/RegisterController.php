@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AcademicTerm;
+use App\Models\Course;
 use App\Models\Department;
 use App\Models\StudentEnrollment;
 use App\Models\User;
@@ -25,7 +26,7 @@ class RegisterController extends Controller
         $departments = Department::query()
             ->whereHas('academicTerms', fn ($query) => $query
                 ->where('status', AcademicTerm::STATUS_ACTIVE)
-                ->whereHas('courses'))
+                ->whereHas('activeCourses'))
             ->orderBy('name')
             ->get(['id', 'name']);
         $hasActiveTermOfferings = $departments->isNotEmpty();
@@ -49,6 +50,15 @@ class RegisterController extends Controller
                 'required',
                 Rule::exists('courses', 'id')->where('department_id', $request->input('department_id')),
             ],
+            'major_id' => [
+                Rule::requiredIf(fn (): bool => Course::query()
+                    ->whereKey($request->input('course_id'))
+                    ->whereHas('majors')
+                    ->exists()),
+                'nullable',
+                'integer',
+                Rule::exists('majors', 'id')->where('course_id', $request->input('course_id')),
+            ],
             'student_id_number' => ['nullable', 'string', 'max:255', 'unique:users,student_id_number'],
         ]);
 
@@ -59,6 +69,11 @@ class RegisterController extends Controller
         $student = DB::transaction(function () use ($googleRegistration, $hasVerifiedGoogleRegistration, $validated): User {
             $department = Department::query()
                 ->whereKey($validated['department_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+            $course = Course::query()
+                ->whereKey($validated['course_id'])
+                ->where('department_id', $department->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -74,9 +89,28 @@ class RegisterController extends Controller
                 ]);
             }
 
-            if (! $activeTerm->courses()->where('courses.id', $validated['course_id'])->exists()) {
+            if (! $activeTerm->activeCourses()->where('courses.id', $course->id)->exists()) {
                 throw ValidationException::withMessages([
                     'course_id' => 'This program is not offered in the active academic term.',
+                ]);
+            }
+
+            $majorIds = $course->majors()->lockForUpdate()->pluck('id');
+            $majorId = $validated['major_id'] ?? null;
+
+            if (($majorIds->isNotEmpty() && $majorId === null)
+                || ($majorId !== null && ! $majorIds->contains((int) $majorId))) {
+                throw ValidationException::withMessages([
+                    'major_id' => 'Choose a major offered by the selected program.',
+                ]);
+            }
+
+            if (! $activeTerm->offersMajorForCourse(
+                (int) $course->id,
+                $majorId === null ? null : (int) $majorId,
+            )) {
+                throw ValidationException::withMessages([
+                    'major_id' => 'Choose a major offered in the active academic term.',
                 ]);
             }
 
@@ -88,6 +122,7 @@ class RegisterController extends Controller
                 'status' => 'pending',
                 'department_id' => $validated['department_id'],
                 'course_id' => $validated['course_id'],
+                'major_id' => $majorId,
                 'student_id_number' => $validated['student_id_number'] ?? null,
             ]);
 
@@ -103,7 +138,8 @@ class RegisterController extends Controller
             StudentEnrollment::create([
                 'user_id' => $student->id,
                 'department_id' => $activeTerm->department_id,
-                'course_id' => $validated['course_id'],
+                'course_id' => $course->id,
+                'major_id' => $majorId,
                 'academic_term_id' => $activeTerm->id,
                 'status' => StudentEnrollment::STATUS_ACTIVE,
                 'enrolled_at' => now(),

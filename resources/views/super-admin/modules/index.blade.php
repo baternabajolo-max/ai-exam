@@ -2,12 +2,12 @@
 
 @section('content')
 <style>
-    .module-review-page { --module-navy:#102a56; --module-blue:#2948a3; --module-indigo:#5143a8; }
+    .module-review-page { --module-burgundy-dark:#2c070e; --module-burgundy:#701b2b; --module-rose:#8a2c3d; }
     .module-review-hero {
         background: radial-gradient(circle at 90% 15%, rgb(255 255 255 / 13%) 0 5rem, transparent 5.1rem),
-            linear-gradient(125deg, var(--module-navy) 0%, var(--module-blue) 58%, var(--module-indigo) 100%);
+            linear-gradient(125deg, var(--module-burgundy-dark) 0%, var(--module-burgundy) 58%, var(--module-rose) 100%);
         border-radius: 1.25rem; color:#fff; padding:clamp(1.25rem,3vw,2rem);
-        box-shadow:0 1rem 2rem rgb(35 54 115 / 16%);
+        box-shadow:0 1rem 2rem rgb(74 14 23 / 16%);
     }
     .module-review-filter { min-width:16rem; width:16rem; }
     .module-review-card {
@@ -15,8 +15,8 @@
         box-shadow:0 .75rem 1.75rem rgb(15 23 42 / 7%);
         transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease;
     }
-    .module-review-card:hover { transform:translateY(-3px); border-color:#c7d2fe; box-shadow:0 1rem 2.25rem rgb(15 23 42 / 12%); }
-    .module-review-card__image { height:9rem; background:#eef2ff; overflow:hidden; border-radius:1rem 1rem 0 0; }
+    .module-review-card:hover { transform:translateY(-3px); border-color:#f1dce0; box-shadow:0 1rem 2.25rem rgb(15 23 42 / 12%); }
+    .module-review-card__image { height:9rem; background:#fbf3f5; overflow:hidden; border-radius:1rem 1rem 0 0; }
     .module-review-card__image img { width:100%; height:100%; object-fit:cover; }
     .module-review-kpi { border:1px solid #e2e8f0; border-radius:1rem; background:#fff; padding:1rem 1.25rem; }
     .module-review-kpi strong { font-size:1.5rem; font-variant-numeric:tabular-nums; }
@@ -26,7 +26,7 @@
 <main class="container module-review-page pb-5">
     <header class="module-review-hero d-flex flex-wrap justify-content-between align-items-end gap-4 mb-4">
         <div>
-            <div class="text-uppercase small fw-bold text-info-emphasis mb-2">Learning content review</div>
+            <div class="text-uppercase small fw-bold text-warning mb-2">Learning content review</div>
             <h1 class="h2 fw-bold mb-2">Faculty Modules</h1>
             <p class="text-white-50 mb-0">Review uploaded modules and topics across colleges and programs.</p>
         </div>

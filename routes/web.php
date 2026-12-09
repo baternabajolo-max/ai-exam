@@ -18,6 +18,7 @@ use App\Http\Controllers\RegisterController;
 use App\Http\Controllers\StudentActivityController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\StudentLearnController;
+use App\Http\Controllers\StudentPasswordController;
 use App\Http\Controllers\StudentResultController;
 use App\Http\Controllers\StudentTestController;
 use App\Http\Controllers\SuperAdmin\AcademicTermController;
@@ -28,6 +29,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\VerifyStudentEmailController;
 use App\Http\Middleware\TrackFacultyActivity;
 use App\Models\AcademicTerm;
+use App\Models\Course;
 use App\Models\Department;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -40,8 +42,29 @@ Route::get('/api/departments/{department}/courses', function (Department $depart
         ->first();
 
     return response()->json(
-        $activeTerm?->courses()->orderBy('name')->get(['courses.id', 'courses.name']) ?? collect(),
+        $activeTerm?->activeCourses()->orderBy('name')->get(['courses.id', 'courses.name']) ?? collect(),
     );
+});
+
+Route::get('/api/courses/{course}/majors', function (Course $course) {
+    $activeTerm = AcademicTerm::query()
+        ->where('department_id', $course->department_id)
+        ->where('status', AcademicTerm::STATUS_ACTIVE)
+        ->first();
+
+    if ($activeTerm === null || ! $activeTerm->activeCourses()->where('courses.id', $course->id)->exists()) {
+        return response()->json([]);
+    }
+
+    $majorQuery = $course->majors();
+    if ($activeTerm->restrictsMajorsForCourse((int) $course->id)) {
+        $majorQuery->whereIn('id', DB::table('academic_term_course_majors')
+            ->select('major_id')
+            ->where('academic_term_id', $activeTerm->id)
+            ->where('course_id', $course->id));
+    }
+
+    return response()->json($majorQuery->get(['id', 'name']));
 });
 
 Route::get('/', function () {
@@ -87,6 +110,10 @@ Route::get('/verify-email/{id}/{hash}', [VerifyStudentEmailController::class, 'v
     ->middleware(['signed', 'throttle:6,1'])
     ->name('verification.verify');
 
+Route::get('/student-temporary-password/{token}', [StudentPasswordController::class, 'showTemporaryPasswordCopy'])
+    ->middleware('throttle:10,1')
+    ->name('student.password.temporary-copy');
+
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 Route::middleware(['auth'])->group(function () {
@@ -102,6 +129,8 @@ Route::middleware(['auth', 'role:super-admin'])->prefix('super-admin')->name('su
         ->name('academic-terms.activate');
     Route::post('/academic-terms/{academicTerm}/archive', [AcademicTermController::class, 'archive'])
         ->name('academic-terms.archive');
+    Route::post('/academic-terms/{academicTerm}/programs/{course}/end', [AcademicTermController::class, 'endProgram'])
+        ->name('academic-terms.programs.end');
     Route::delete('/academic-terms/{academicTerm}', [AcademicTermController::class, 'destroy'])
         ->name('academic-terms.destroy');
     Route::post('/academic-terms/{academicTerm}/reopen', [AcademicTermController::class, 'reopen'])
@@ -140,6 +169,9 @@ Route::middleware(['auth', 'role:super-admin'])->prefix('super-admin')->name('su
     Route::delete('/tests/{test}', [TestController::class, 'destroy'])->name('tests.destroy');
     Route::get('/students/search/suggestions', [AdminController::class, 'studentSearchSuggestions'])->name('students.search-suggestions');
     Route::get('/students/{student}', [AdminController::class, 'showStudentGeneralTestHistory'])->name('students.show');
+    Route::post('/students/{student}/password/reset', [StudentPasswordController::class, 'reset'])
+        ->middleware('throttle:10,1')
+        ->name('students.password.reset');
     Route::get('/students/{student}/results/{result}', [StudentResultController::class, 'adminShow'])->name('students.results.show');
     Route::post('/students/{student}/tests/{test}/retake', [AdminController::class, 'activateExamRetake'])->name('students.tests.retake');
     Route::get('/question-bank', [QuestionBankController::class, 'adminIndex'])->name('question-bank.index');
@@ -161,6 +193,8 @@ Route::middleware(['auth', 'role:super-admin'])->prefix('super-admin')->name('su
     Route::post('/departments', [DepartmentController::class, 'store'])->name('departments.store');
     Route::delete('/departments/{department}', [DepartmentController::class, 'destroy'])->name('departments.destroy');
     Route::post('/departments/{department}/courses', [DepartmentController::class, 'storeCourse'])->name('departments.courses.store');
+    Route::post('/courses/{course}/majors', [DepartmentController::class, 'storeMajor'])->name('courses.majors.store');
+    Route::delete('/majors/{major}', [DepartmentController::class, 'destroyMajor'])->name('majors.destroy');
     Route::put('/courses/{course}', [DepartmentController::class, 'updateCourse'])->name('courses.update');
     Route::delete('/courses/{course}', [DepartmentController::class, 'deleteCourse'])->name('courses.destroy');
     Route::put('/departments/{department}', [DepartmentController::class, 'update'])->name('departments.update');
@@ -176,7 +210,9 @@ Route::middleware(['auth', 'role:super-admin'])->prefix('super-admin')->name('su
 });
 
 // Student Group
-Route::middleware(['auth', 'role:student'])->prefix('student')->name('student.')->group(function () {
+Route::middleware(['auth', 'role:student', 'auth.session', 'student.password-change'])->prefix('student')->name('student.')->group(function () {
+    Route::get('/password/change', [StudentPasswordController::class, 'showForcedPasswordChange'])->name('password.change');
+    Route::put('/password/change', [StudentPasswordController::class, 'updateForcedPassword'])->name('password.update');
     Route::get('/dashboard', [StudentController::class, 'dashboard'])->name('dashboard');
     Route::get('/profile', [StudentController::class, 'profile'])->name('profile');
     Route::put('/profile', [AccountController::class, 'update'])->name('profile.update');
@@ -229,6 +265,9 @@ Route::middleware(['auth', 'role:admin', TrackFacultyActivity::class])->prefix('
     Route::get('/students', [AdminController::class, 'students'])->name('students');
     Route::get('/students/search/suggestions', [AdminController::class, 'studentSearchSuggestions'])->name('students.search-suggestions');
     Route::get('/students/{student}', [AdminController::class, 'showStudent'])->name('students.show');
+    Route::post('/students/{student}/password/reset', [StudentPasswordController::class, 'reset'])
+        ->middleware('throttle:10,1')
+        ->name('students.password.reset');
     Route::get('/students/{student}/activity', [StudentActivityController::class, 'adminIndex'])->name('students.activity.index');
     Route::get('/students/{student}/activity/topics/{subtopic}/quizzes', [StudentActivityController::class, 'adminTopicQuizzes'])->name('students.activity.topics.quizzes');
     Route::get('/students/{student}/results/{result}', [StudentResultController::class, 'adminShow'])->name('students.results.show');

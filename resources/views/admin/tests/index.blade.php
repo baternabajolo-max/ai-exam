@@ -14,10 +14,10 @@
     .exam-list__hero {
         background:
             radial-gradient(circle at 90% 15%, rgb(255 255 255 / 13%) 0 5rem, transparent 5.1rem),
-            linear-gradient(125deg, #102a56 0%, #2948a3 58%, #5143a8 100%);
+            linear-gradient(125deg, #2c070e 0%, #701b2b 58%, #8a2c3d 100%);
         border: 1px solid rgb(255 255 255 / 18%);
         border-radius: 1.25rem;
-        box-shadow: 0 1rem 2rem rgb(35 54 115 / 16%);
+        box-shadow: 0 1rem 2rem rgb(74 14 23 / 16%);
         color: #fff;
         isolation: isolate;
         overflow: hidden;
@@ -26,7 +26,7 @@
     }
 
     .exam-list__eyebrow {
-        color: #c7d2fe;
+        color: #f1dce0;
         font-size: .72rem;
         font-weight: 800;
         letter-spacing: .15em;
@@ -51,7 +51,7 @@
     }
 
     .exam-list__table tbody tr:hover > * {
-        --bs-table-bg-state: #eef2ff;
+        --bs-table-bg-state: #fbf3f5;
     }
 
     .exam-list__table thead th {
@@ -140,14 +140,14 @@
 
     .exam-list__details-modal .modal-header {
         align-items: flex-start;
-        background: linear-gradient(125deg, #102a56 0%, #2948a3 58%, #5143a8 100%);
+        background: linear-gradient(125deg, #2c070e 0%, #701b2b 58%, #8a2c3d 100%);
         border: 0;
         color: #fff;
         padding: 1.5rem;
     }
 
     .exam-list__details-modal .exam-list__eyebrow {
-        color: #c7d2fe;
+        color: #f1dce0;
     }
 
     .exam-list__details-modal .modal-title {
@@ -183,7 +183,7 @@
     .exam-list__details-description {
         background: #fff;
         border: 1px solid #e2e8f0;
-        border-left: 4px solid #818cf8;
+        border-left: 4px solid #9e4b59;
         border-radius: .8rem;
         box-shadow: 0 .25rem .75rem rgb(15 23 42 / 4%);
         padding: .9rem 1rem;
@@ -209,10 +209,10 @@
 
     .exam-list__overview-icon {
         align-items: center;
-        background: #eef2ff;
-        border: 1px solid #c7d2fe;
+        background: #fbf3f5;
+        border: 1px solid #f1dce0;
         border-radius: .7rem;
-        color: #4338ca;
+        color: #701b2b;
         display: inline-flex;
         flex: 0 0 auto;
         height: 2.5rem;
@@ -344,7 +344,7 @@
     }
 
     .exam-list__empty {
-        background: linear-gradient(145deg, #fff, #f8faff);
+        background: linear-gradient(145deg, #fff, #fff9fa);
         border: 1px dashed #cbd5e1;
         border-radius: 1rem;
         padding: 3rem 1.5rem;
@@ -353,10 +353,10 @@
 
     .exam-list__empty-icon {
         align-items: center;
-        background: #eef2ff;
-        border: 1px solid #c7d2fe;
+        background: #fbf3f5;
+        border: 1px solid #f1dce0;
         border-radius: 1rem;
-        color: #4338ca;
+        color: #701b2b;
         display: inline-flex;
         font-size: 1.35rem;
         height: 3.25rem;
@@ -539,13 +539,13 @@
     }
 
     html[data-bs-theme="dark"] .exam-list__details-description {
-        border-left-color: #818cf8;
+        border-left-color: #9e4b59;
     }
 
     html[data-bs-theme="dark"] .exam-list__overview-icon {
-        background: #262f57;
-        border-color: #4855a3;
-        color: #c7d2fe;
+        background: #4a0e17;
+        border-color: #701b2b;
+        color: #f1dce0;
     }
 
     html[data-bs-theme="dark"] .exam-list__overview-label {
@@ -588,9 +588,9 @@
     }
 
     html[data-bs-theme="dark"] .exam-list__empty-icon {
-        background: #262f57;
-        border-color: #4855a3;
-        color: #c7d2fe;
+        background: #4a0e17;
+        border-color: #701b2b;
+        color: #f1dce0;
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -644,7 +644,7 @@
                             id="exam-college-filter"
                             name="department_id"
                             class="form-select form-select-sm"
-                            onchange="this.form.elements.course_id.value = ''; this.form.requestSubmit()"
+                            onchange="this.form.elements.course_id.value = ''; this.form.elements.major_id.value = ''; this.form.requestSubmit()"
                         >
                             <option value="">All colleges</option>
                             @foreach ($departments as $department)
@@ -657,7 +657,7 @@
                             name="course_id"
                             class="form-select form-select-sm"
                             @disabled($selectedDepartmentId === null)
-                            onchange="this.form.requestSubmit()"
+                            onchange="this.form.elements.major_id.value = ''; this.form.requestSubmit()"
                         >
                             @if ($selectedDepartmentId === null)
                                 <option value="">Choose a college first</option>
@@ -667,6 +667,20 @@
                                     <option value="{{ $course->id }}" @selected((string) $selectedCourseId === (string) $course->id)>{{ $course->name }}</option>
                                 @endforeach
                             @endif
+                        </select>
+                        <label class="visually-hidden" for="exam-major-filter">Filter examinations by major</label>
+                        <select
+                            id="exam-major-filter"
+                            name="major_id"
+                            class="form-select form-select-sm"
+                            @disabled($selectedCourseId === null)
+                            onchange="this.form.requestSubmit()"
+                        >
+                            <option value="">All major scopes</option>
+                            <option value="none" @selected($selectedMajorId === 'none')>Shared</option>
+                            @foreach ($filterMajors->where('course_id', $selectedCourseId) as $major)
+                                <option value="{{ $major->id }}" @selected((string) $selectedMajorId === (string) $major->id)>{{ $major->name }}</option>
+                            @endforeach
                         </select>
                         <noscript><button class="btn btn-sm btn-outline-primary" type="submit">Apply filters</button></noscript>
                     </form>
@@ -680,11 +694,25 @@
                             id="exam-program-filter"
                             name="course_id"
                             class="form-select form-select-sm"
-                            onchange="this.form.requestSubmit()"
+                            onchange="this.form.elements.major_id.value = ''; this.form.requestSubmit()"
                         >
                             <option value="">All assigned programs</option>
                             @foreach ($facultyCourses as $course)
                                 <option value="{{ $course->id }}" @selected((string) $selectedCourseId === (string) $course->id)>{{ $course->name }}</option>
+                            @endforeach
+                        </select>
+                        <label class="visually-hidden" for="exam-major-filter">Filter examinations by major</label>
+                        <select
+                            id="exam-major-filter"
+                            name="major_id"
+                            class="form-select form-select-sm"
+                            @disabled($selectedCourseId === null)
+                            onchange="this.form.requestSubmit()"
+                        >
+                            <option value="">All major scopes</option>
+                            <option value="none" @selected($selectedMajorId === 'none')>Shared</option>
+                            @foreach ($filterMajors->where('course_id', $selectedCourseId) as $major)
+                                <option value="{{ $major->id }}" @selected((string) $selectedMajorId === (string) $major->id)>{{ $major->name }}</option>
                             @endforeach
                         </select>
                         <noscript><button class="btn btn-sm btn-outline-primary" type="submit">Apply filter</button></noscript>
@@ -697,6 +725,7 @@
                             'view_all' => $showAll ? null : 1,
                             'department_id' => $selectedDepartmentId,
                             'course_id' => $selectedCourseId,
+                            'major_id' => $selectedMajorId,
                         ], fn ($value) => $value !== null)) }}"
                     >
                         {{ $showAll ? 'Show first 10' : 'View all' }}
@@ -713,6 +742,7 @@
                     @forelse ($tests as $test)
                         @php($status = $test->scheduleStatus())
                         @php($canManage = $test->isEditableBy(auth()->user()) && $test->results_count === 0)
+                        @php($canDelete = auth()->user()->role === 'super-admin' || ((int) $test->created_by === (int) auth()->id()))
                         <tr>
                             <td data-label="Examination">
                                 <span class="exam-list__title fw-semibold">{{ $test->title }}</span>
@@ -720,7 +750,12 @@
                                     <span class="exam-list__topic">{{ $test->topic }}</span>
                                 @endif
                             </td>
-                            <td data-label="Program">{{ $test->course->name ?? 'Unknown program' }}</td>
+                            <td data-label="Program">
+                                {{ $test->course->name ?? 'Unknown program' }}
+                                @if ($test->major)
+                                    <div class="small text-muted">Major: {{ $test->major->name }}</div>
+                                @endif
+                            </td>
                             <td data-label="Status"><span class="badge rounded-pill exam-list__status exam-list__status--{{ strtolower($status) }}">{{ $status }}</span></td>
                             <td data-label="Actions" class="text-end">
                                 <div class="exam-list__actions">
@@ -752,13 +787,15 @@
                                         <i class="bi bi-eye" aria-hidden="true"></i>
                                         <span class="visually-hidden">View details</span>
                                     </button>
-                                    @if ($canManage)
+                                    @if ($canDelete)
                                         <form
                                             class="exam-list__row-delete-form"
                                             action="{{ route($testRoutePrefix.'.tests.destroy', $test) }}"
                                             method="POST"
                                             data-delete-exam="{{ $test->id }}"
-                                            onsubmit="return confirm('Delete this examination?');"
+                                            data-confirm-title="Delete this examination?"
+                                            data-confirm-text="{{ $test->results_count > 0 ? 'This examination has '.$test->results_count.' '.\Illuminate\Support\Str::plural('student result', $test->results_count).'. Deleting it will also permanently delete those results, its questions, and related retake records.' : 'This examination, its questions, and related retake records will be permanently deleted.' }}"
+                                            data-confirm-button="Delete examination"
                                         >
                                             @csrf
                                             @method('DELETE')
@@ -787,6 +824,7 @@
         @php($status = $test->scheduleStatus())
         @php($timeLimit = $test->time_limit ?? $test->duration_minutes)
         @php($canManage = $test->isEditableBy(auth()->user()) && $test->results_count === 0)
+        @php($canDelete = auth()->user()->role === 'super-admin' || ((int) $test->created_by === (int) auth()->id()))
         <div class="modal fade" id="examDetailsModal{{ $test->id }}" tabindex="-1" aria-labelledby="examDetailsModalLabel{{ $test->id }}" aria-hidden="true">
             <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content exam-list__details-modal border-0 shadow-lg rounded-4 overflow-hidden">
@@ -797,7 +835,7 @@
                                 <span class="badge rounded-pill exam-list__status exam-list__status--{{ strtolower($status) }}">{{ $status }}</span>
                             </div>
                             <h2 class="modal-title h4 fw-bold mb-2" id="examDetailsModalLabel{{ $test->id }}">{{ $test->title }}</h2>
-                            <p class="exam-list__details-program small mb-0">{{ $test->course->name ?? 'Unknown program' }}@if ($test->topic) <span aria-hidden="true">·</span> {{ $test->topic }}@endif</p>
+                            <p class="exam-list__details-program small mb-0">{{ $test->course->name ?? 'Unknown program' }}@if ($test->major) <span aria-hidden="true">·</span> {{ $test->major->name }}@endif @if ($test->topic) <span aria-hidden="true">·</span> {{ $test->topic }}@endif</p>
                         </div>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
@@ -874,12 +912,14 @@
                         </div>
                     </div>
                     <div class="modal-footer">
-                        @if ($canManage)
+                        @if ($canDelete)
                             <form
                                 class="exam-list__delete-form me-auto"
                                 action="{{ route($testRoutePrefix.'.tests.destroy', $test) }}"
                                 method="POST"
-                                onsubmit="return confirm('Delete this examination?');"
+                                data-confirm-title="Delete this examination?"
+                                data-confirm-text="{{ $test->results_count > 0 ? 'This examination has '.$test->results_count.' '.\Illuminate\Support\Str::plural('student result', $test->results_count).'. Deleting it will also permanently delete those results, its questions, and related retake records.' : 'This examination, its questions, and related retake records will be permanently deleted.' }}"
+                                data-confirm-button="Delete examination"
                             >
                                 @csrf
                                 @method('DELETE')
@@ -898,13 +938,7 @@
                                     <i class="bi bi-trash3 me-1" aria-hidden="true"></i>Delete examination
                                 </button>
                                 <span class="small text-muted d-block mt-1" id="exam-delete-unavailable-{{ $test->id }}">
-                                    @if ($test->results_count > 0)
-                                        This examination has student results and cannot be deleted.
-                                    @elseif ((int) $test->created_by !== (int) auth()->id())
-                                        Only the examination creator can delete it.
-                                    @else
-                                        This examination can only be deleted before it opens.
-                                    @endif
+                                    Only the examination creator or an administrator can delete this examination.
                                 </span>
                             </div>
                         @endif

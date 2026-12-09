@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Major;
 use App\Models\Question;
 use App\Models\QuestionBankItem;
 use App\Models\Result;
@@ -21,6 +22,113 @@ use Tests\TestCase;
 class QuestionBankControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    public function test_faculty_question_bank_filters_questions_by_program_major_and_shared_scope(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $topic = $this->createTopic($course, $faculty, 'Language Arts');
+        $sharedQuestion = $this->createQuestionBankItem($course, $faculty, $topic, 'Shared question?');
+        $englishQuestion = $this->createQuestionBankItem($course, $faculty, $topic, 'English question?');
+        $englishQuestion->update(['major_id' => $english->id]);
+        $mathQuestion = $this->createQuestionBankItem($course, $faculty, $topic, 'Mathematics question?');
+        $mathQuestion->update(['major_id' => $mathematics->id]);
+        $englishScope = $course->id.':'.$english->id;
+
+        $this->actingAs($faculty)
+            ->get(route('admin.question-bank.topics.show', [
+                'topic' => $topic->id,
+                'program_scope' => $englishScope,
+            ]))
+            ->assertSee('Secondary Education — English')
+            ->assertSee($sharedQuestion->question)
+            ->assertSee($englishQuestion->question)
+            ->assertDontSee($mathQuestion->question);
+
+        $this->get(route('admin.question-bank.index', ['program_scope' => $englishScope]))
+            ->assertSee('Secondary Education — English')
+            ->assertSee('Secondary Education — Shared across majors')
+            ->assertDontSee('All majors')
+            ->assertViewHas('topics', fn ($topics): bool => $topics->first()->questions_count === 2);
+
+        $this->get(route('admin.question-bank.topics.show', [
+            'topic' => $topic->id,
+            'program_scope' => $course->id.':all',
+        ]))
+            ->assertSee($englishQuestion->question)
+            ->assertSee($mathQuestion->question)
+            ->assertDontSee('data-bs-target="#createQuestionModal"', false)
+            ->assertSee('Choose a major or shared scope to add questions.');
+    }
+
+    public function test_faculty_question_bank_saves_questions_to_the_selected_major_only(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $otherCourse = Course::create([
+            'name' => 'Elementary Education',
+            'code' => 'BEED',
+            'department_id' => $department->id,
+        ]);
+        $otherMajor = Major::create(['course_id' => $otherCourse->id, 'name' => 'General Education']);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $topic = $this->createTopic($course, $faculty, 'Language Arts');
+        $englishScope = $course->id.':'.$english->id;
+        $payload = [
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'program_scope' => $englishScope,
+            'topic_id' => $topic->id,
+            'question' => 'Which language is selected?',
+            'options' => ['English', 'French', 'Spanish', 'German'],
+            'correct_choice' => 'A',
+            'difficulty' => 'medium',
+        ];
+
+        $this->actingAs($faculty)
+            ->post(route('admin.question-bank.store'), $payload)
+            ->assertRedirect(route('admin.question-bank.topics.show', [
+                'topic' => $topic->id,
+                'program_scope' => $englishScope,
+            ]));
+
+        $this->assertDatabaseHas('question_bank_items', [
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'question' => 'Which language is selected?',
+        ]);
+
+        $this->post(route('admin.question-bank.store'), [
+            ...$payload,
+            'major_id' => $otherMajor->id,
+            'program_scope' => $course->id.':'.$otherMajor->id,
+            'question' => 'Question with a foreign major?',
+        ])->assertNotFound();
+
+        $this->assertDatabaseMissing('question_bank_items', [
+            'question' => 'Question with a foreign major?',
+        ]);
+    }
 
     public function test_question_bank_uses_the_program_dropdown_without_a_duplicate_choose_program_button(): void
     {
@@ -51,6 +159,8 @@ class QuestionBankControllerTest extends TestCase
 
         $this->get(route('admin.question-bank.index', ['course_id' => Course::query()->firstOrFail()->id]))
             ->assertSee('data-bs-target="#createTopicModal"', false)
+            ->assertSee('Create Bank')
+            ->assertDontSee('Create Topic')
             ->assertDontSee('data-bs-target="#createQuestionModal"', false)
             ->assertSee('Topic folders')
             ->assertDontSee('Choose a topic')
@@ -352,7 +462,10 @@ class QuestionBankControllerTest extends TestCase
         $this->get(route('admin.question-bank.index', [
             'course_id' => $course->id,
             'topic_id' => $topic->id,
-        ]))->assertRedirect(route('admin.question-bank.topics.show', $topic));
+        ]))->assertRedirect(route('admin.question-bank.topics.show', [
+            'topic' => $topic,
+            'course_id' => $course->id,
+        ]));
 
         $this->put(route('admin.question-bank.topics.update', $topic), [
             'name' => '  Network Fundamentals  ',

@@ -18,6 +18,7 @@ class StudentEnrollment extends Model
         'user_id',
         'department_id',
         'course_id',
+        'major_id',
         'academic_term_id',
         'status',
         'enrolled_at',
@@ -45,6 +46,11 @@ class StudentEnrollment extends Model
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
+    }
+
+    public function major(): BelongsTo
+    {
+        return $this->belongsTo(Major::class);
     }
 
     public function academicTerm(): BelongsTo

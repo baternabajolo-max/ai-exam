@@ -15,6 +15,7 @@ use App\Models\Test;
 use App\Models\User;
 use App\Notifications\SubtopicNeedsRevisionNotification;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -289,22 +290,94 @@ class ModuleController extends Controller
         $faculty = $request->user();
         $departmentId = $faculty->department_id;
         $validated = $request->validate([
-            'course_id' => ['nullable', 'integer'],
+            'course_id' => ['nullable', 'integer', 'exists:courses,id'],
+            'major_id' => ['nullable', 'integer'],
+            'program_scope' => ['nullable', 'regex:/^[1-9][0-9]*(?::(?:all|shared|[1-9][0-9]*))?$/'],
             'academic_term_id' => ['nullable', 'integer'],
             'status' => ['nullable', 'in:active,archived,all'],
         ]);
         $courses = Course::query()
             ->where('department_id', $departmentId)
             ->whereIn('id', $faculty->managedCourseIds())
+            ->with('majors:id,course_id,name')
             ->orderBy('name')
             ->get();
-        $selectedCourseId = isset($validated['course_id'])
-            ? (int) $validated['course_id']
-            : ($courses->count() === 1 ? $courses->first()->id : null);
+        $programOptions = [];
+        foreach ($courses as $course) {
+            if ($course->majors->isEmpty()) {
+                $programOptions[] = [
+                    'value' => (string) $course->id,
+                    'label' => $course->name,
+                    'course_id' => $course->id,
+                    'major_id' => null,
+                    'scope' => 'program',
+                ];
 
-        if ($selectedCourseId !== null && ! $courses->contains('id', $selectedCourseId)) {
-            abort(404);
+                continue;
+            }
+
+            foreach ($course->majors as $major) {
+                $programOptions[] = [
+                    'value' => $course->id.':'.$major->id,
+                    'label' => $course->name.' — '.$major->name,
+                    'course_id' => $course->id,
+                    'major_id' => $major->id,
+                    'scope' => 'major',
+                ];
+            }
+
+            $programOptions[] = [
+                'value' => $course->id.':shared',
+                'label' => $course->name.' — Shared across majors',
+                'course_id' => $course->id,
+                'major_id' => null,
+                'scope' => 'shared',
+            ];
+            $programOptions[] = [
+                'value' => $course->id.':all',
+                'label' => $course->name.' — All majors',
+                'course_id' => $course->id,
+                'major_id' => null,
+                'scope' => 'all',
+            ];
         }
+
+        $selectedCourseId = null;
+        $selectedMajorId = null;
+        $selectedProgramScope = null;
+        $selectedScopeKind = 'all';
+        if (isset($validated['program_scope'])) {
+            $selectedOption = collect($programOptions)->firstWhere('value', $validated['program_scope']);
+            abort_if($selectedOption === null, 404);
+            $selectedCourseId = $selectedOption['course_id'];
+            $selectedMajorId = $selectedOption['major_id'];
+            $selectedProgramScope = $selectedOption['value'];
+            $selectedScopeKind = $selectedOption['scope'];
+        } elseif (isset($validated['course_id'])) {
+            $selectedCourseId = (int) $validated['course_id'];
+            $selectedCourse = $courses->firstWhere('id', $selectedCourseId);
+            abort_if($selectedCourse === null, 404);
+            if (isset($validated['major_id'])) {
+                $selectedMajorId = $selectedCourse->majors()
+                    ->whereKey($validated['major_id'])
+                    ->firstOrFail()
+                    ->id;
+                $selectedProgramScope = $selectedCourseId.':'.$selectedMajorId;
+                $selectedScopeKind = 'major';
+            } elseif ($selectedCourse->majors->isEmpty()) {
+                $selectedProgramScope = (string) $selectedCourseId;
+                $selectedScopeKind = 'program';
+            } else {
+                $selectedProgramScope = $selectedCourseId.':all';
+                $selectedScopeKind = 'all';
+            }
+        } elseif ($courses->count() === 1 && $courses->first()->majors->isEmpty()) {
+            $selectedCourseId = $courses->first()->id;
+            $selectedProgramScope = (string) $selectedCourseId;
+            $selectedScopeKind = 'program';
+        }
+        $selectedProgramLabel = collect($programOptions)
+            ->firstWhere('value', $selectedProgramScope)['label'] ?? null;
         $terms = AcademicTerm::query()
             ->where('department_id', $departmentId)
             ->whereHas('courses', fn ($query) => $query->whereIn('courses.id', $courses->modelKeys()))
@@ -321,7 +394,7 @@ class ModuleController extends Controller
         $termSetupExists = AcademicTerm::query()->where('department_id', $departmentId)->exists();
         $copyAvailableCourseIds = $activeTerm === null
             ? []
-            : $activeTerm->courses()
+            : $activeTerm->activeCourses()
                 ->whereIn('courses.id', $courses->modelKeys())
                 ->pluck('courses.id')
                 ->map(static fn (int|string $courseId): int => (int) $courseId)
@@ -331,6 +404,7 @@ class ModuleController extends Controller
             ->with([
                 'course:id,name',
                 'academicTerm:id,academic_year',
+                'major:id,name',
             ])
             ->withCount('subtopics')
             ->forFaculty($faculty)
@@ -349,13 +423,23 @@ class ModuleController extends Controller
                 }
             })
             ->when($selectedCourseId !== null, fn ($query) => $query->where('course_id', $selectedCourseId))
+            ->when(in_array($selectedScopeKind, ['program', 'shared'], true), fn ($query) => $query->whereNull('major_id'))
+            ->when($selectedScopeKind === 'major', fn ($query) => $query->where(function ($majorQuery) use ($selectedMajorId): void {
+                $majorQuery->whereNull('major_id')
+                    ->orWhere('major_id', $selectedMajorId);
+            }))
             ->latest()
             ->get();
 
         return view('admin.modules.index', compact(
             'modules',
             'courses',
+            'programOptions',
             'selectedCourseId',
+            'selectedMajorId',
+            'selectedProgramScope',
+            'selectedScopeKind',
+            'selectedProgramLabel',
             'terms',
             'selectedAcademicTermId',
             'moduleStatus',
@@ -372,12 +456,45 @@ class ModuleController extends Controller
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
             'logo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120', // Validate image upload up to 5MB
-            'course_id' => ['required', 'integer', 'exists:courses,id'],
+            'course_id' => ['required_without:program_scope', 'nullable', 'integer', 'exists:courses,id'],
+            'major_id' => ['nullable', 'integer', 'exists:majors,id'],
+            'program_scope' => ['nullable', 'regex:/^[1-9][0-9]*(?::(?:all|shared|[1-9][0-9]*))?$/'],
         ]);
-        $course = Course::query()
-            ->whereKey($validated['course_id'])
-            ->where('department_id', $admin->department_id)
-            ->firstOrFail();
+        $programScope = $validated['program_scope'] ?? null;
+        $majorId = null;
+        if ($programScope !== null) {
+            [$scopeCourseId, $scope] = array_pad(explode(':', $programScope, 2), 2, null);
+            $course = Course::query()
+                ->whereKey((int) $scopeCourseId)
+                ->where('department_id', $admin->department_id)
+                ->with('majors:id,course_id')
+                ->firstOrFail();
+
+            if ($scope === 'all') {
+                throw ValidationException::withMessages([
+                    'program_scope' => 'Choose a specific major or shared program scope to create a module.',
+                ]);
+            }
+            if ($scope === 'shared' && $course->majors->isEmpty()) {
+                abort(404);
+            }
+            if ($scope === null && $course->majors->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'program_scope' => 'Choose a major or shared program scope for this program.',
+                ]);
+            }
+            if ($scope !== null && $scope !== 'shared') {
+                $majorId = $course->majors()->whereKey((int) $scope)->firstOrFail()->id;
+            }
+        } else {
+            $course = Course::query()
+                ->whereKey($validated['course_id'])
+                ->where('department_id', $admin->department_id)
+                ->firstOrFail();
+            if (isset($validated['major_id'])) {
+                $majorId = $course->majors()->whereKey($validated['major_id'])->firstOrFail()->id;
+            }
+        }
         abort_unless($admin->managesCourse($course->id), 404);
         $activeTerm = $this->activeTermForDepartment((int) $admin->department_id);
         $termSetupExists = AcademicTerm::query()->where('department_id', $admin->department_id)->exists();
@@ -386,7 +503,7 @@ class ModuleController extends Controller
                 'academic_term' => 'Create and activate an academic term before adding modules.',
             ]);
         }
-        if ($activeTerm !== null && ! $activeTerm->courses()->where('courses.id', $course->id)->exists()) {
+        if ($activeTerm !== null && ! $activeTerm->activeCourses()->where('courses.id', $course->id)->exists()) {
             throw ValidationException::withMessages([
                 'course_id' => 'This program is not offered in the active academic term.',
             ]);
@@ -403,12 +520,15 @@ class ModuleController extends Controller
             'logo_path' => $logoPath,
             'department_id' => $admin->department_id,
             'course_id' => $course->id,
+            'major_id' => $majorId,
             'academic_term_id' => $activeTerm?->id,
             'created_by' => $admin->id,
         ]);
 
         return redirect()
-            ->route('admin.modules.index', ['course_id' => $course->id])
+            ->route('admin.modules.index', $programScope === null
+                ? ['course_id' => $course->id]
+                : ['program_scope' => $programScope])
             ->with('success', 'Module created successfully.');
     }
 
@@ -442,7 +562,7 @@ class ModuleController extends Controller
             ]);
         }
         if ($module->academic_term_id === null && $activeTerm !== null
-            && ! $activeTerm->courses()->where('courses.id', $module->course_id)->exists()) {
+            && ! $activeTerm->activeCourses()->where('courses.id', $module->course_id)->exists()) {
             throw ValidationException::withMessages([
                 'academic_term' => 'The module’s program is not offered in the active academic term.',
             ]);
@@ -501,7 +621,7 @@ class ModuleController extends Controller
 
         abort_if($module->academic_term_id === $activeTerm->id, 404);
         abort_unless(
-            $activeTerm->courses()->where('courses.id', $module->course_id)->exists(),
+            $activeTerm->activeCourses()->where('courses.id', $module->course_id)->exists(),
             404,
         );
 
@@ -546,7 +666,7 @@ class ModuleController extends Controller
                     ->where('status', AcademicTerm::STATUS_ACTIVE)
                     ->lockForUpdate()
                     ->firstOrFail();
-                if (! $targetTerm->courses()->where('courses.id', $module->course_id)->exists()) {
+                if (! $targetTerm->activeCourses()->where('courses.id', $module->course_id)->exists()) {
                     throw ValidationException::withMessages([
                         'academic_term' => 'The module’s program is no longer offered in the active academic term.',
                     ]);
@@ -558,6 +678,7 @@ class ModuleController extends Controller
                     'logo_path' => $logoPath,
                     'department_id' => $module->department_id,
                     'course_id' => $module->course_id,
+                    'major_id' => $module->major_id,
                     'academic_term_id' => $targetTerm->id,
                     'created_by' => $faculty->id,
                 ]);
@@ -603,8 +724,15 @@ class ModuleController extends Controller
                 ->where('department_id', $module->department_id)
                 ->where('course_id', $module->course_id)
                 ->when($module->academic_term_id !== null, fn ($query) => $query
-                    ->whereHas('studentEnrollments', fn ($enrollmentQuery) => $enrollmentQuery
-                        ->where('academic_term_id', $module->academic_term_id)))
+                    ->whereHas('studentEnrollments', function (Builder $enrollmentQuery) use ($module): void {
+                        $enrollmentQuery->where('academic_term_id', $module->academic_term_id);
+
+                        if ($module->major_id !== null) {
+                            $enrollmentQuery->where('major_id', $module->major_id);
+                        }
+                    }))
+                ->when($module->academic_term_id === null && $module->major_id !== null, fn ($query) => $query
+                    ->where('major_id', $module->major_id))
                 ->orderBy('name')
                 ->get(['id', 'name']);
         $attemptStatsByStudentTopic = collect();
@@ -772,16 +900,21 @@ class ModuleController extends Controller
 
     private function ensureStudentIsEnrolledInModule(User $student, Module $module): void
     {
+        $enrollment = $module->academic_term_id === null
+            ? null
+            : $student->studentEnrollments()
+                ->where('academic_term_id', $module->academic_term_id)
+                ->where('course_id', $module->course_id)
+                ->first();
+        $studentMajorId = $enrollment === null ? $student->major_id : $enrollment->major_id;
+
         abort_unless(
             $student->role === 'student'
                 && $student->department_id === $module->department_id
                 && $module->course_id !== null
                 && $student->course_id === $module->course_id
-                && ($module->academic_term_id === null
-                    || $student->studentEnrollments()
-                        ->where('academic_term_id', $module->academic_term_id)
-                        ->where('course_id', $module->course_id)
-                        ->exists()),
+                && ($module->academic_term_id === null || $enrollment !== null)
+                && ($module->major_id === null || $module->major_id === $studentMajorId),
             404,
         );
     }

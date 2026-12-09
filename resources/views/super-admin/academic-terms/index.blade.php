@@ -30,7 +30,14 @@
             'invalidYears' => array_values($invalidAcademicTermsByDepartment->get($department->id, [])),
             'programs' => $department->courses
                 ->unique(fn ($course): string => \Illuminate\Support\Str::lower(trim($course->name)))
-                ->map(fn ($course): array => ['id' => $course->id, 'name' => $course->name])
+                ->map(fn ($course): array => [
+                    'id' => $course->id,
+                    'name' => $course->name,
+                    'majors' => $course->majors
+                        ->map(fn ($major): array => ['id' => $major->id, 'name' => $major->name])
+                        ->values()
+                        ->all(),
+                ])
                 ->values()
                 ->all(),
         ]];
@@ -177,7 +184,12 @@
 
     .term-program-list {
         display: flex;
-        flex-wrap: wrap;
+        flex-direction: column;
+        gap: .5rem;
+    }
+
+    .term-program-entry {
+        display: grid;
         gap: .5rem;
     }
 
@@ -212,6 +224,28 @@
         margin: 0;
     }
 
+    .term-major-options {
+        background: #fbf9fa;
+        border: 1px solid var(--term-border);
+        border-radius: .65rem;
+        display: grid;
+        gap: .45rem;
+        margin-left: 1.5rem;
+        padding: .75rem;
+    }
+
+    .term-major-options[hidden] {
+        display: none;
+    }
+
+    .term-major-option {
+        align-items: center;
+        display: flex;
+        gap: .5rem;
+        margin: 0;
+        min-height: 2rem;
+    }
+
     .term-table {
         min-width: 760px;
     }
@@ -239,9 +273,45 @@
         min-width: 5.2rem;
     }
 
+    .term-list-row {
+        cursor: pointer;
+    }
+
+    .term-list-row:focus-visible {
+        outline: 3px solid rgba(113, 52, 79, .35);
+        outline-offset: -3px;
+    }
+
+    .term-row-chevron {
+        transition: transform .18s ease;
+    }
+
+    .term-list-row[aria-expanded="true"] .term-row-chevron {
+        transform: rotate(90deg);
+    }
+
     .term-action-button {
         min-height: 2.5rem;
         white-space: nowrap;
+    }
+
+    .term-program-detail {
+        align-items: center;
+        background: #fff;
+        border: 1px solid var(--term-border);
+        border-radius: .65rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: .75rem;
+        justify-content: space-between;
+        min-height: 3.25rem;
+        padding: .6rem .8rem;
+    }
+
+    .term-details-modal .modal-content {
+        border: 1px solid var(--term-border);
+        border-radius: 1rem;
+        box-shadow: 0 1.25rem 3rem rgba(35, 25, 32, .2);
     }
 
     @media (max-width: 575.98px) {
@@ -264,7 +334,8 @@
 
     @media (prefers-reduced-motion: reduce) {
         .term-college-tab,
-        .term-program-option {
+        .term-program-option,
+        .term-row-chevron {
             transition: none;
         }
 
@@ -427,7 +498,7 @@
 
                         @foreach ($departments as $department)
                             @php
-                                $selectedCourseIds = (array) old('course_ids', []);
+                                $selectedCourseIds = array_map('strval', (array) old('course_ids', []));
                                 $uniquePrograms = $department->courses->unique(
                                     fn ($course): string => \Illuminate\Support\Str::lower(trim($course->name)),
                                 );
@@ -443,17 +514,51 @@
                                 @if ($uniquePrograms->isNotEmpty())
                                     <div class="term-program-list">
                                         @foreach ($uniquePrograms as $course)
-                                            <label class="term-program-option">
-                                                <input
-                                                    class="form-check-input"
-                                                    type="checkbox"
-                                                    name="course_ids[]"
-                                                    value="{{ $course->id }}"
-                                                    @checked(in_array((string) $course->id, $selectedCourseIds, true))
-                                                    @disabled(! $isSelectedDepartment)
-                                                >
-                                                <span class="small fw-medium">{{ $course->name }}</span>
-                                            </label>
+                                            @php
+                                                $isCourseSelected = in_array((string) $course->id, $selectedCourseIds, true);
+                                                $selectedMajorIds = array_map('strval', (array) old('major_ids.'.$course->id, []));
+                                            @endphp
+                                            <div class="term-program-entry" data-program-entry>
+                                                <label class="term-program-option">
+                                                    <input
+                                                        class="form-check-input"
+                                                        type="checkbox"
+                                                        name="course_ids[]"
+                                                        value="{{ $course->id }}"
+                                                        data-program-checkbox
+                                                        @checked($isCourseSelected)
+                                                        @disabled(! $isSelectedDepartment)
+                                                    >
+                                                    <span class="small fw-medium">{{ $course->name }}</span>
+                                                </label>
+                                                @if ($course->majors->isNotEmpty())
+                                                    <fieldset
+                                                        class="term-major-options"
+                                                        data-major-options
+                                                        aria-label="Majors offered for {{ $course->name }}"
+                                                        @if (! $isCourseSelected) hidden @endif
+                                                    >
+                                                        <legend class="small fw-semibold mb-0">Choose one or more majors</legend>
+                                                        @foreach ($course->majors as $major)
+                                                            <label class="term-major-option small">
+                                                                <input
+                                                                    class="form-check-input"
+                                                                    type="checkbox"
+                                                                    name="major_ids[{{ $course->id }}][]"
+                                                                    value="{{ $major->id }}"
+                                                                    data-major-checkbox
+                                                                    @checked(in_array((string) $major->id, $selectedMajorIds, true))
+                                                                    @disabled(! $isSelectedDepartment || ! $isCourseSelected)
+                                                                >
+                                                                <span>{{ $major->name }}</span>
+                                                            </label>
+                                                        @endforeach
+                                                        <p class="small text-danger mb-0" data-major-error hidden>
+                                                            Select at least one major for this program.
+                                                        </p>
+                                                    </fieldset>
+                                                @endif
+                                            </div>
                                         @endforeach
                                     </div>
                                 @else
@@ -502,17 +607,27 @@
                             <th scope="col">Duration</th>
                             <th scope="col">Colleges Configured</th>
                             <th scope="col">Status</th>
-                            <th scope="col" class="text-end">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="academic-terms-table">
                         @forelse ($terms as $term)
                             @php
-                                $uniqueTermPrograms = $term->courses->unique(
+                                $activeProgramCount = $term->activeCourses->unique(
                                     fn ($course): string => \Illuminate\Support\Str::lower(trim($course->name)),
-                                );
+                                )->count();
                             @endphp
-                            <tr data-term-row data-status="{{ $term->status }}">
+                            <tr
+                                class="term-list-row"
+                                data-term-row
+                                data-status="{{ $term->status }}"
+                                data-term-id="{{ $term->id }}"
+                                data-term-title="{{ $term->academic_year }} — {{ $term->department->name }}"
+                                tabindex="0"
+                                aria-expanded="false"
+                                aria-haspopup="dialog"
+                                aria-controls="academic-term-details-modal"
+                                aria-label="Show details for {{ $term->academic_year }} at {{ $term->department->name }}"
+                            >
                                 <td>
                                     <span class="fw-semibold d-block">{{ $term->academic_year }}</span>
                                     <span class="small text-secondary">Academic year</span>
@@ -523,60 +638,29 @@
                                 </td>
                                 <td>
                                     <span class="fw-medium d-block">{{ $term->department->name }}</span>
-                                    <span class="small text-secondary">{{ $uniqueTermPrograms->count() }} {{ \Illuminate\Support\Str::plural('program', $uniqueTermPrograms->count()) }}</span>
-                                </td>
-                                <td>
-                                    <span class="badge rounded-pill term-status-badge px-3 py-2 {{ $term->status === 'active' ? 'text-bg-success' : ($term->status === 'archived' ? 'text-bg-secondary' : 'text-bg-warning') }}">
-                                        {{ ucfirst($term->status) }}
+                                    <span class="small text-secondary">
+                                        {{ $activeProgramCount }} active {{ \Illuminate\Support\Str::plural('program', $activeProgramCount) }}
                                     </span>
                                 </td>
                                 <td>
-                                    <div class="d-flex justify-content-end flex-wrap gap-2">
-                                        @if ($term->status !== 'archived')
-                                            @if ($term->status !== 'active')
-                                                <form action="{{ route('super-admin.academic-terms.activate', $term) }}" method="POST">
-                                                    @csrf
-                                                    <button class="btn btn-sm btn-success term-action-button px-3" type="submit">Activate</button>
-                                                </form>
-                                            @endif
-                                            <form action="{{ route('super-admin.academic-terms.archive', $term) }}" method="POST">
-                                                @csrf
-                                                <button class="btn btn-sm btn-outline-danger term-action-button px-3" type="submit">Archive</button>
-                                            </form>
-                                        @elseif (in_array((int) $term->id, $reopenableAcademicTermIds, true))
-                                            <form
-                                                action="{{ route('super-admin.academic-terms.reopen', $term) }}"
-                                                method="POST"
-                                                onsubmit="return confirm('Reopen this term? Previously ended study sessions will remain closed.')"
-                                            >
-                                                @csrf
-                                                <button class="btn btn-sm btn-outline-primary term-action-button px-3" type="submit">Reopen term</button>
-                                            </form>
-                                        @endif
-                                        @if ($term->status !== 'active')
-                                            <form
-                                                action="{{ route('super-admin.academic-terms.destroy', $term) }}"
-                                                method="POST"
-                                                onsubmit="return confirm('Permanently delete this term and its student enrollment and program offering links? Learning or assessment activity will prevent deletion.')"
-                                            >
-                                                @csrf
-                                                @method('DELETE')
-                                                <button class="btn btn-sm btn-outline-danger term-action-button px-3" type="submit">Delete term</button>
-                                            </form>
-                                        @endif
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge rounded-pill term-status-badge px-3 py-2 {{ $term->status === 'active' ? 'text-bg-success' : ($term->status === 'archived' ? 'text-bg-secondary' : 'text-bg-warning') }}">
+                                            {{ ucfirst($term->status) }}
+                                        </span>
+                                        <i class="bi bi-chevron-right small text-secondary term-row-chevron" aria-hidden="true"></i>
                                     </div>
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td class="py-5 text-center" colspan="5">
+                                <td class="py-5 text-center" colspan="4">
                                     <span class="fw-semibold d-block mb-1">No academic terms yet</span>
                                     <span class="small text-secondary">Create a draft above to begin offering programs for a term.</span>
                                 </td>
                             </tr>
                         @endforelse
                         <tr id="term-filter-empty" hidden>
-                            <td class="py-5 text-center text-secondary" colspan="5">No terms match this status filter.</td>
+                            <td class="py-5 text-center text-secondary" colspan="4">No terms match this status filter.</td>
                         </tr>
                     </tbody>
                 </table>
@@ -584,6 +668,124 @@
         </div>
     </section>
 </main>
+
+<div class="d-none" aria-hidden="true">
+    @foreach ($terms as $term)
+        <template data-term-template="{{ $term->id }}">
+            <section aria-label="Programs in {{ $term->department->name }}">
+                <p class="small text-secondary mb-3">
+                    @if ($term->status === 'active')
+                        End a program independently, or end the entire college term below.
+                    @else
+                        Review this term's program offerings and available actions.
+                    @endif
+                </p>
+                <div class="d-grid gap-2">
+                    @foreach ($term->courses as $course)
+                        <div class="term-program-detail">
+                            <div>
+                                <span class="fw-semibold d-block">{{ $course->name }}</span>
+                                @if ($course->pivot->ended_at !== null)
+                                    <span class="small text-secondary">
+                                        Ended {{ \Illuminate\Support\Carbon::parse($course->pivot->ended_at)->format('M j, Y') }}
+                                    </span>
+                                @elseif ($term->status === 'active')
+                                    <span class="small text-success">Active in this term</span>
+                                @elseif ($term->status === 'draft')
+                                    <span class="small text-secondary">Offered in this draft</span>
+                                @else
+                                    <span class="small text-secondary">Included in archived term</span>
+                                @endif
+                            </div>
+                            @if ($term->status === 'active' && $course->pivot->ended_at === null)
+                                <form
+                                    action="{{ route('super-admin.academic-terms.programs.end', ['academicTerm' => $term, 'course' => $course]) }}"
+                                    method="POST"
+                                    data-confirm-title="End this program?"
+                                    data-confirm-text="Students in this program will be signed out and its learning content will be archived. Other programs in this college will remain active."
+                                    data-confirm-button="End program"
+                                >
+                                    @csrf
+                                    <button class="btn btn-sm btn-outline-danger term-action-button px-3" type="submit">End Program</button>
+                                </form>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+                <div class="d-flex flex-wrap justify-content-end gap-2 border-top mt-3 pt-3">
+                    @if ($term->status === 'active')
+                        <form
+                            action="{{ route('super-admin.academic-terms.archive', $term) }}"
+                            method="POST"
+                            data-confirm-title="End this college term?"
+                            data-confirm-text="All remaining active programs in this college term will end. Student enrollment and learning history will be preserved."
+                            data-confirm-button="End college term"
+                        >
+                            @csrf
+                            <button class="btn btn-sm btn-outline-danger term-action-button px-3" type="submit">End College Term</button>
+                        </form>
+                    @elseif ($term->status === 'draft')
+                        @if ($blockedActivationYearsByTerm->has($term->id))
+                            <span class="small text-secondary align-self-center" role="status">
+                                @if ($blockedActivationYearsByTerm->get($term->id) === null)
+                                    Fix the academic year before activating this term.
+                                @elseif ($blockedActivationYearsByTerm->get($term->id) === 'conflicting active years')
+                                    End terms for conflicting academic years before activating this year.
+                                @else
+                                    End {{ $blockedActivationYearsByTerm->get($term->id) }} before activating this year.
+                                @endif
+                            </span>
+                        @else
+                            <form action="{{ route('super-admin.academic-terms.activate', $term) }}" method="POST">
+                                @csrf
+                                <button class="btn btn-sm btn-success term-action-button px-3" type="submit">Activate</button>
+                            </form>
+                        @endif
+                        <form action="{{ route('super-admin.academic-terms.archive', $term) }}" method="POST">
+                            @csrf
+                            <button class="btn btn-sm btn-outline-danger term-action-button px-3" type="submit">Archive</button>
+                        </form>
+                    @elseif (in_array((int) $term->id, $reopenableAcademicTermIds, true))
+                        <form
+                            action="{{ route('super-admin.academic-terms.reopen', $term) }}"
+                            method="POST"
+                            onsubmit="return confirm('Reopen this term? Previously ended study sessions will remain closed.')"
+                        >
+                            @csrf
+                            <button class="btn btn-sm btn-outline-primary term-action-button px-3" type="submit">Reopen term</button>
+                        </form>
+                    @endif
+                    @if ($term->status !== 'active')
+                        <form
+                            action="{{ route('super-admin.academic-terms.destroy', $term) }}"
+                            method="POST"
+                            onsubmit="return confirm('Permanently delete this term and its student enrollment and program offering links? Learning or assessment activity will prevent deletion.')"
+                        >
+                            @csrf
+                            @method('DELETE')
+                            <button class="btn btn-sm btn-outline-danger term-action-button px-3" type="submit">Delete term</button>
+                        </form>
+                    @endif
+                </div>
+            </section>
+        </template>
+    @endforeach
+</div>
+
+<div class="modal fade term-details-modal" id="academic-term-details-modal" tabindex="-1" aria-labelledby="academic-term-details-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <p class="term-eyebrow mb-1">Academic term</p>
+                    <h2 class="h5 fw-bold mb-0" id="academic-term-details-title">Term details</h2>
+                </div>
+                <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close term details"></button>
+            </div>
+            <div class="modal-body" id="academic-term-details-body"></div>
+        </div>
+    </div>
+</div>
 
 @if ($departments->isNotEmpty())
     <script>
@@ -599,6 +801,17 @@
             const saveButton = document.getElementById('save-draft-term');
             const collegeTabs = [...document.querySelectorAll('[data-college-tab]')];
             const collegePanels = [...document.querySelectorAll('[data-college-panel]')];
+            const configureMajorOptions = (programCheckbox) => {
+                const majorOptions = programCheckbox.closest('[data-program-entry]')?.querySelector('[data-major-options]');
+                if (!majorOptions) {
+                    return;
+                }
+
+                majorOptions.hidden = !programCheckbox.checked;
+                majorOptions.querySelectorAll('[data-major-checkbox]').forEach((majorCheckbox) => {
+                    majorCheckbox.disabled = programCheckbox.disabled || !programCheckbox.checked;
+                });
+            };
 
             const renderCollege = (collegeId, restoreOldYear = false) => {
                 const college = colleges[collegeId];
@@ -628,6 +841,7 @@
                     panel.hidden = !isSelected;
                     panel.querySelectorAll('input[name="course_ids[]"]').forEach((input) => {
                         input.disabled = !isSelected;
+                        configureMajorOptions(input);
                     });
                 });
 
@@ -654,10 +868,84 @@
             form.addEventListener('reset', () => {
                 window.setTimeout(() => renderCollege(initialCollegeId, true), 0);
             });
+            form.querySelectorAll('[data-program-checkbox]').forEach((programCheckbox) => {
+                programCheckbox.addEventListener('change', () => configureMajorOptions(programCheckbox));
+            });
+            form.querySelectorAll('[data-major-checkbox]').forEach((majorCheckbox) => {
+                majorCheckbox.addEventListener('change', () => {
+                    const majorOptions = majorCheckbox.closest('[data-major-options]');
+                    if (majorOptions) {
+                        const error = majorOptions.querySelector('[data-major-error]');
+                        if (error) {
+                            error.hidden = true;
+                        }
+                    }
+                });
+            });
+            form.addEventListener('submit', (event) => {
+                let firstInvalidProgram = null;
+                form.querySelectorAll('[data-program-checkbox]:checked:not(:disabled)').forEach((programCheckbox) => {
+                    const majorOptions = programCheckbox.closest('[data-program-entry]')?.querySelector('[data-major-options]');
+                    if (!majorOptions) {
+                        return;
+                    }
+
+                    const hasSelectedMajor = majorOptions.querySelector('[data-major-checkbox]:checked') !== null;
+                    const error = majorOptions.querySelector('[data-major-error]');
+                    if (!hasSelectedMajor) {
+                        error.hidden = false;
+                        firstInvalidProgram = firstInvalidProgram || programCheckbox;
+                    }
+                });
+
+                if (firstInvalidProgram) {
+                    event.preventDefault();
+                    firstInvalidProgram.focus();
+                }
+            });
             renderCollege(initialCollegeId, true);
 
             const termRows = [...document.querySelectorAll('[data-term-row]')];
             const emptyFilterRow = document.getElementById('term-filter-empty');
+            const termModalElement = document.getElementById('academic-term-details-modal');
+            const termModalTitle = document.getElementById('academic-term-details-title');
+            const termModalBody = document.getElementById('academic-term-details-body');
+            let termModal = null;
+            let activeTermRow = null;
+            const showTermDetails = (row) => {
+                const template = [...document.querySelectorAll('[data-term-template]')]
+                    .find((item) => item.dataset.termTemplate === row.dataset.termId);
+                if (!template) {
+                    return;
+                }
+
+                if (activeTermRow) {
+                    activeTermRow.setAttribute('aria-expanded', 'false');
+                }
+                activeTermRow = row;
+                row.setAttribute('aria-expanded', 'true');
+                termModalTitle.textContent = row.dataset.termTitle;
+                termModalBody.replaceChildren(template.content.cloneNode(true));
+                termModal = bootstrap.Modal.getOrCreateInstance(termModalElement);
+                termModal.show();
+            };
+
+            termRows.forEach((row) => {
+                row.addEventListener('click', () => showTermDetails(row));
+                row.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        showTermDetails(row);
+                    }
+                });
+            });
+            termModalElement.addEventListener('hidden.bs.modal', () => {
+                if (activeTermRow) {
+                    activeTermRow.setAttribute('aria-expanded', 'false');
+                    activeTermRow.focus();
+                    activeTermRow = null;
+                }
+            });
             document.querySelectorAll('[data-term-filter]').forEach((button) => {
                 button.addEventListener('click', () => {
                     const filter = button.dataset.termFilter;

@@ -16,6 +16,7 @@ class Module extends Model
         'logo_path',
         'department_id',
         'course_id',
+        'major_id',
         'academic_term_id',
         'archived_at',
         'archived_by',
@@ -53,6 +54,7 @@ class Module extends Model
             $query->where('course_id', $enrollment->course_id)
                 ->where('academic_term_id', $activeTerm->id)
                 ->whereNull('archived_at');
+            $this->constrainToMajor($query, $enrollment->major_id);
 
             return;
         }
@@ -76,6 +78,7 @@ class Module extends Model
             }
 
             $query->where('course_id', $student->course_id);
+            $this->constrainToMajor($query, $student->major_id);
 
             return;
         }
@@ -87,6 +90,7 @@ class Module extends Model
                 $courseQuery->orWhere('course_id', $student->course_id);
             }
         });
+        $this->constrainToMajor($query, $student->major_id);
     }
 
     public function scopeForFaculty(Builder $query, User $faculty): void
@@ -103,6 +107,11 @@ class Module extends Model
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
+    }
+
+    public function major(): BelongsTo
+    {
+        return $this->belongsTo(Major::class);
     }
 
     public function academicTerm(): BelongsTo
@@ -123,5 +132,16 @@ class Module extends Model
     public function archivedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'archived_by');
+    }
+
+    private function constrainToMajor(Builder $query, ?int $majorId): void
+    {
+        $query->where(function (Builder $majorQuery) use ($majorId): void {
+            $majorQuery->whereNull('major_id');
+
+            if ($majorId !== null) {
+                $majorQuery->orWhere('major_id', $majorId);
+            }
+        });
     }
 }

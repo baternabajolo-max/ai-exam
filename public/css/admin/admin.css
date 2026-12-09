@@ -8,7 +8,7 @@
     box-shadow: 0 .5rem 1.5rem rgba(15, 23, 42, .08);
 }
 .admin-profile-cover {
-    background: linear-gradient(135deg, #172554, #2563eb);
+    background: linear-gradient(135deg, #2c070e, #701b2b);
     background-position: center;
     background-size: cover;
     border-radius: 1rem 1rem 0 0;
@@ -52,7 +52,7 @@
     pointer-events: auto;
 }
 .admin-image-edit:hover {
-    background: #2563eb;
+    background: #701b2b;
     color: #fff;
     transform: scale(1.08);
 }
@@ -86,8 +86,8 @@
 }
 .admin-profile-avatar-fallback {
     align-items: center;
-    background: #dbeafe;
-    color: #1d4ed8;
+    background: #f3e2e5;
+    color: #4a0e17;
     display: flex;
     font-size: 2.5rem;
     font-weight: 700;
@@ -106,7 +106,7 @@
     padding: 1rem;
 }
 .admin-security-panel > i {
-    color: #2563eb;
+    color: #701b2b;
     font-size: 1.35rem;
 }
 .table-responsive {

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Major;
 use App\Models\Result;
 use App\Models\Test as Exam;
 use App\Models\User;
@@ -13,6 +14,60 @@ use Tests\TestCase;
 class ExamResultsControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    public function test_faculty_can_filter_a_shared_exam_report_to_a_major_or_unassigned_students(): void
+    {
+        [$college, $program] = $this->createProgram('College of Education', 'EDU', 'Secondary Education', 'BSED');
+        $english = Major::create(['course_id' => $program->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $program->id, 'name' => 'Mathematics']);
+        $faculty = User::factory()->create(['role' => 'admin', 'department_id' => $college->id]);
+        $faculty->handledCourses()->attach($program->id);
+        $exam = $this->createExam($college, $program, 'Shared Program Examination');
+        $englishStudent = User::factory()->create([
+            'name' => 'English Student',
+            'role' => 'student',
+            'department_id' => $college->id,
+            'course_id' => $program->id,
+            'major_id' => $english->id,
+        ]);
+        User::factory()->create([
+            'name' => 'Mathematics Student',
+            'role' => 'student',
+            'department_id' => $college->id,
+            'course_id' => $program->id,
+            'major_id' => $mathematics->id,
+        ]);
+        $unassignedStudent = User::factory()->create([
+            'name' => 'Unassigned Student',
+            'role' => 'student',
+            'department_id' => $college->id,
+            'course_id' => $program->id,
+        ]);
+        $this->createResult($exam, $englishStudent, 9, 10, false, 120, 'manual');
+
+        $majorResponse = $this->actingAs($faculty)
+            ->get(route('faculty.results.index', [
+                'course_id' => $program->id,
+                'major_id' => $english->id,
+                'test_id' => $exam->id,
+            ]))
+            ->assertOk()
+            ->assertSee('English Student')
+            ->assertDontSee('Mathematics Student')
+            ->assertDontSee('Unassigned Student');
+        $this->assertSame(1, $majorResponse->viewData('summary')['student_count']);
+
+        $unassignedResponse = $this->get(route('faculty.results.index', [
+            'course_id' => $program->id,
+            'major_id' => 'none',
+            'test_id' => $exam->id,
+        ]))
+            ->assertOk()
+            ->assertSee('Unassigned Student')
+            ->assertDontSee('English Student')
+            ->assertDontSee('Mathematics Student');
+        $this->assertSame(1, $unassignedResponse->viewData('summary')['student_count']);
+    }
 
     public function test_faculty_sees_assigned_programs_and_ranked_results_for_the_selected_exam(): void
     {

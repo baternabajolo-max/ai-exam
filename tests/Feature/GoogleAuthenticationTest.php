@@ -5,10 +5,12 @@ namespace Tests\Feature;
 use App\Models\AcademicTerm;
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Major;
 use App\Models\User as Account;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Laravel\Socialite\Socialite;
@@ -158,6 +160,125 @@ class GoogleAuthenticationTest extends TestCase
         ])->assertRedirect(route('student.dashboard'));
 
         $this->assertAuthenticatedAs($student);
+    }
+
+    public function test_registration_requires_and_persists_a_major_only_for_programs_that_define_majors(): void
+    {
+        $department = Department::create(['name' => 'Science', 'code' => 'SCI']);
+        $course = Course::create([
+            'name' => 'Biology',
+            'code' => 'BIO',
+            'department_id' => $department->id,
+        ]);
+        $otherCourse = Course::create([
+            'name' => 'Chemistry',
+            'code' => 'CHEM',
+            'department_id' => $department->id,
+        ]);
+        $major = Major::create(['course_id' => $course->id, 'name' => 'Microbiology']);
+        $otherCourseMajor = Major::create(['course_id' => $otherCourse->id, 'name' => 'Organic Chemistry']);
+        $term = $this->createActiveTerm($department, $course);
+        Notification::fake();
+
+        $registration = [
+            'name' => 'Taylor Student',
+            'password' => 'StudentPass!',
+            'password_confirmation' => 'StudentPass!',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ];
+
+        $this->from(route('register'))
+            ->post(route('register.submit'), [
+                ...$registration,
+                'email' => 'missing-major@example.test',
+            ])
+            ->assertRedirect(route('register'))
+            ->assertSessionHasErrors('major_id');
+
+        $this->from(route('register'))
+            ->post(route('register.submit'), [
+                ...$registration,
+                'email' => 'foreign-major@example.test',
+                'major_id' => $otherCourseMajor->id,
+            ])
+            ->assertRedirect(route('register'))
+            ->assertSessionHasErrors('major_id');
+
+        $this->post(route('register.submit'), [
+            ...$registration,
+            'email' => 'valid-major@example.test',
+            'major_id' => $major->id,
+        ])->assertRedirect(route('login'));
+
+        $student = Account::query()->where('email', 'valid-major@example.test')->firstOrFail();
+        $this->assertDatabaseHas('users', [
+            'id' => $student->id,
+            'course_id' => $course->id,
+            'major_id' => $major->id,
+        ]);
+        $this->assertDatabaseHas('student_enrollments', [
+            'user_id' => $student->id,
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $major->id,
+        ]);
+    }
+
+    public function test_registration_only_offers_and_accepts_majors_selected_for_the_active_term(): void
+    {
+        $department = Department::create(['name' => 'Science', 'code' => 'SCI']);
+        $course = Course::create([
+            'name' => 'Biology',
+            'code' => 'BIO',
+            'department_id' => $department->id,
+        ]);
+        $allowedMajor = Major::create(['course_id' => $course->id, 'name' => 'Microbiology']);
+        $unofferedMajor = Major::create(['course_id' => $course->id, 'name' => 'Ecology']);
+        $term = $this->createActiveTerm($department, $course);
+        $term->courses()->updateExistingPivot($course->id, ['majors_restricted' => true]);
+        DB::table('academic_term_course_majors')->insert([
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $allowedMajor->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        Notification::fake();
+
+        $this->getJson('/api/courses/'.$course->id.'/majors')
+            ->assertOk()
+            ->assertExactJson([['id' => $allowedMajor->id, 'name' => 'Microbiology']]);
+
+        $registration = [
+            'name' => 'Taylor Student',
+            'password' => 'StudentPass!',
+            'password_confirmation' => 'StudentPass!',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ];
+        $this->from(route('register'))
+            ->post(route('register.submit'), [
+                ...$registration,
+                'email' => 'unoffered-major@example.test',
+                'major_id' => $unofferedMajor->id,
+            ])
+            ->assertRedirect(route('register'))
+            ->assertSessionHasErrors('major_id');
+
+        $this->post(route('register.submit'), [
+            ...$registration,
+            'email' => 'offered-major@example.test',
+            'major_id' => $allowedMajor->id,
+        ])->assertRedirect(route('login'));
+
+        $student = Account::query()->where('email', 'offered-major@example.test')->firstOrFail();
+        $this->assertDatabaseHas('student_enrollments', [
+            'user_id' => $student->id,
+            'academic_term_id' => $term->id,
+            'major_id' => $allowedMajor->id,
+        ]);
+        $this->assertDatabaseMissing('users', ['email' => 'unoffered-major@example.test']);
     }
 
     public function test_student_cannot_select_a_course_from_another_department(): void

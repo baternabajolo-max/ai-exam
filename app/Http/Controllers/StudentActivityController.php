@@ -31,6 +31,7 @@ class StudentActivityController extends Controller
     public function adminModuleStudentActivity(Request $request, Module $module, User $student): JsonResponse
     {
         $this->ensureAdminCanViewStudent($request, $student);
+        $this->ensureStudentMatchesModule($student, $module);
         abort_unless(
             $module->department_id === $student->department_id
                 && ($request->user()->role === 'super-admin'
@@ -170,6 +171,7 @@ class StudentActivityController extends Controller
     public function adminModuleStudentOverview(Request $request, Module $module, User $student): JsonResponse
     {
         $this->ensureAdminCanViewStudent($request, $student);
+        $this->ensureStudentMatchesModule($student, $module);
         abort_unless(
             $module->department_id === $student->department_id
                 && ($request->user()->role === 'super-admin'
@@ -397,6 +399,25 @@ class StudentActivityController extends Controller
         );
     }
 
+    private function ensureStudentMatchesModule(User $student, Module $module): void
+    {
+        $enrollment = $module->academic_term_id === null
+            ? null
+            : $student->studentEnrollments()
+                ->where('academic_term_id', $module->academic_term_id)
+                ->where('course_id', $module->course_id)
+                ->first();
+        $studentMajorId = $enrollment === null ? $student->major_id : $enrollment->major_id;
+
+        abort_unless(
+            $module->course_id !== null
+                && (int) $student->course_id === (int) $module->course_id
+                && ($module->academic_term_id === null || $enrollment !== null)
+                && ($module->major_id === null || (int) $module->major_id === (int) $studentMajorId),
+            404,
+        );
+    }
+
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -423,6 +444,8 @@ class StudentActivityController extends Controller
                 $enrollment = $student->studentEnrollments()
                     ->where('academic_term_id', $subtopic->module->academic_term_id)
                     ->where('course_id', $subtopic->module->course_id)
+                    ->when($subtopic->module->major_id !== null, fn ($query) => $query
+                        ->where('major_id', $subtopic->module->major_id))
                     ->where('status', 'active')
                     ->firstOrFail();
             }

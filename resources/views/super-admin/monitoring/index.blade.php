@@ -26,9 +26,7 @@
             </div>
         </header>
 
-        <nav class="monitoring-breadcrumb mb-3" aria-label="Monitoring navigation">
-            <button type="button" class="monitoring-breadcrumb-link" id="monitoring-home-link">Monitoring</button>
-            <span class="monitoring-breadcrumb-separator" aria-hidden="true">/</span>
+        <nav id="monitoring-breadcrumb" class="monitoring-breadcrumb mb-3" aria-label="College and program navigation" hidden>
             <span id="monitoring-college-crumb" class="text-secondary" hidden></span>
             <span id="monitoring-program-separator" class="monitoring-breadcrumb-separator" aria-hidden="true" hidden>/</span>
             <span id="monitoring-program-crumb" class="fw-semibold text-dark" hidden></span>

@@ -8,10 +8,10 @@
     .exam-builder__hero {
         background:
             radial-gradient(circle at 88% 25%, rgb(255 255 255 / 18%) 0 5rem, transparent 5.1rem),
-            linear-gradient(125deg, #102a56 0%, #2948a3 58%, #6953cf 100%);
+            linear-gradient(125deg, #2c070e 0%, #701b2b 58%, #8a2c3d 100%);
         border: 1px solid rgb(255 255 255 / 18%);
         border-radius: 1.5rem;
-        box-shadow: 0 1.25rem 2.5rem rgb(35 54 115 / 24%), inset 0 1px rgb(255 255 255 / 18%);
+        box-shadow: 0 1.25rem 2.5rem rgb(74 14 23 / 24%), inset 0 1px rgb(255 255 255 / 18%);
         color: #fff;
         isolation: isolate;
         overflow: hidden;
@@ -35,7 +35,7 @@
         background: rgb(255 255 255 / 13%);
         border: 1px solid rgb(255 255 255 / 24%);
         border-radius: 1.25rem;
-        box-shadow: 0 1rem 2rem rgb(10 22 58 / 22%), inset 0 1px rgb(255 255 255 / 24%);
+        box-shadow: 0 1rem 2rem rgb(44 7 14 / 22%), inset 0 1px rgb(255 255 255 / 24%);
         display: inline-flex;
         font-size: 2rem;
         height: 4.5rem;
@@ -45,7 +45,7 @@
     }
 
     .exam-builder__eyebrow {
-        color: #c7d2fe;
+        color: #f1dce0;
         font-size: .75rem;
         font-weight: 800;
         letter-spacing: .16em;
@@ -61,7 +61,7 @@
     }
 
     .exam-builder__program-card {
-        background: linear-gradient(145deg, #fff, #f8faff);
+        background: linear-gradient(145deg, #fff, #fff9fa);
     }
 
     .exam-builder__question-card {
@@ -85,26 +85,26 @@
     }
 
     .exam-builder__question-card:hover {
-        border-color: #a5b4fc;
-        box-shadow: 0 1rem 1.75rem rgb(79 70 229 / 12%), inset 0 1px #fff;
+        border-color: #d9aab4;
+        box-shadow: 0 1rem 1.75rem rgb(112 27 43 / 12%), inset 0 1px #fff;
         transform: perspective(900px) translateY(-3px) rotateX(1deg);
     }
 
     .exam-builder__question-card:has(.js-exam-question:checked) {
-        background: linear-gradient(145deg, #eef2ff, #fff);
-        border-color: #818cf8;
+        background: linear-gradient(145deg, #fbf3f5, #fff);
+        border-color: #9e4b59;
     }
 
     .exam-builder__bank-summary {
-        background: linear-gradient(145deg, #fff, #f8faff);
+        background: linear-gradient(145deg, #fff, #fff9fa);
     }
 
     .exam-builder__bank-summary-icon {
         align-items: center;
-        background: #eef2ff;
-        border: 1px solid #c7d2fe;
+        background: #fbf3f5;
+        border: 1px solid #f1dce0;
         border-radius: .9rem;
-        color: #4338ca;
+        color: #701b2b;
         display: inline-flex;
         flex: 0 0 auto;
         height: 2.75rem;
@@ -113,12 +113,12 @@
     }
 
     .exam-builder__create-button {
-        box-shadow: 0 .55rem 1.1rem rgb(79 70 229 / 22%);
+        box-shadow: 0 .55rem 1.1rem rgb(112 27 43 / 22%);
         transition: box-shadow .2s ease, transform .2s ease;
     }
 
     .exam-builder__create-button:hover:not(:disabled) {
-        box-shadow: 0 .8rem 1.4rem rgb(79 70 229 / 30%);
+        box-shadow: 0 .8rem 1.4rem rgb(112 27 43 / 30%);
         transform: translateY(-2px);
     }
 
@@ -178,8 +178,8 @@
 
     .exam-builder__modal .form-control:focus,
     .exam-builder__modal .form-select:focus {
-        border-color: #818cf8;
-        box-shadow: 0 0 0 .22rem rgb(99 102 241 / 15%);
+        border-color: #9e4b59;
+        box-shadow: 0 0 0 .22rem rgb(112 27 43 / 15%);
     }
 
     .exam-builder__modal .modal-footer {
@@ -196,9 +196,9 @@
 
     .exam-builder__details-heading i {
         align-items: center;
-        background: #eef2ff;
+        background: #fbf3f5;
         border-radius: .65rem;
-        color: #4338ca;
+        color: #701b2b;
         display: inline-flex;
         height: 2rem;
         justify-content: center;
@@ -224,8 +224,8 @@
     }
 
     .exam-builder__pool-metric--selected {
-        background: linear-gradient(145deg, #eef2ff, #fff);
-        border-color: #c7d2fe;
+        background: linear-gradient(145deg, #fbf3f5, #fff);
+        border-color: #f1dce0;
     }
 
     .exam-builder__pool-label {
@@ -389,8 +389,8 @@
     }
 
     html[data-bs-theme="dark"] .exam-builder__question-card:has(.js-exam-question:checked) {
-        background: linear-gradient(145deg, #262f57, #1e293b);
-        border-color: #818cf8;
+        background: linear-gradient(145deg, #4a0e17, #1e293b);
+        border-color: #9e4b59;
     }
 
     html[data-bs-theme="dark"] .exam-builder__modal .modal-header {
@@ -398,14 +398,14 @@
     }
 
     html[data-bs-theme="dark"] .exam-builder__details-heading i {
-        background: #262f57;
-        color: #c7d2fe;
+        background: #4a0e17;
+        color: #f1dce0;
     }
 
     html[data-bs-theme="dark"] .exam-builder__bank-summary-icon {
-        background: #262f57;
-        border-color: #4855a3;
-        color: #c7d2fe;
+        background: #4a0e17;
+        border-color: #701b2b;
+        color: #f1dce0;
     }
 
     html[data-bs-theme="dark"] .exam-builder__question-picker {
@@ -420,8 +420,8 @@
     }
 
     html[data-bs-theme="dark"] .exam-builder__pool-metric--selected {
-        background: linear-gradient(145deg, #262f57, #1e293b);
-        border-color: #4855a3;
+        background: linear-gradient(145deg, #4a0e17, #1e293b);
+        border-color: #701b2b;
     }
 
     html[data-bs-theme="dark"] .exam-builder__pool-label,
@@ -694,6 +694,7 @@
                                             data-topic-key="{{ $examTopicKey }}"
                                             data-difficulty="{{ $examDifficulty }}"
                                             data-quality-status="{{ $examQualityStatus }}"
+                                            data-major-id="{{ $item->major_id ?? '' }}"
                                         >
                                             <label class="exam-builder__question-card d-flex gap-3 align-items-start h-100 p-3">
                                                 <input
@@ -717,6 +718,21 @@
                                     @endforeach
                                 </div>
                             </section>
+
+                            @if ($majors->isNotEmpty())
+                                <div class="mb-3">
+                                    <label for="exam-major" class="form-label">Target major <span class="text-muted">(optional)</span></label>
+                                    <select id="exam-major" name="major_id" class="form-select">
+                                        <option value="">Shared exam for all majors</option>
+                                        @foreach ($majors as $major)
+                                            <option value="{{ $major->id }}" @selected((string) old('major_id') === (string) $major->id)>{{ $major->name }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('major_id')
+                                        <div class="invalid-feedback d-block">{{ $message }}</div>
+                                    @enderror
+                                </div>
+                            @endif
                             <section aria-labelledby="exam-details-heading">
                                 <h3 class="h6 fw-bold mb-3 exam-builder__details-heading" id="exam-details-heading"><i class="bi bi-calendar2-week" aria-hidden="true"></i>Exam details and schedule</h3>
                                 <div class="row g-3">
@@ -812,6 +828,7 @@
         const modalSelectedCount = document.getElementById('modal-selected-question-count');
         const modalSelectedBreakdown = document.getElementById('modal-selected-question-breakdown');
         const selectionError = document.getElementById('question-selection-error');
+        const majorSelect = document.getElementById('exam-major');
         const questionOptions = Array.from(form.querySelectorAll('[data-exam-question-option]'));
         const questionCheckboxes = questionOptions.map((option) => option.querySelector('.js-exam-question'));
         const topicSelect = document.getElementById('auto-pick-topic');
@@ -824,11 +841,14 @@
         const qualityPriority = { healthy: 0, untested: 1, needs_review: 2, flagged: 3 };
         const getSelectedQuestionCount = () => questionCheckboxes.filter((checkbox) => checkbox.checked).length;
         const getMatchingQuestionOptions = () => questionOptions.filter((option) => {
+            const majorMatches = !majorSelect
+                || option.dataset.majorId === ''
+                || option.dataset.majorId === majorSelect.value;
             const topicMatches = !topicSelect.value || option.dataset.topicKey === topicSelect.value;
             const difficultyMatches = difficultySelect.value === 'all'
                 || option.dataset.difficulty === difficultySelect.value;
 
-            return topicMatches && difficultyMatches;
+            return majorMatches && topicMatches && difficultyMatches;
         });
         const updateSelectedQuestionCount = () => {
             const selectedQuestions = questionCheckboxes.filter((checkbox) => checkbox.checked);
@@ -964,6 +984,17 @@
             autoPickStatus.textContent = '';
         });
         autoPickButton.addEventListener('click', autoPickQuestions);
+        majorSelect?.addEventListener('change', () => {
+            questionOptions.forEach((option) => {
+                const majorMatches = option.dataset.majorId === ''
+                    || option.dataset.majorId === majorSelect.value;
+                if (!majorMatches) {
+                    option.querySelector('.js-exam-question').checked = false;
+                }
+            });
+            updateQuestionFilters();
+            updateSelectedQuestionCount();
+        });
         clearSelectionButton.addEventListener('click', () => {
             questionCheckboxes.forEach((checkbox) => {
                 checkbox.checked = false;

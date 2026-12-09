@@ -440,6 +440,38 @@
             Back to student search
         </a>
 
+        @if (session('temporary_password'))
+            <div class="alert alert-success rounded-4 mb-4" role="status">
+                <div class="d-flex align-items-start gap-3">
+                    <i class="bi bi-shield-check fs-4" aria-hidden="true"></i>
+                    <div class="flex-grow-1">
+                        <strong class="d-block mb-1">New password sent</strong>
+                        <span class="d-block small mb-2">
+                            Sent to {{ $student->email }}. The student must change this temporary password after signing in.
+                        </span>
+                        <div class="d-flex flex-column flex-sm-row align-items-sm-center gap-2">
+                            <code id="temporary-student-password" class="user-select-all fs-6 text-break">{{ session('temporary_password') }}</code>
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-outline-success rounded-pill px-3"
+                                data-copy-temporary-password
+                                aria-label="Copy temporary password"
+                                style="min-height: 44px;"
+                            >
+                                <i class="bi bi-copy me-1" aria-hidden="true"></i>
+                                <span data-copy-password-label>Copy password</span>
+                            </button>
+                        </div>
+                        <span class="small" data-copy-password-status aria-live="polite"></span>
+                    </div>
+                </div>
+            </div>
+        @endif
+
+        @if (session('success') && ! session('temporary_password'))
+            <div class="alert alert-success rounded-3 mb-4" role="status">{{ session('success') }}</div>
+        @endif
+
         <!-- Profile Hero Banner -->
         <section class="profile-hero-3d mb-4 p-4 p-md-5">
             <div class="profile-hero-inner d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-4">
@@ -490,14 +522,37 @@
                     </div>
                 </div>
 
-                <div class="small text-light opacity-75 text-md-end bg-black bg-opacity-25 p-3 rounded-4 border border-warning border-opacity-25">
-                    <div class="d-flex align-items-center justify-content-md-end gap-1.5 text-warning mb-1">
-                        <i class="bi bi-calendar3"></i>
-                        <span class="fw-semibold">Member since</span>
+                <div class="d-flex flex-column align-items-stretch align-items-md-end gap-3">
+                    <div class="small text-light opacity-75 text-md-end bg-black bg-opacity-25 p-3 rounded-4 border border-warning border-opacity-25">
+                        <div class="d-flex align-items-center justify-content-md-end gap-1.5 text-warning mb-1">
+                            <i class="bi bi-calendar3"></i>
+                            <span class="fw-semibold">Member since</span>
+                        </div>
+                        <strong class="text-white fs-6">
+                            {{ $student->created_at?->format('M d, Y') }}
+                        </strong>
                     </div>
-                    <strong class="text-white fs-6">
-                        {{ $student->created_at?->format('M d, Y') }}
-                    </strong>
+
+                    @if (in_array(auth()->user()->role, ['admin', 'super-admin'], true))
+                        @php
+                            $studentPasswordResetRoute = auth()->user()->role === 'super-admin'
+                                ? 'super-admin.students.password.reset'
+                                : 'admin.students.password.reset';
+                        @endphp
+                        <form
+                            action="{{ route($studentPasswordResetRoute, $student) }}"
+                            method="POST"
+                            data-confirm-title="Send a new password?"
+                            data-confirm-text="A new temporary password will be emailed to {{ $student->email }}. Their current password will stop working, and they must choose a new password after signing in."
+                            data-confirm-button="Send new password"
+                        >
+                            @csrf
+                            <button class="btn btn-warning rounded-pill px-3 fw-semibold" type="submit">
+                                <i class="bi bi-key me-1" aria-hidden="true"></i>
+                                Send new password
+                            </button>
+                        </form>
+                    @endif
                 </div>
 
             </div>
@@ -938,6 +993,30 @@
 </div>
 
 @push('scripts')
+    @if (session('temporary_password'))
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                const copyButton = document.querySelector('[data-copy-temporary-password]');
+                const password = document.getElementById('temporary-student-password');
+                const label = copyButton?.querySelector('[data-copy-password-label]');
+                const status = document.querySelector('[data-copy-password-status]');
+
+                if (!copyButton || !password || !label || !status) {
+                    return;
+                }
+
+                copyButton.addEventListener('click', async function () {
+                    try {
+                        await navigator.clipboard.writeText(password.textContent.trim());
+                        label.textContent = 'Copied';
+                        status.textContent = 'Temporary password copied to clipboard.';
+                    } catch {
+                        status.textContent = 'Copy was blocked. Select the password and copy it manually.';
+                    }
+                });
+            });
+        </script>
+    @endif
     @if($isFacultyViewer)
         @include('partials.student-readiness-script')
         @include('partials.student-activity-script')

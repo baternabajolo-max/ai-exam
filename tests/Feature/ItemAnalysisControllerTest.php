@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Major;
 use App\Models\Question;
 use App\Models\QuestionBankItem;
 use App\Models\Result;
@@ -16,6 +17,75 @@ use Tests\TestCase;
 class ItemAnalysisControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    public function test_faculty_item_analysis_limits_shared_exam_responses_to_the_selected_major(): void
+    {
+        [$department, $course] = $this->createProgram('Education', 'EDU', 'Secondary Education', 'BSED');
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $otherCourse = Course::create([
+            'name' => 'Elementary Education',
+            'code' => 'BEED',
+            'department_id' => $department->id,
+        ]);
+        $foreignMajor = Major::create(['course_id' => $otherCourse->id, 'name' => 'General Education']);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $exam = $this->createExam($department->id, $course->id);
+        $question = Question::create([
+            'test_id' => $exam->id,
+            'question' => 'Which language is studied?',
+            'options' => ['English', 'French'],
+            'correct_answer' => 'English',
+        ]);
+        $englishStudent = User::factory()->create([
+            'role' => 'student',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+        ]);
+        $mathStudent = User::factory()->create([
+            'role' => 'student',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+        ]);
+        foreach ([$englishStudent, $mathStudent] as $student) {
+            Result::create([
+                'user_id' => $student->id,
+                'test_id' => $exam->id,
+                'score' => 1,
+                'total_questions' => 1,
+                'answers' => [[
+                    'question_id' => $question->id,
+                    'question_text' => $question->question,
+                    'options' => $question->options,
+                    'user_answer' => 'English',
+                    'is_correct' => true,
+                ]],
+            ]);
+        }
+
+        $response = $this->actingAs($faculty)
+            ->get(route('admin.item-analysis.index', [
+                'course_id' => $course->id,
+                'major_id' => $english->id,
+                'test_id' => $exam->id,
+            ]))
+            ->assertOk();
+
+        $this->assertSame(1, $response->viewData('analysis')[0]['total']);
+        $this->assertSame((string) $english->id, $response->viewData('selectedMajorId'));
+
+        $this->get(route('admin.item-analysis.index', [
+            'course_id' => $course->id,
+            'major_id' => $foreignMajor->id,
+            'test_id' => $exam->id,
+        ]))->assertNotFound();
+    }
 
     public function test_faculty_selects_an_examination_from_a_modal(): void
     {

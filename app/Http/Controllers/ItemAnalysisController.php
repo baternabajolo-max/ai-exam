@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Course;
+use App\Models\Major;
 use App\Models\Question;
 use App\Models\Result;
 use App\Models\Test;
 use App\Models\Topic;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -21,6 +23,7 @@ class ItemAnalysisController extends Controller
         $faculty = $request->user();
         $validated = $request->validate([
             'course_id' => ['nullable', 'integer'],
+            'major_id' => ['nullable', 'regex:/^(none|[1-9][0-9]*)$/'],
             'test_id' => ['nullable', 'integer'],
             'topic' => ['nullable', 'string', 'max:255'],
             'difficulty' => ['nullable', Rule::in(['all', 'easy', 'medium', 'moderate', 'hard'])],
@@ -33,8 +36,22 @@ class ItemAnalysisController extends Controller
             ->orderBy('name')
             ->get(['id', 'name']);
         $selectedCourseId = isset($validated['course_id']) ? (int) $validated['course_id'] : null;
+        $selectedMajorId = $validated['major_id'] ?? null;
         abort_if(
             $selectedCourseId !== null && ! $courses->contains('id', $selectedCourseId),
+            404,
+        );
+        abort_if($selectedMajorId !== null && $selectedCourseId === null, 404);
+        $majors = Major::query()
+            ->whereIn('course_id', $courses->modelKeys())
+            ->with('course:id,name')
+            ->orderBy('name')
+            ->get(['id', 'course_id', 'name']);
+        abort_if(
+            $selectedMajorId !== null
+                && $selectedMajorId !== 'none'
+                && ! $majors->contains(fn (Major $major): bool => $major->id === (int) $selectedMajorId
+                    && $major->course_id === $selectedCourseId),
             404,
         );
         $tests = Test::query()
@@ -42,7 +59,12 @@ class ItemAnalysisController extends Controller
             ->where('is_scheduled_exam', true)
             ->where('is_published', true)
             ->whereIn('course_id', $courses->pluck('id'))
-            ->with('course:id,name')
+            ->when($selectedMajorId === 'none', fn ($query) => $query->whereNull('major_id'))
+            ->when(is_string($selectedMajorId) && ctype_digit($selectedMajorId), fn ($query) => $query
+                ->where(fn ($majorQuery) => $majorQuery
+                    ->whereNull('major_id')
+                    ->orWhere('major_id', (int) $selectedMajorId)))
+            ->with(['course:id,name', 'major:id,name'])
             ->withCount('results')
             ->latest('available_from')
             ->get();
@@ -72,8 +94,8 @@ class ItemAnalysisController extends Controller
             );
             $selectedCourseId ??= (int) $selectedTest->course_id;
             $selectedTest->load('questions.topicRecord', 'questions.questionBankItem.topicRecord');
-            $allAnalysis = $this->buildAnalysis($selectedTest);
-            $summary = $this->buildFacultySummary($selectedTest, $allAnalysis);
+            $allAnalysis = $this->buildAnalysis($selectedTest, $selectedMajorId);
+            $summary = $this->buildFacultySummary($selectedTest, $allAnalysis, $selectedMajorId);
             $topics = collect($allAnalysis)
                 ->pluck('topic')
                 ->filter()
@@ -90,6 +112,8 @@ class ItemAnalysisController extends Controller
         return view('admin.item-analysis.index', compact(
             'courses',
             'selectedCourseId',
+            'majors',
+            'selectedMajorId',
             'tests',
             'selectedTest',
             'analysis',
@@ -103,15 +127,28 @@ class ItemAnalysisController extends Controller
     {
         $validated = $request->validate([
             'test_id' => ['required', 'integer'],
+            'major_id' => ['nullable', 'regex:/^(none|[1-9][0-9]*)$/'],
         ]);
+        $majorScope = $validated['major_id'] ?? null;
         $test = Test::query()
             ->where('department_id', $request->user()->department_id)
             ->whereIn('course_id', $request->user()->managedCourseIds())
             ->where('is_scheduled_exam', true)
             ->where('is_published', true)
+            ->when($majorScope === 'none', fn ($query) => $query->whereNull('major_id'))
+            ->when(is_string($majorScope) && ctype_digit($majorScope), fn ($query) => $query
+                ->where(fn ($majorQuery) => $majorQuery
+                    ->whereNull('major_id')
+                    ->orWhere('major_id', (int) $majorScope)))
             ->findOrFail($validated['test_id']);
         $test->load('questions.topicRecord', 'questions.questionBankItem.topicRecord');
-        $analysis = $this->buildAnalysis($test);
+        abort_if(
+            is_string($majorScope)
+                && ctype_digit($majorScope)
+                && ! Major::query()->where('course_id', $test->course_id)->whereKey((int) $majorScope)->exists(),
+            404,
+        );
+        $analysis = $this->buildAnalysis($test, $majorScope);
 
         return response()->streamDownload(function () use ($analysis, $test): void {
             $output = fopen('php://output', 'wb');
@@ -168,10 +205,24 @@ class ItemAnalysisController extends Controller
     {
         $validated = $request->validate([
             'course_id' => ['nullable', 'integer', 'exists:courses,id'],
+            'major_id' => ['nullable', 'regex:/^(none|[1-9][0-9]*)$/'],
             'test_id' => ['nullable', 'integer', 'exists:tests,id'],
         ]);
         abort_if(isset($validated['test_id']) && ! isset($validated['course_id']), 404);
+        abort_if(isset($validated['major_id']) && ! isset($validated['course_id']), 404);
         $courses = Course::query()->with('department:id,name')->orderBy('name')->get();
+        $selectedMajorId = $validated['major_id'] ?? null;
+        $majors = Major::query()
+            ->with('course:id,name')
+            ->orderBy('name')
+            ->get(['id', 'course_id', 'name']);
+        abort_if(
+            $selectedMajorId !== null
+                && $selectedMajorId !== 'none'
+                && ! $majors->contains(fn (Major $major): bool => $major->id === (int) $selectedMajorId
+                    && $major->course_id === (int) $validated['course_id']),
+            404,
+        );
         $testsQuery = Test::query()
             ->where('is_scheduled_exam', true)
             ->where('approval_status', Test::APPROVAL_STATUS_APPROVED)
@@ -182,6 +233,12 @@ class ItemAnalysisController extends Controller
                 isset($validated['course_id']),
                 fn ($query) => $query->where('course_id', $validated['course_id']),
             )
+            ->when($selectedMajorId === 'none', fn ($query) => $query->whereNull('major_id'))
+            ->when(is_string($selectedMajorId) && ctype_digit($selectedMajorId), fn ($query) => $query
+                ->where(fn ($majorQuery) => $majorQuery
+                    ->whereNull('major_id')
+                    ->orWhere('major_id', (int) $selectedMajorId)))
+            ->with('major:id,name')
             ->latest('available_from');
         $tests = $testsQuery->get();
         $selectedTest = null;
@@ -193,13 +250,15 @@ class ItemAnalysisController extends Controller
                 ->firstWhere('id', (int) $validated['test_id']);
             abort_if($selectedTest === null, 404);
             $selectedTest->load('questions.topicRecord', 'questions.questionBankItem.topicRecord');
-            $analysis = $this->buildAnalysis($selectedTest);
+            $analysis = $this->buildAnalysis($selectedTest, $selectedMajorId);
         }
 
         return view('super-admin.item-analysis.index', [
             'courses' => $courses,
             'tests' => $tests,
+            'majors' => $majors,
             'selectedCourseId' => $validated['course_id'] ?? null,
+            'selectedMajorId' => $selectedMajorId,
             'selectedTest' => $selectedTest,
             'analysis' => $analysis,
         ]);
@@ -208,7 +267,7 @@ class ItemAnalysisController extends Controller
     /**
      * @return array<int, array{question: string, question_id: ?int, question_bank_item_id: ?int, topic_id: ?int, topic: ?string, difficulty: ?string, total: int, correct: int, incorrect: int, correct_percentage: int, incorrect_percentage: int, is_difficult: bool, options: array<int, string>, correct_answer: ?string, explanation: ?string, most_selected_distractor: ?array{label: string, count: int, percentage: int, is_correct: bool}, student_responses: array<int, array{student_name: string, student_id_number: ?string, answer: string, is_correct: bool}>, response_breakdown: array<int, array{label: string, count: int, percentage: int, is_correct: bool}>}>
      */
-    private function buildAnalysis(Test $test): array
+    private function buildAnalysis(Test $test, ?string $majorScope = null): array
     {
         $rows = [];
         $questionKeysByText = [];
@@ -244,10 +303,7 @@ class ItemAnalysisController extends Controller
             $questionKeysByText[$this->normalizedQuestionText($question->question)] ??= $key;
         }
 
-        $latestResultIds = Result::query()
-            ->where('test_id', $test->id)
-            ->selectRaw('MAX(id)')
-            ->groupBy('user_id');
+        $latestResultIds = $this->latestResultIdsFor($test, $majorScope);
 
         foreach (Result::query()
             ->whereIn('id', $latestResultIds)
@@ -426,12 +482,13 @@ class ItemAnalysisController extends Controller
      * @param  array<int, array<string, mixed>>  $analysis
      * @return array<string, int|null>
      */
-    private function buildFacultySummary(Test $test, array $analysis): array
+    private function buildFacultySummary(Test $test, array $analysis, ?string $majorScope): array
     {
-        $latestResultIds = Result::query()
-            ->where('test_id', $test->id)
-            ->selectRaw('MAX(id)')
-            ->groupBy('user_id');
+        $majorId = $majorScope === null
+            ? $test->major_id
+            : (ctype_digit($majorScope) ? (int) $majorScope : null);
+        $filterToNoMajor = $majorScope === 'none';
+        $latestResultIds = $this->latestResultIdsFor($test, $majorScope);
         $resultSummary = Result::query()
             ->whereIn('id', $latestResultIds)
             ->whereHas('user', fn ($query) => $query
@@ -442,12 +499,30 @@ class ItemAnalysisController extends Controller
             ->selectRaw('COUNT(*) as participant_count')
             ->selectRaw('AVG(CASE WHEN total_questions > 0 THEN score * 100.0 / total_questions END) as average_score_percentage')
             ->first();
-        $eligibleStudents = User::query()
+        $eligibleStudentsQuery = User::query()
             ->where('role', 'student')
             ->where('status', 'approved')
             ->where('department_id', $test->department_id)
-            ->when($test->course_id !== null, fn ($query) => $query->where('course_id', $test->course_id))
-            ->count();
+            ->when($test->course_id !== null, fn ($query) => $query->where('course_id', $test->course_id));
+        if ($filterToNoMajor || $majorId !== null) {
+            if ($test->academic_term_id !== null) {
+                $eligibleStudentsQuery->whereHas('studentEnrollments', function ($query) use ($test, $majorId, $filterToNoMajor): void {
+                    $query->where('academic_term_id', $test->academic_term_id)
+                        ->where('course_id', $test->course_id);
+
+                    if ($filterToNoMajor) {
+                        $query->whereNull('major_id');
+                    } else {
+                        $query->where('major_id', $majorId);
+                    }
+                });
+            } elseif ($filterToNoMajor) {
+                $eligibleStudentsQuery->whereNull('major_id');
+            } else {
+                $eligibleStudentsQuery->where('major_id', $majorId);
+            }
+        }
+        $eligibleStudents = $eligibleStudentsQuery->count();
         $participants = (int) ($resultSummary->participant_count ?? 0);
 
         return [
@@ -465,6 +540,42 @@ class ItemAnalysisController extends Controller
             )),
             'question_count' => count($analysis),
         ];
+    }
+
+    /**
+     * @return Builder<Result>
+     */
+    private function latestResultIdsFor(Test $test, ?string $majorScope): Builder
+    {
+        $majorId = $majorScope === null
+            ? $test->major_id
+            : (ctype_digit($majorScope) ? (int) $majorScope : null);
+        $filterToNoMajor = $majorScope === 'none';
+        $query = Result::query()->where('test_id', $test->id);
+
+        if ($filterToNoMajor || $majorId !== null) {
+            $query->whereHas('user', function ($studentQuery) use ($test, $majorId, $filterToNoMajor): void {
+                if ($test->academic_term_id !== null) {
+                    $studentQuery->whereHas('studentEnrollments', function ($enrollmentQuery) use ($test, $majorId, $filterToNoMajor): void {
+                        $enrollmentQuery
+                            ->where('academic_term_id', $test->academic_term_id)
+                            ->where('course_id', $test->course_id);
+
+                        if ($filterToNoMajor) {
+                            $enrollmentQuery->whereNull('major_id');
+                        } else {
+                            $enrollmentQuery->where('major_id', $majorId);
+                        }
+                    });
+                } elseif ($filterToNoMajor) {
+                    $studentQuery->whereNull('major_id');
+                } else {
+                    $studentQuery->where('major_id', $majorId);
+                }
+            });
+        }
+
+        return $query->selectRaw('MAX(id)')->groupBy('user_id');
     }
 
     /**

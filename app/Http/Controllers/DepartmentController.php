@@ -4,12 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Major;
 use App\Services\DepartmentRecordDeletionService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class DepartmentController extends Controller
@@ -22,6 +25,7 @@ class DepartmentController extends Controller
                     ->withCount([
                         'academicTerms',
                         'facultyMembers',
+                        'majors',
                         'modules',
                         'questionBankItems',
                         'studentEnrollments',
@@ -29,6 +33,8 @@ class DepartmentController extends Controller
                         'topics',
                         'users',
                     ])
+                    ->with(['majors' => fn ($majorQuery) => $majorQuery
+                        ->withCount(['modules', 'reviewers', 'studentEnrollments', 'tests', 'users'])])
                     ->orderBy('name'),
             ])
             ->withCount([
@@ -60,6 +66,7 @@ class DepartmentController extends Controller
                 $course->setAttribute('has_records', collect([
                     $course->academic_terms_count,
                     $course->faculty_members_count,
+                    $course->majors_count,
                     $course->modules_count,
                     $course->question_bank_items_count,
                     $course->student_enrollments_count,
@@ -151,6 +158,97 @@ class DepartmentController extends Controller
         $deletionService->deleteProgram($course);
 
         return back()->with('success', 'Program and its related student records were permanently deleted.');
+    }
+
+    public function storeMajor(Request $request, Course $course): JsonResponse|RedirectResponse
+    {
+        $request->merge([
+            'major_names' => array_map(
+                static fn (mixed $name): string => trim((string) $name),
+                (array) $request->input('major_names', []),
+            ),
+        ]);
+        $validated = $request->validate([
+            'major_names' => ['required', 'array', 'min:1', 'max:30'],
+            'major_names.*' => ['required', 'string', 'max:255', 'distinct:ignore_case'],
+        ]);
+
+        $createdMajors = DB::transaction(function () use ($course, $validated): array {
+            $lockedCourse = Course::query()->lockForUpdate()->findOrFail($course->id);
+            $majorNames = $validated['major_names'];
+            $existingMajorName = $lockedCourse->majors()
+                ->whereIn('name', $majorNames)
+                ->value('name');
+
+            if ($existingMajorName !== null) {
+                throw ValidationException::withMessages([
+                    'major_names' => 'The major "'.$existingMajorName.'" already exists for this program.',
+                ]);
+            }
+
+            return collect($majorNames)
+                ->map(function (string $majorName) use ($lockedCourse): array {
+                    $major = $lockedCourse->majors()->create(['name' => $majorName]);
+
+                    return [
+                        'id' => $major->id,
+                        'name' => $major->name,
+                        'remove_url' => route('super-admin.majors.destroy', $major),
+                    ];
+                })
+                ->all();
+        });
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Majors saved to '.$course->name.'.',
+                'majors' => $createdMajors,
+            ], 201);
+        }
+
+        return back()->with('success', 'Majors saved to '.$course->name.'.');
+    }
+
+    public function destroyMajor(Request $request, Major $major): JsonResponse|RedirectResponse
+    {
+        $removed = DB::transaction(function () use ($major): bool {
+            $lockedMajor = Major::query()->lockForUpdate()->findOrFail($major->id);
+            $hasDependents = $lockedMajor->users()->exists()
+                || $lockedMajor->studentEnrollments()->exists()
+                || $lockedMajor->modules()->exists()
+                || $lockedMajor->tests()->exists()
+                || $lockedMajor->reviewers()->exists()
+                || $lockedMajor->questionBankItems()->exists();
+
+            if ($hasDependents) {
+                return false;
+            }
+
+            $lockedMajor->delete();
+
+            return true;
+        });
+
+        if (! $removed) {
+            $message = 'This major cannot be removed because student or academic records depend on it.';
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message], 409);
+            }
+
+            return back()->withErrors([
+                'major' => $message,
+            ]);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'id' => $major->id,
+                'message' => 'Major removed successfully.',
+            ]);
+        }
+
+        return back()->with('success', 'Major removed successfully.');
     }
 
     public function destroy(Department $department, DepartmentRecordDeletionService $deletionService): RedirectResponse

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Major;
 use App\Models\Result;
 use App\Models\Test;
 use App\Models\User;
@@ -38,6 +39,7 @@ class ExamResultsController extends Controller
         $validated = $request->validate([
             'college_id' => ['nullable', 'integer', 'exists:departments,id'],
             'course_id' => ['nullable', 'integer', 'exists:courses,id'],
+            'major_id' => ['nullable', 'regex:/^(none|[1-9][0-9]*)$/'],
             'test_id' => ['nullable', 'integer'],
             'student_search' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'in:all,passed,failed,not_taken'],
@@ -49,6 +51,7 @@ class ExamResultsController extends Controller
             : collect();
         $selectedDepartmentId = isset($validated['college_id']) ? (int) $validated['college_id'] : null;
         $selectedCourseId = isset($validated['course_id']) ? (int) $validated['course_id'] : null;
+        $selectedMajorId = $validated['major_id'] ?? null;
         $selectedTestId = isset($validated['test_id']) ? (int) $validated['test_id'] : null;
 
         if ($isAdmin && $selectedCourseId !== null && $selectedDepartmentId === null) {
@@ -80,6 +83,20 @@ class ExamResultsController extends Controller
             );
         }
 
+        $majors = $selectedCourseId === null
+            ? collect()
+            : Major::query()
+                ->where('course_id', $selectedCourseId)
+                ->orderBy('name')
+                ->get(['id', 'course_id', 'name']);
+        abort_if(
+            $selectedMajorId !== null
+                && $selectedMajorId !== 'none'
+                && ! $majors->contains('id', (int) $selectedMajorId),
+            404,
+        );
+        abort_if($selectedMajorId !== null && $selectedCourseId === null, 404);
+
         $tests = $selectedCourseId === null
             ? collect()
             : Test::query()
@@ -87,7 +104,12 @@ class ExamResultsController extends Controller
                 ->where('is_scheduled_exam', true)
                 ->where('is_published', true)
                 ->where('approval_status', Test::APPROVAL_STATUS_APPROVED)
-                ->with('course:id,name')
+                ->when($selectedMajorId === 'none', fn ($query) => $query->whereNull('major_id'))
+                ->when(is_string($selectedMajorId) && ctype_digit($selectedMajorId), fn ($query) => $query
+                    ->where(fn ($majorQuery) => $majorQuery
+                        ->whereNull('major_id')
+                        ->orWhere('major_id', (int) $selectedMajorId)))
+                ->with(['course:id,name', 'major:id,name'])
                 ->orderByDesc('available_from')
                 ->orderByDesc('id')
                 ->get();
@@ -113,11 +135,32 @@ class ExamResultsController extends Controller
         $timeLimitSeconds = null;
 
         if ($selectedTest !== null) {
-            $students = User::query()
+            $effectiveMajorId = $selectedMajorId === null
+                ? $selectedTest->major_id
+                : ($selectedMajorId === 'none' ? null : (int) $selectedMajorId);
+            $filterToNoMajor = $selectedMajorId === 'none';
+            $studentsQuery = User::query()
                 ->where('role', 'student')
-                ->where('course_id', $selectedCourseId)
+                ->where('course_id', $selectedCourseId);
+            if ($selectedTest->academic_term_id !== null) {
+                $studentsQuery->whereHas('studentEnrollments', function ($query) use ($selectedTest, $effectiveMajorId, $filterToNoMajor): void {
+                    $query->where('academic_term_id', $selectedTest->academic_term_id)
+                        ->where('course_id', $selectedTest->course_id);
+
+                    if ($filterToNoMajor) {
+                        $query->whereNull('major_id');
+                    } elseif ($effectiveMajorId !== null) {
+                        $query->where('major_id', $effectiveMajorId);
+                    }
+                });
+            } elseif ($filterToNoMajor) {
+                $studentsQuery->whereNull('major_id');
+            } elseif ($effectiveMajorId !== null) {
+                $studentsQuery->where('major_id', $effectiveMajorId);
+            }
+            $students = $studentsQuery
                 ->orderBy('name')
-                ->get(['id', 'name', 'email', 'course_id']);
+                ->get(['id', 'name', 'email', 'course_id', 'major_id']);
 
             $latestAttemptIds = Result::query()
                 ->where('test_id', $selectedTest->id)
@@ -212,6 +255,8 @@ class ExamResultsController extends Controller
             'tests',
             'selectedDepartmentId',
             'selectedCourseId',
+            'majors',
+            'selectedMajorId',
             'selectedTest',
             'studentResults',
             'summary',
@@ -239,6 +284,7 @@ class ExamResultsController extends Controller
             $validated = $request->validate([
                 'college_id' => ['nullable', 'integer', 'exists:departments,id'],
                 'course_id' => ['nullable', 'integer', 'exists:courses,id'],
+                'major_id' => ['nullable', 'regex:/^(none|[1-9][0-9]*)$/'],
                 'student_search' => ['nullable', 'string', 'max:100'],
                 'status' => ['nullable', 'in:all,passed,failed,not_taken'],
             ]);
@@ -247,14 +293,37 @@ class ExamResultsController extends Controller
                     || (isset($validated['course_id']) && (int) $validated['course_id'] !== (int) $exam->course_id),
                 404,
             );
+            $majorFilter = $validated['major_id'] ?? null;
         } else {
             $faculty = $request->user();
+            $validated = $request->validate([
+                'major_id' => ['nullable', 'regex:/^(none|[1-9][0-9]*)$/'],
+            ]);
             abort_unless(
                 $faculty->managesCourse((int) $exam->course_id)
                     && (int) $exam->department_id === (int) $faculty->department_id,
                 404,
             );
+            $majorFilter = $validated['major_id'] ?? null;
         }
+        if ($exam->academic_term_id !== null) {
+            $enrollment = $student->studentEnrollments()
+                ->where('academic_term_id', $exam->academic_term_id)
+                ->where('course_id', $exam->course_id)
+                ->first();
+            abort_if($enrollment === null, 404);
+            $studentMajorId = $enrollment->major_id;
+        } else {
+            $studentMajorId = $student->major_id;
+        }
+        abort_if($exam->major_id !== null && (int) $exam->major_id !== (int) $studentMajorId, 404);
+        abort_if($majorFilter === 'none' && $studentMajorId !== null, 404);
+        abort_if(
+            $majorFilter !== null
+                && $majorFilter !== 'none'
+                && (int) $majorFilter !== (int) $studentMajorId,
+            404,
+        );
 
         $result = Result::query()
             ->where('test_id', $exam->id)

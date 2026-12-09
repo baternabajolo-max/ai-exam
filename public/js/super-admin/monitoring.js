@@ -37,6 +37,7 @@ document.addEventListener('DOMContentLoaded', function () {
         monthlyChart: document.getElementById('monthly-contributions-chart'),
         monthlyEmpty: document.getElementById('monthly-contributions-empty'),
         questionTrend: document.getElementById('monitoring-question-trend'),
+        breadcrumb: document.getElementById('monitoring-breadcrumb'),
         collegeCrumb: document.getElementById('monitoring-college-crumb'),
         programSeparator: document.getElementById('monitoring-program-separator'),
         programCrumb: document.getElementById('monitoring-program-crumb'),
@@ -263,6 +264,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function updateBreadcrumb() {
+        elements.breadcrumb.hidden = !state.selectedCollege;
         elements.collegeCrumb.hidden = !state.selectedCollege;
         elements.collegeCrumb.textContent = state.selectedCollege?.name || '';
         elements.programSeparator.hidden = !state.selectedProgram;
@@ -811,7 +813,6 @@ document.addEventListener('DOMContentLoaded', function () {
             showFacultyContribution(button.dataset.facultyId);
         }
     });
-    document.getElementById('monitoring-home-link').addEventListener('click', returnToCollegeOverview);
     document.getElementById('monitoring-back-to-programs').addEventListener('click', returnToPrograms);
     elements.facultyMessageToggle.addEventListener('click', function () {
         setMessageComposerVisible(elements.facultyMessageForm.hidden);

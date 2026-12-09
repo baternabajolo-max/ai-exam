@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AcademicTerm;
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Major;
 use App\Models\Module;
 use App\Models\QuestionBankItem;
 use App\Models\Result;
@@ -67,18 +68,25 @@ class DepartmentRecordDeletionService
     private function deleteRecords(array $courseIds, ?int $departmentId = null, ?Collection $termIds = null): array
     {
         $termIds ??= collect();
+        $majorIds = Major::query()
+            ->whereIn('course_id', $courseIds)
+            ->pluck('id');
         $studentIds = User::query()
             ->where('role', 'student')
-            ->where(function (Builder $query) use ($courseIds, $departmentId): void {
+            ->where(function (Builder $query) use ($courseIds, $departmentId, $majorIds): void {
                 $query->whereIn('course_id', $courseIds);
 
                 if ($departmentId !== null) {
                     $query->orWhere('department_id', $departmentId);
                 }
+
+                if ($majorIds->isNotEmpty()) {
+                    $query->orWhereIn('major_id', $majorIds);
+                }
             })
             ->pluck('id');
         $moduleIds = Module::query()
-            ->where(function (Builder $query) use ($courseIds, $departmentId, $termIds): void {
+            ->where(function (Builder $query) use ($courseIds, $departmentId, $termIds, $majorIds): void {
                 $query->whereIn('course_id', $courseIds);
 
                 if ($departmentId !== null) {
@@ -87,6 +95,10 @@ class DepartmentRecordDeletionService
 
                 if ($termIds->isNotEmpty()) {
                     $query->orWhereIn('academic_term_id', $termIds);
+                }
+
+                if ($majorIds->isNotEmpty()) {
+                    $query->orWhereIn('major_id', $majorIds);
                 }
             })
             ->pluck('id');
@@ -100,7 +112,7 @@ class DepartmentRecordDeletionService
             })
             ->pluck('id');
         $testIds = Test::query()
-            ->where(function (Builder $query) use ($courseIds, $departmentId, $termIds, $subtopicIds): void {
+            ->where(function (Builder $query) use ($courseIds, $departmentId, $termIds, $subtopicIds, $majorIds): void {
                 $query->whereIn('course_id', $courseIds)
                     ->orWhereIn('subtopic_id', $subtopicIds);
 
@@ -111,10 +123,14 @@ class DepartmentRecordDeletionService
                 if ($termIds->isNotEmpty()) {
                     $query->orWhereIn('academic_term_id', $termIds);
                 }
+
+                if ($majorIds->isNotEmpty()) {
+                    $query->orWhereIn('major_id', $majorIds);
+                }
             })
             ->pluck('id');
         $enrollmentIds = StudentEnrollment::query()
-            ->where(function (Builder $query) use ($courseIds, $departmentId, $termIds, $studentIds): void {
+            ->where(function (Builder $query) use ($courseIds, $departmentId, $termIds, $studentIds, $majorIds): void {
                 $query->whereIn('course_id', $courseIds)
                     ->orWhereIn('user_id', $studentIds);
 
@@ -124,6 +140,10 @@ class DepartmentRecordDeletionService
 
                 if ($termIds->isNotEmpty()) {
                     $query->orWhereIn('academic_term_id', $termIds);
+                }
+
+                if ($majorIds->isNotEmpty()) {
+                    $query->orWhereIn('major_id', $majorIds);
                 }
             })
             ->pluck('id');
@@ -135,6 +155,9 @@ class DepartmentRecordDeletionService
         $reviewers = $departmentId === null
             ? collect()
             : Reviewer::query()->where('department_id', $departmentId)->pluck('file_path');
+        $majorReviewers = $majorIds->isEmpty()
+            ? collect()
+            : Reviewer::query()->whereIn('major_id', $majorIds)->pluck('file_path');
         $studentImages = User::query()
             ->whereIn('id', $studentIds)
             ->get(['profile_picture_path', 'background_picture_path'])
@@ -146,6 +169,7 @@ class DepartmentRecordDeletionService
             ->merge(Subtopic::query()->whereIn('id', $subtopicIds)->pluck('file_path'))
             ->merge($questionBankItems->pluck('image_path'))
             ->merge($reviewers)
+            ->merge($majorReviewers)
             ->merge($studentImages)
             ->filter()
             ->unique()
@@ -189,6 +213,10 @@ class DepartmentRecordDeletionService
         Subtopic::query()->whereIn('id', $subtopicIds)->delete();
         Module::query()->whereIn('id', $moduleIds)->delete();
         StudentEnrollment::query()->whereIn('id', $enrollmentIds)->delete();
+        if ($majorIds->isNotEmpty()) {
+            Reviewer::query()->whereIn('major_id', $majorIds)->delete();
+            Major::query()->whereKey($majorIds)->delete();
+        }
         DB::table('notifications')
             ->where('notifiable_type', User::class)
             ->whereIn('notifiable_id', $studentIds)

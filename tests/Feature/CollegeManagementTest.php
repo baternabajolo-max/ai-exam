@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AcademicTerm;
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Major;
 use App\Models\Module;
 use App\Models\QuestionBankItem;
 use App\Models\Result;
@@ -24,6 +25,130 @@ class CollegeManagementTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_major_cannot_be_removed_while_a_student_depends_on_it(): void
+    {
+        $college = Department::create(['name' => 'College of Education', 'code' => 'COE']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $college->id,
+        ]);
+        $major = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'department_id' => $college->id,
+            'course_id' => $course->id,
+            'major_id' => $major->id,
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->delete(route('super-admin.majors.destroy', $major))
+            ->assertSessionHasErrors('major');
+        $this->assertDatabaseHas('majors', ['id' => $major->id]);
+
+        $student->update(['major_id' => null]);
+        $this->delete(route('super-admin.majors.destroy', $major))
+            ->assertSessionHas('success', 'Major removed successfully.');
+        $this->assertDatabaseMissing('majors', ['id' => $major->id]);
+    }
+
+    public function test_major_cannot_be_removed_while_question_bank_items_depend_on_it(): void
+    {
+        $college = Department::create(['name' => 'College of Education', 'code' => 'COE']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $college->id,
+        ]);
+        $major = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $topic = Topic::create([
+            'course_id' => $course->id,
+            'name' => 'Language Arts',
+        ]);
+        QuestionBankItem::create([
+            'course_id' => $course->id,
+            'major_id' => $major->id,
+            'topic_id' => $topic->id,
+            'question' => 'Which language is selected?',
+            'options' => ['English', 'French', 'Spanish', 'German'],
+            'correct_answer' => 'English',
+            'topic' => $topic->name,
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->delete(route('super-admin.majors.destroy', $major))
+            ->assertSessionHasErrors('major');
+
+        $this->assertDatabaseHas('majors', ['id' => $major->id]);
+    }
+
+    public function test_super_admin_can_save_multiple_majors_in_one_request(): void
+    {
+        $college = Department::create(['name' => 'College of Education', 'code' => 'COE']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $college->id,
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->postJson(route('super-admin.courses.majors.store', $course), [
+                'major_names' => ['Mathematics', 'Science', 'English'],
+            ])
+            ->assertCreated()
+            ->assertJsonPath('message', 'Majors saved to Secondary Education.')
+            ->assertJsonPath('majors.0.name', 'Mathematics')
+            ->assertJsonPath('majors.2.name', 'English');
+
+        $this->assertDatabaseHas('majors', ['course_id' => $course->id, 'name' => 'Science']);
+        $this->assertDatabaseCount('majors', 3);
+    }
+
+    public function test_super_admin_cannot_partially_save_a_batch_with_an_existing_major(): void
+    {
+        $college = Department::create(['name' => 'College of Education', 'code' => 'COE']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $college->id,
+        ]);
+        Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->postJson(route('super-admin.courses.majors.store', $course), [
+                'major_names' => ['Science', 'English'],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('major_names');
+
+        $this->assertDatabaseMissing('majors', ['course_id' => $course->id, 'name' => 'Science']);
+        $this->assertDatabaseCount('majors', 1);
+    }
+
+    public function test_super_admin_can_remove_an_unused_major_without_leaving_the_college_modal(): void
+    {
+        $college = Department::create(['name' => 'College of Education', 'code' => 'COE']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $college->id,
+        ]);
+        $major = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->deleteJson(route('super-admin.majors.destroy', $major))
+            ->assertOk()
+            ->assertJsonPath('id', $major->id)
+            ->assertJsonPath('message', 'Major removed successfully.');
+
+        $this->assertDatabaseMissing('majors', ['id' => $major->id]);
+    }
+
     public function test_super_admin_college_page_displays_college_labels_and_course_edit_form(): void
     {
         $college = Department::create(['name' => 'College of Computing', 'code' => 'COC']);
@@ -41,6 +166,7 @@ class CollegeManagementTest extends TestCase
             ->assertSee('Manage college')
             ->assertSee('College of Computing')
             ->assertSee('Information Technology')
+            ->assertDontSee('COC')
             ->assertSee(route('super-admin.courses.update', $course), false)
             ->assertDontSee('college-code')
             ->assertDontSee('name="code"', false)
@@ -57,6 +183,27 @@ class CollegeManagementTest extends TestCase
             ->assertSee('This college has related records.')
             ->assertDontSee('Archive')
             ->assertSee('id="collegeModal'.$college->id.'"', false);
+    }
+
+    public function test_super_admin_college_settings_shows_major_tags_and_a_save_control(): void
+    {
+        $college = Department::create(['name' => 'College of Education', 'code' => 'COE']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $college->id,
+        ]);
+        Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->get(route('super-admin.departments.index'))
+            ->assertSee('data-major-entry', false)
+            ->assertSee('data-major-remove-url="'.route('super-admin.majors.destroy', Major::query()->sole()).'"', false)
+            ->assertSee('>Save</button>', false)
+            ->assertSee('Type a name and a comma to add it')
+            ->assertSee('js/super-admin/college-settings.js')
+            ->assertDontSee('Add major');
     }
 
     public function test_super_admin_can_create_multiple_colleges_with_generated_unique_codes(): void

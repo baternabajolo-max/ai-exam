@@ -103,12 +103,102 @@
             --role-sidebar-width: var(--role-sidebar-expanded-width);
         }
 
+        body.staff-theme {
+            --bs-primary: #701b2b;
+            --bs-primary-rgb: 112, 27, 43;
+            --bs-primary-text-emphasis: #4a0e17;
+            --bs-primary-bg-subtle: #f7ecee;
+            --bs-primary-border-subtle: #d9aab4;
+            --bs-info: #701b2b;
+            --bs-info-rgb: 112, 27, 43;
+            --bs-info-text-emphasis: #4a0e17;
+            --bs-info-bg-subtle: #f7ecee;
+            --bs-info-border-subtle: #d9aab4;
+            --bs-link-color: #701b2b;
+            --bs-link-color-rgb: 112, 27, 43;
+            --bs-link-hover-color: #4a0e17;
+            --bs-link-hover-color-rgb: 74, 14, 23;
+            --bs-focus-ring-color: rgba(112, 27, 43, .25);
+        }
+
+        body.staff-theme .btn-primary,
+        body.staff-theme .btn-info {
+            --bs-btn-color: #fff;
+            --bs-btn-bg: var(--bs-primary);
+            --bs-btn-border-color: var(--bs-primary);
+            --bs-btn-hover-color: #fff;
+            --bs-btn-hover-bg: #4a0e17;
+            --bs-btn-hover-border-color: #4a0e17;
+            --bs-btn-focus-shadow-rgb: 112, 27, 43;
+            --bs-btn-active-color: #fff;
+            --bs-btn-active-bg: #4a0e17;
+            --bs-btn-active-border-color: #4a0e17;
+            --bs-btn-disabled-color: #fff;
+            --bs-btn-disabled-bg: var(--bs-primary);
+            --bs-btn-disabled-border-color: var(--bs-primary);
+        }
+
+        body.staff-theme .btn-outline-primary,
+        body.staff-theme .btn-outline-info {
+            --bs-btn-color: var(--bs-primary);
+            --bs-btn-border-color: var(--bs-primary);
+            --bs-btn-hover-color: #fff;
+            --bs-btn-hover-bg: var(--bs-primary);
+            --bs-btn-hover-border-color: var(--bs-primary);
+            --bs-btn-focus-shadow-rgb: 112, 27, 43;
+            --bs-btn-active-color: #fff;
+            --bs-btn-active-bg: #4a0e17;
+            --bs-btn-active-border-color: #4a0e17;
+            --bs-btn-disabled-color: var(--bs-primary);
+            --bs-btn-disabled-border-color: var(--bs-primary);
+        }
+
+        body.staff-theme .form-check-input:checked,
+        body.staff-theme .form-check-input:indeterminate {
+            background-color: var(--bs-primary);
+            border-color: var(--bs-primary);
+        }
+
+        body.staff-theme .form-check-input:focus {
+            border-color: #b56a78;
+            box-shadow: 0 0 0 .25rem rgba(112, 27, 43, .25);
+        }
+
+        body.staff-theme .form-control:focus,
+        body.staff-theme .form-select:focus {
+            border-color: #b56a78;
+            box-shadow: 0 0 0 .25rem rgba(112, 27, 43, .25);
+        }
+
+        body.staff-theme .page-link {
+            color: var(--bs-primary);
+        }
+
+        body.staff-theme .page-item.active .page-link {
+            background-color: var(--bs-primary);
+            border-color: var(--bs-primary);
+            color: #fff;
+        }
+
+        body.staff-theme .progress-bar {
+            --bs-progress-bar-bg: var(--bs-primary);
+        }
+
+        body.staff-theme .form-range::-webkit-slider-thumb,
+        body.staff-theme .form-range::-moz-range-thumb {
+            background-color: var(--bs-primary);
+        }
+
         html.role-sidebar-collapsed {
             --role-sidebar-width: var(--role-sidebar-collapsed-width);
         }
 
         .navbar-nav .nav-link {
             white-space: nowrap;
+        }
+
+        .role-sidebar-navbar {
+            border-bottom: 2px solid #6b1020;
         }
 
         @media (min-width: 992px) {
@@ -140,9 +230,9 @@
             .role-sidebar-navbar .navbar-nav.me-auto {
                 align-items: stretch;
                 background: var(--bs-body-bg, #fff);
-                border-right: 1px solid rgba(148, 163, 184, .24);
+                border-right: 2px solid #cbd5e1;
                 bottom: 0;
-                box-shadow: 8px 0 24px rgba(15, 23, 42, .04);
+                box-shadow: 8px 0 24px rgba(15, 23, 42, .09);
                 flex-direction: column;
                 gap: .3rem !important;
                 left: 0;
@@ -166,6 +256,7 @@
                 padding: .45rem .7rem;
                 text-align: left;
                 white-space: normal;
+                font-weight: 600;
             }
 
             .role-sidebar-navbar .sidebar-nav-icon {
@@ -466,6 +557,33 @@
         #app-toast-container .toast-danger .toast-body {
             color: #fff;
         }
+        #app-toast-container .toast {
+            position: relative;
+        }
+        #app-toast-container .toast.toast-has-countdown {
+            border-color: transparent;
+        }
+        #app-toast-container .toast-countdown {
+            position: absolute;
+            inset: -2px;
+            z-index: 1;
+            width: calc(100% + 4px);
+            height: calc(100% + 4px);
+            overflow: visible;
+            pointer-events: none;
+        }
+        #app-toast-container .toast-countdown rect {
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.5px;
+            vector-effect: non-scaling-stroke;
+        }
+        #app-toast-container .toast-countdown.is-running rect {
+            animation: app-toast-countdown var(--toast-delay, 7000ms) linear forwards;
+        }
+        @keyframes app-toast-countdown {
+            to { stroke-dasharray: 0 var(--toast-outline-length); }
+        }
 
         /* Dark Mode Theme Rules */
         html[data-bs-theme="dark"] body { background-color: #0f172a; color: #e2e8f0; }
@@ -526,7 +644,7 @@
         </script>
     @endif
 </head>
-<body @auth @if(auth()->user()->role === 'student') class="student-theme" @elseif(auth()->user()->role === 'super-admin') class="super-admin-theme" @endif @endauth>
+<body @auth @if(auth()->user()->role === 'student') class="student-theme" @elseif(auth()->user()->role === 'super-admin') class="super-admin-theme staff-theme" @elseif(auth()->user()->role === 'admin') class="staff-theme" @endif @endauth>
     <div id="app">
         @unless(View::hasSection('hide-navbar') || View::hasSection('hide-nav'))
             <nav class="navbar navbar-expand-xxl navbar-light bg-white shadow-sm sticky-top {{ in_array(auth()->user()->role ?? '', ['admin', 'super-admin'], true) ? 'role-sidebar-navbar' : '' }}">
@@ -936,7 +1054,7 @@
     @if($toastNotifications->isNotEmpty())
         <div id="app-toast-container" class="toast-container position-fixed bottom-0 end-0 p-3" aria-live="polite" aria-atomic="false">
             @foreach($toastNotifications as $notification)
-                <div class="toast toast-{{ $notification['type'] }} border-start border-4 border-{{ $notification['type'] }} shadow-sm mb-2"
+                <div class="toast toast-{{ $notification['type'] }} border-start border-4 border-{{ $notification['type'] }} shadow-sm mb-2{{ $notification['type'] !== 'danger' ? ' toast-has-countdown' : '' }}"
                      role="{{ $notification['type'] === 'danger' ? 'alert' : 'status' }}"
                      aria-live="{{ $notification['type'] === 'danger' ? 'assertive' : 'polite' }}"
                      aria-atomic="true"
@@ -958,6 +1076,11 @@
                             {{ $notification['message'] }}
                         @endif
                     </div>
+                    @if($notification['type'] !== 'danger')
+                        <svg class="toast-countdown" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                            <rect x="1" y="1" width="98" height="98" rx="2"></rect>
+                        </svg>
+                    @endif
                 </div>
             @endforeach
         </div>
@@ -1054,6 +1177,42 @@
             bootstrap.Tooltip.getOrCreateInstance(element, { container: 'body' });
         });
 
+        const configureToastCountdown = function (toast, toastInstance) {
+            const countdown = toast.querySelector('.toast-countdown');
+            if (!countdown) {
+                return;
+            }
+
+            const delay = Number.parseInt(toast.dataset.bsDelay || '7000', 10);
+            if (!Number.isFinite(delay) || delay <= 0) {
+                return;
+            }
+
+            const outline = countdown.querySelector('rect');
+            if (!outline) {
+                return;
+            }
+
+            const outlineLength = outline.getTotalLength();
+            if (!Number.isFinite(outlineLength) || outlineLength <= 0) {
+                return;
+            }
+
+            countdown.style.setProperty('--toast-delay', `${delay}ms`);
+            countdown.style.setProperty('--toast-outline-length', outlineLength);
+            outline.style.strokeDasharray = `${outlineLength} 0`;
+            let hideTimeout;
+            toast.addEventListener('shown.bs.toast', function () {
+                countdown.classList.add('is-running');
+                hideTimeout = window.setTimeout(function () {
+                    toastInstance.hide();
+                }, delay);
+            });
+            toast.addEventListener('hide.bs.toast', function () {
+                window.clearTimeout(hideTimeout);
+            }, { once: true });
+        };
+
         window.showToast = function (message, type = 'info', title = '') {
             const allowedTypes = ['success', 'danger', 'warning', 'info'];
             const toastType = allowedTypes.includes(type) ? type : 'info';
@@ -1104,8 +1263,30 @@
             body.className = 'toast-body';
             body.textContent = message;
             toast.append(header, body);
+            let toastInstance;
+            if (toastType !== 'danger') {
+                toast.classList.add('toast-has-countdown');
+                const countdown = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                countdown.classList.add('toast-countdown');
+                countdown.setAttribute('aria-hidden', 'true');
+                countdown.setAttribute('focusable', 'false');
+                const outline = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                outline.setAttribute('x', '1');
+                outline.setAttribute('y', '1');
+                outline.setAttribute('width', '98');
+                outline.setAttribute('height', '98');
+                outline.setAttribute('rx', '2');
+                countdown.setAttribute('viewBox', '0 0 100 100');
+                countdown.setAttribute('preserveAspectRatio', 'none');
+                countdown.append(outline);
+                toast.append(countdown);
+                toastInstance = bootstrap.Toast.getOrCreateInstance(toast, { autohide: false });
+                configureToastCountdown(toast, toastInstance);
+            } else {
+                toastInstance = bootstrap.Toast.getOrCreateInstance(toast);
+            }
             container.append(toast);
-            bootstrap.Toast.getOrCreateInstance(toast).show();
+            toastInstance.show();
         };
 
         window.showAiLoading = function (title, message) {
@@ -1121,7 +1302,15 @@
         };
 
         document.querySelectorAll('#app-toast-container .toast').forEach(function (toast) {
-            bootstrap.Toast.getOrCreateInstance(toast).show();
+            const hasCountdown = Boolean(toast.querySelector('.toast-countdown'));
+            const toastInstance = bootstrap.Toast.getOrCreateInstance(
+                toast,
+                hasCountdown ? { autohide: false } : {}
+            );
+            if (hasCountdown) {
+                configureToastCountdown(toast, toastInstance);
+            }
+            toastInstance.show();
         });
 
         document.addEventListener('submit', function (event) {

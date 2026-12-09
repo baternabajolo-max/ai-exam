@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AcademicTerm;
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Major;
 use App\Models\Module;
 use App\Models\Result;
 use App\Models\StudentEnrollment;
@@ -12,6 +13,7 @@ use App\Models\Subtopic;
 use App\Models\Test as StudentTest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class AdminStudentDirectoryTest extends TestCase
@@ -43,10 +45,377 @@ class AdminStudentDirectoryTest extends TestCase
             ->assertDontSee('student-college', false)
             ->assertSee('data-confirm-title="Reject this registration request?"', false)
             ->assertSee('data-confirm-button="Reject request"', false)
-            ->assertSee('data-confirm-title="Revoke student access?"', false)
+            ->assertSee('data-confirm-title="Revoke this student\'s access?"', false)
             ->assertSee('data-confirm-button="Revoke access"', false)
+            ->assertSee('>Revoke access</span>', false)
             ->assertSee('js/confirm-actions.js')
             ->assertDontSee('onsubmit="return confirm(', false);
+    }
+
+    public function test_revoking_approved_student_access_marks_it_rejected_and_preserves_enrollment_history(): void
+    {
+        $department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
+        $course = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $term = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2026-2027',
+            'status' => AcademicTerm::STATUS_ACTIVE,
+        ]);
+        $enrollment = StudentEnrollment::create([
+            'user_id' => $student->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $term->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.students'))
+            ->post(route('admin.students.reject', $student))
+            ->assertRedirect(route('admin.students'))
+            ->assertSessionHas('success', 'Student access revoked successfully.');
+
+        $this->assertSame('rejected', $student->fresh()->status);
+        $this->assertModelExists($enrollment);
+        $this->get(route('admin.students'))
+            ->assertDontSee($student->name);
+    }
+
+    public function test_rejecting_pending_student_with_enrollment_removes_it_from_the_pending_list(): void
+    {
+        $department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
+        $course = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'status' => 'pending',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $term = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2026-2027',
+            'status' => AcademicTerm::STATUS_ACTIVE,
+        ]);
+        $enrollment = StudentEnrollment::create([
+            'user_id' => $student->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $term->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.students'))
+            ->post(route('admin.students.reject', $student))
+            ->assertRedirect(route('admin.students'))
+            ->assertSessionHas('success', 'Student rejected successfully.');
+
+        $this->assertSame('rejected', $student->fresh()->status);
+        $this->assertModelExists($enrollment);
+        $this->get(route('admin.students'))
+            ->assertDontSee($student->name);
+    }
+
+    public function test_faculty_approval_only_enrolls_students_in_a_major_offered_for_the_active_term(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $allowedMajor = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $unofferedMajor = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $term = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2026-2027',
+            'status' => AcademicTerm::STATUS_ACTIVE,
+        ]);
+        $term->courses()->attach($course->id, ['majors_restricted' => true]);
+        DB::table('academic_term_course_majors')->insert([
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $allowedMajor->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $unofferedStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'pending',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $unofferedMajor->id,
+        ]);
+        $offeredStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'pending',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $allowedMajor->id,
+        ]);
+
+        $this->actingAs($faculty)
+            ->from(route('admin.students'))
+            ->post(route('admin.students.approve', $unofferedStudent))
+            ->assertRedirect(route('admin.students'))
+            ->assertSessionHasErrors('student');
+
+        $this->assertSame('pending', $unofferedStudent->fresh()->status);
+        $this->assertDatabaseMissing('student_enrollments', ['user_id' => $unofferedStudent->id]);
+
+        $this->post(route('admin.students.approve', $offeredStudent))
+            ->assertRedirect(route('admin.students'))
+            ->assertSessionHas('success', 'Student approved successfully.');
+
+        $this->assertSame('approved', $offeredStudent->fresh()->status);
+        $this->assertDatabaseHas('student_enrollments', [
+            'user_id' => $offeredStudent->id,
+            'academic_term_id' => $term->id,
+            'major_id' => $allowedMajor->id,
+        ]);
+    }
+
+    public function test_faculty_can_filter_approved_students_by_active_and_archived_academic_years(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $englishMajor = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematicsMajor = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $archivedTerm = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2025-2026',
+            'status' => AcademicTerm::STATUS_ARCHIVED,
+        ]);
+        $archivedTerm->courses()->attach($course->id);
+        $activeTerm = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2026-2027',
+            'status' => AcademicTerm::STATUS_ACTIVE,
+        ]);
+        $activeTerm->courses()->attach($course->id);
+        $archivedStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $englishMajor->id,
+            'name' => 'Archived Year Student',
+        ]);
+        $activeStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematicsMajor->id,
+            'name' => 'Current Year Student',
+        ]);
+        $unassignedStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'name' => 'No Term Enrollment Student',
+        ]);
+        StudentEnrollment::create([
+            'user_id' => $archivedStudent->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $englishMajor->id,
+            'academic_term_id' => $archivedTerm->id,
+            'status' => StudentEnrollment::STATUS_COMPLETED,
+            'ended_at' => now()->subDay(),
+        ]);
+        StudentEnrollment::create([
+            'user_id' => $activeStudent->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematicsMajor->id,
+            'academic_term_id' => $activeTerm->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+        ]);
+
+        $this->actingAs($faculty)
+            ->get(route('admin.students'))
+            ->assertViewHas('approvedStudents', fn ($students): bool => $students->modelKeys() === [$activeStudent->id])
+            ->assertSee($activeStudent->name)
+            ->assertDontSee($archivedStudent->name)
+            ->assertDontSee($unassignedStudent->name);
+
+        $this->actingAs($faculty)
+            ->get(route('admin.students', [
+                'academic_year' => $archivedTerm->id,
+                'major_id' => $englishMajor->id,
+            ]))
+            ->assertViewHas('approvedStudents', fn ($students): bool => $students->modelKeys() === [$archivedStudent->id])
+            ->assertSee($archivedStudent->name)
+            ->assertSee('Archived Students')
+            ->assertSee('Archived')
+            ->assertDontSee($activeStudent->name);
+
+        $this->actingAs($faculty)
+            ->get(route('admin.students', ['academic_year' => 'all']))
+            ->assertViewHas('approvedStudents', fn ($students): bool => $students->count() === 2
+                && $students->contains('id', $archivedStudent->id)
+                && $students->contains('id', $activeStudent->id))
+            ->assertSee($archivedStudent->name)
+            ->assertSee($activeStudent->name)
+            ->assertDontSee($unassignedStudent->name);
+    }
+
+    public function test_faculty_program_filter_lists_all_managed_programs_and_has_no_unassigned_major_option(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $programWithMajors = Course::create([
+            'name' => 'Bachelor of Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $programWithoutMajors = Course::create([
+            'name' => 'Bachelor of Elementary Education',
+            'code' => 'BEED',
+            'department_id' => $department->id,
+        ]);
+        $major = Major::create(['course_id' => $programWithMajors->id, 'name' => 'English']);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => null,
+        ]);
+        $studentInProgramWithMajors = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $programWithMajors->id,
+            'major_id' => $major->id,
+            'name' => 'BSED Student',
+        ]);
+        $studentInProgramWithoutMajors = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $programWithoutMajors->id,
+            'name' => 'BEED Student',
+        ]);
+
+        $this->actingAs($faculty)
+            ->get(route('admin.students'))
+            ->assertViewHas('programs', fn ($programs): bool => $programs->contains('id', $programWithMajors->id)
+                && $programs->contains('id', $programWithoutMajors->id))
+            ->assertSee('All programs')
+            ->assertSee($programWithMajors->name)
+            ->assertSee($programWithoutMajors->name)
+            ->assertSee($major->name)
+            ->assertSee('value="'.$major->id.'"', false)
+            ->assertSee('value="program:'.$programWithoutMajors->id.'"', false)
+            ->assertDontSee('value="program:'.$programWithMajors->id.'"', false)
+            ->assertDontSee('<optgroup', false)
+            ->assertDontSee('All programs and majors')
+            ->assertDontSee('Students without a major');
+
+        $this->actingAs($faculty)
+            ->get(route('admin.students', ['program_filter' => 'program:'.$programWithoutMajors->id]))
+            ->assertViewHas('approvedStudents', fn ($students): bool => $students->modelKeys() === [$studentInProgramWithoutMajors->id])
+            ->assertSee($studentInProgramWithoutMajors->name)
+            ->assertDontSee($studentInProgramWithMajors->name);
+
+        $this->actingAs($faculty)
+            ->get(route('admin.students', ['program_filter' => $major->id]))
+            ->assertViewHas('approvedStudents', fn ($students): bool => $students->modelKeys() === [$studentInProgramWithMajors->id])
+            ->assertSee($studentInProgramWithMajors->name)
+            ->assertDontSee($studentInProgramWithoutMajors->name);
+    }
+
+    public function test_unassigned_faculty_can_see_new_college_programs_and_students_registered_in_them(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $existingCourse = Course::create([
+            'name' => 'Primary Education',
+            'code' => 'BPE',
+            'department_id' => $department->id,
+        ]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => null,
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.departments.courses.store', $department), [
+                'name' => 'Secondary Education',
+            ])
+            ->assertRedirect();
+
+        $newCourse = Course::query()->where('name', 'Secondary Education')->sole();
+        $student = User::factory()->create([
+            'name' => 'New Program Student',
+            'role' => 'student',
+            'status' => 'pending',
+            'department_id' => $department->id,
+            'course_id' => $newCourse->id,
+        ]);
+        $otherDepartment = Department::create(['name' => 'Business', 'code' => 'BUS']);
+        $otherCourse = Course::create([
+            'name' => 'Accounting',
+            'code' => 'ACC',
+            'department_id' => $otherDepartment->id,
+        ]);
+        User::factory()->create([
+            'name' => 'Other College Student',
+            'role' => 'student',
+            'status' => 'pending',
+            'department_id' => $otherDepartment->id,
+            'course_id' => $otherCourse->id,
+        ]);
+
+        $this->actingAs($faculty)
+            ->get(route('admin.modules.index'))
+            ->assertViewHas('courses', fn ($courses): bool => $courses->contains('id', $existingCourse->id)
+                && $courses->contains('id', $newCourse->id));
+
+        $this->get(route('admin.students'))
+            ->assertSee($student->name)
+            ->assertSee($newCourse->name)
+            ->assertDontSee('Other College Student')
+            ->assertViewHas('pendingStudents', fn ($students): bool => $students->contains('id', $student->id));
     }
 
     public function test_admin_can_find_a_student_and_send_a_direct_notification(): void
@@ -68,7 +437,9 @@ class AdminStudentDirectoryTest extends TestCase
             ->assertSee('name="student_search"', false)
             ->assertSee('Search students...')
             ->assertSee('id="admin-nav-student-search-results"', false)
-            ->assertSee('aria-autocomplete="list"', false);
+            ->assertSee('aria-autocomplete="list"', false)
+            ->assertSee(route('admin.students.show', $student), false)
+            ->assertSee('View profile');
 
         $this->actingAs($admin)
             ->getJson(route('admin.students.search-suggestions', ['q' => 'Ada']))
@@ -625,11 +996,23 @@ class AdminStudentDirectoryTest extends TestCase
     public function test_admin_dashboard_keeps_message_modal_above_backdrop_and_omits_unused_date_filters(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
-        $admin = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+        $course = Course::create(['name' => 'Computer Science', 'code' => 'CS', 'department_id' => $department->id]);
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
 
         $response = $this->actingAs($admin)
             ->get(route('admin.dashboard', ['period' => 7]))
-            ->assertSee('id="messageStudentModal"', false);
+            ->assertSee('id="messageStudentModal"', false)
+            ->assertSee('id="messageStudentProfileLink"', false)
+            ->assertSee('data-student-profile-url="'.route('admin.students.show', $student).'"', false);
 
         $document = new \DOMDocument;
         $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);

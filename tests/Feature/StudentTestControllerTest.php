@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Major;
 use App\Models\Question;
 use App\Models\QuestionBankItem;
 use App\Models\Result;
@@ -64,6 +65,54 @@ class StudentTestControllerTest extends TestCase
         $this->actingAs($student)
             ->get(route('student.tests.show', $exam))
             ->assertNotFound();
+    }
+
+    public function test_student_only_sees_and_can_open_shared_or_matching_major_exams(): void
+    {
+        $this->travelTo('2026-03-20 11:30:00');
+        [$department, $course] = $this->createProgram();
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+        ]);
+        $englishExam = $this->createExam(
+            $department->id,
+            $course->id,
+            '2026-03-20 11:00:00',
+            '2026-03-20 12:00:00',
+            'English Major Exam',
+        );
+        $englishExam->update(['major_id' => $english->id]);
+        $mathExam = $this->createExam(
+            $department->id,
+            $course->id,
+            '2026-03-20 11:00:00',
+            '2026-03-20 12:00:00',
+            'Mathematics Major Exam',
+        );
+        $mathExam->update(['major_id' => $mathematics->id]);
+        $sharedExam = $this->createExam(
+            $department->id,
+            $course->id,
+            '2026-03-20 11:00:00',
+            '2026-03-20 12:00:00',
+            'Shared Program Exam',
+        );
+
+        $this->actingAs($student)
+            ->get(route('student.exams.index'))
+            ->assertOk()
+            ->assertSee($englishExam->title)
+            ->assertSee($sharedExam->title)
+            ->assertDontSee($mathExam->title);
+
+        $this->get(route('student.tests.show', $mathExam))->assertNotFound();
+        $this->get(route('student.tests.show', $englishExam))->assertOk();
+        $this->get(route('student.tests.show', $sharedExam))->assertOk();
     }
 
     public function test_exam_submission_records_question_identifiers_for_item_analysis(): void

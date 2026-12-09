@@ -203,6 +203,9 @@
                 <div class="text-lg-end">
                     <span class="d-block small text-white-50">Selected examination</span>
                     <span class="fw-bold">{{ $selectedTest->title }}</span>
+                    @if ($selectedTest->major)
+                        <span class="d-block small text-white-50">{{ $selectedTest->major->name }}</span>
+                    @endif
                 </div>
             @endif
         </div>
@@ -254,6 +257,18 @@
                     @endforeach
                 </select>
             </div>
+            @if ($selectedCourseId !== null)
+                <div class="col-12 col-md-4 col-xl-2">
+                    <label class="form-label fw-semibold" for="results-major">Major</label>
+                    <select class="form-select" id="results-major" name="major_id">
+                        <option value="">All majors</option>
+                        <option value="none" @selected($selectedMajorId === 'none')>No major assigned</option>
+                        @foreach ($majors as $major)
+                            <option value="{{ $major->id }}" @selected((string) $selectedMajorId === (string) $major->id)>{{ $major->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            @endif
             <div class="col-12 col-md-4 col-xl-4">
                 <label class="form-label fw-semibold" for="results-exam">Examination</label>
                 <select
@@ -265,7 +280,7 @@
                     <option value="">{{ $selectedCourseId === null ? 'Choose a program first' : 'Select an examination' }}</option>
                     @foreach ($tests as $test)
                         <option value="{{ $test->id }}" data-course-id="{{ $test->course_id }}" @selected($selectedTest?->id === $test->id)>
-                            {{ $test->title }}@if($isAdmin && $test->course) — {{ $test->course->name }}@endif
+                            {{ $test->title }}@if($isAdmin && $test->course) — {{ $test->course->name }}@endif @if($test->major) — {{ $test->major->name }}@endif
                         </option>
                     @endforeach
                 </select>
@@ -345,6 +360,9 @@
                         <input type="hidden" name="college_id" value="{{ $selectedDepartmentId }}">
                     @endif
                     <input type="hidden" name="course_id" value="{{ $selectedCourseId }}">
+                    @if ($selectedMajorId !== null)
+                        <input type="hidden" name="major_id" value="{{ $selectedMajorId }}">
+                    @endif
                     <input type="hidden" name="test_id" value="{{ $selectedTest->id }}">
                     <div class="col-12 col-md-7 col-lg-5">
                         <label class="visually-hidden" for="results-student-search">Search by student name</label>
@@ -395,7 +413,7 @@
                                     $rowUrl = $attempt
                                         ? route($studentRoute, array_merge(
                                             ['exam' => $selectedTest->id, 'student' => $row['student']->id],
-                                            request()->only(['college_id', 'course_id', 'test_id', 'student_search', 'status']),
+                                            request()->only(['college_id', 'course_id', 'major_id', 'test_id', 'student_search', 'status']),
                                         ))
                                         : null;
                                     $statusLabel = $attempt ? ($row['passed'] ? 'Passed' : 'Failed') : 'Not Taken';
@@ -463,6 +481,7 @@
     document.addEventListener('DOMContentLoaded', () => {
         const collegeSelect = document.getElementById('results-college');
         const programSelect = document.getElementById('results-program');
+        const majorSelect = document.getElementById('results-major');
         const examSelect = document.getElementById('results-exam');
         const selectionForm = document.getElementById('results-selection-form');
         if (!programSelect || !examSelect || !selectionForm) {
@@ -520,14 +539,24 @@
 
         collegeSelect?.addEventListener('change', () => {
             programSelect.value = '';
+            if (majorSelect) {
+                majorSelect.value = '';
+            }
             filterPrograms();
         });
         programSelect.addEventListener('change', () => {
+            if (majorSelect) {
+                majorSelect.value = '';
+            }
             examSelect.value = '';
             filterExaminations();
             if (programSelect.value !== '') {
                 selectionForm.requestSubmit();
             }
+        });
+        majorSelect?.addEventListener('change', () => {
+            examSelect.value = '';
+            selectionForm.requestSubmit();
         });
         examSelect.addEventListener('change', () => {
             filterExaminations();

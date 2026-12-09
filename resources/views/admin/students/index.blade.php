@@ -14,7 +14,7 @@
                 <i class="bi bi-clock-history me-1"></i>{{ $pendingStudents->count() }} Pending Approval
             </span>
             <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill fw-semibold small">
-                <i class="bi bi-person-check me-1"></i>{{ $approvedStudents->count() }} Active
+                <i class="bi bi-person-check me-1"></i>{{ $approvedStudents->count() }} {{ $approvedStudentCountLabel }}
             </span>
         </div>
     </div>
@@ -30,14 +30,14 @@
                 <div class="col-12 col-md-auto">
                     <ul class="nav nav-pills gap-1 bg-light p-1 rounded-pill d-inline-flex border" id="studentTab" role="tablist">
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link active rounded-pill px-3 py-1.5 fs-7 fw-semibold" id="pending-tab" data-bs-toggle="tab" data-bs-target="#pending-panel" type="button" role="tab" aria-controls="pending-panel" aria-selected="true">
+                            <button class="nav-link {{ $showApprovedPanel ? '' : 'active' }} rounded-pill px-3 py-1.5 fs-7 fw-semibold" id="pending-tab" data-bs-toggle="tab" data-bs-target="#pending-panel" type="button" role="tab" aria-controls="pending-panel" aria-selected="{{ $showApprovedPanel ? 'false' : 'true' }}">
                                 Pending Requests
                                 <span class="badge bg-warning text-dark ms-1.5 rounded-pill">{{ $pendingStudents->count() }}</span>
                             </button>
                         </li>
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link rounded-pill px-3 py-1.5 fs-7 fw-semibold" id="approved-tab" data-bs-toggle="tab" data-bs-target="#approved-panel" type="button" role="tab" aria-controls="approved-panel" aria-selected="false">
-                                Approved Students
+                            <button class="nav-link {{ $showApprovedPanel ? 'active' : '' }} rounded-pill px-3 py-1.5 fs-7 fw-semibold" id="approved-tab" data-bs-toggle="tab" data-bs-target="#approved-panel" type="button" role="tab" aria-controls="approved-panel" aria-selected="{{ $showApprovedPanel ? 'true' : 'false' }}">
+                                {{ $approvedStudentTabLabel }}
                                 <span class="badge bg-secondary-subtle text-secondary ms-1.5 rounded-pill">{{ $approvedStudents->count() }}</span>
                             </button>
                         </li>
@@ -45,13 +45,49 @@
                 </div>
 
                 {{-- Quick Search Input --}}
-                <div class="col-12 col-md-4">
+                <div class="col-12 col-md-3">
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-white border-end-0 ps-3 text-muted">
                             <i class="bi bi-search"></i>
                         </span>
                         <input type="text" id="studentSearchInput" class="form-control border-start-0 ps-0 shadow-none" placeholder="Search by name, email, or program...">
                     </div>
+                </div>
+
+                <div class="col-12 col-md-5">
+                    <form method="GET" action="{{ route('admin.students') }}" class="d-flex flex-column flex-md-row gap-2">
+                        @if($facultyAcademicTerms->isNotEmpty())
+                            <label class="visually-hidden" for="studentAcademicYearFilter">Filter students by academic year</label>
+                            <select id="studentAcademicYearFilter" name="academic_year" class="form-select form-select-sm" onchange="this.form.submit()">
+                                <option value="current" @selected($selectedAcademicYear === 'current')>Current academic year</option>
+                                <option value="all" @selected($selectedAcademicYear === 'all')>All academic years</option>
+                                @foreach($facultyAcademicTerms as $academicTerm)
+                                    @if($academicTerm->status === \App\Models\AcademicTerm::STATUS_ARCHIVED)
+                                        <option value="{{ $academicTerm->id }}" @selected((string) $selectedAcademicYear === (string) $academicTerm->id)>
+                                            {{ $academicTerm->academic_year }}
+                                        </option>
+                                    @endif
+                                @endforeach
+                            </select>
+                        @endif
+                        <label class="visually-hidden" for="studentProgramFilter">Filter students by program or major</label>
+                        <select id="studentProgramFilter" name="program_filter" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="" @selected($selectedProgramFilter === null)>All programs</option>
+                            @foreach($programs as $program)
+                                @if($program->majors->isEmpty())
+                                    <option value="program:{{ $program->id }}" @selected($selectedProgramFilter === 'program:'.$program->id)>
+                                        {{ $program->name }}
+                                    </option>
+                                @else
+                                    @foreach($program->majors as $major)
+                                        <option value="{{ $major->id }}" @selected((string) $selectedProgramFilter === (string) $major->id)>
+                                            {{ $program->name }} — {{ $major->name }}
+                                        </option>
+                                    @endforeach
+                                @endif
+                            @endforeach
+                        </select>
+                    </form>
                 </div>
 
             </div>
@@ -61,7 +97,7 @@
         <div class="tab-content" id="studentTabContent">
             
             {{-- PANEL 1: PENDING REQUESTS --}}
-            <div class="tab-pane fade show active" id="pending-panel" role="tabpanel" aria-labelledby="pending-tab">
+            <div class="tab-pane fade {{ $showApprovedPanel ? '' : 'show active' }}" id="pending-panel" role="tabpanel" aria-labelledby="pending-tab">
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0" id="pendingTable">
                         <thead class="bg-light-subtle border-bottom">
@@ -82,7 +118,7 @@
                                             {{ strtoupper(substr($student->name, 0, 2)) }}
                                         </div>
                                         <div>
-                                            <span class="fw-semibold text-slate-900 d-block student-name">{{ $student->name }}</span>
+                                            <a href="{{ route('admin.students.show', $student) }}" class="fw-semibold text-slate-900 d-block student-name text-decoration-none">{{ $student->name }}</a>
                                             <small class="text-muted student-email">{{ $student->email }}</small>
                                         </div>
                                     </div>
@@ -93,6 +129,9 @@
                                     <span class="badge bg-light text-dark border px-2.5 py-1.5 rounded-2 fw-medium">
                                         <i class="bi bi-mortarboard me-1 text-muted"></i>{{ $student->course->name ?? 'Unassigned' }}
                                     </span>
+                                    @if($student->major)
+                                        <small class="d-block text-muted mt-1">Major: {{ $student->major->name }}</small>
+                                    @endif
                                 </td>
 
                                 {{-- Status Badge --}}
@@ -105,6 +144,10 @@
                                 {{-- Actions --}}
                                 <td class="text-end pe-4 py-3">
                                     <div class="d-inline-flex gap-1.5">
+                                        <a href="{{ route('admin.students.show', $student) }}" class="btn btn-sm btn-outline-primary px-3 rounded-pill fw-semibold d-inline-flex align-items-center gap-1">
+                                            <i class="bi bi-person-vcard" aria-hidden="true"></i>
+                                            <span>View profile</span>
+                                        </a>
                                         {{-- Approve --}}
                                         <form action="{{ route('admin.students.approve', $student->id) }}" method="POST" class="d-inline">
                                             @csrf
@@ -149,7 +192,7 @@
             </div>
 
             {{-- PANEL 2: APPROVED STUDENTS --}}
-            <div class="tab-pane fade" id="approved-panel" role="tabpanel" aria-labelledby="approved-tab">
+            <div class="tab-pane fade {{ $showApprovedPanel ? 'show active' : '' }}" id="approved-panel" role="tabpanel" aria-labelledby="approved-tab">
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0" id="approvedTable">
                         <thead class="bg-light-subtle border-bottom">
@@ -162,6 +205,14 @@
                         </thead>
                         <tbody>
                             @forelse($approvedStudents as $student)
+                            @php
+                                $studentEnrollment = $student->studentEnrollments->first();
+                                $studentStatusLabel = match ($studentEnrollment?->status) {
+                                    \App\Models\StudentEnrollment::STATUS_COMPLETED => 'Archived',
+                                    \App\Models\StudentEnrollment::STATUS_WITHDRAWN => 'Withdrawn',
+                                    default => 'Active',
+                                };
+                            @endphp
                             <tr class="student-row">
                                 {{-- Name & Email --}}
                                 <td class="ps-4 py-3">
@@ -170,7 +221,7 @@
                                             {{ strtoupper(substr($student->name, 0, 2)) }}
                                         </div>
                                         <div>
-                                            <span class="fw-semibold text-slate-900 d-block student-name">{{ $student->name }}</span>
+                                            <a href="{{ route('admin.students.show', $student) }}" class="fw-semibold text-slate-900 d-block student-name text-decoration-none">{{ $student->name }}</a>
                                             <small class="text-muted student-email">{{ $student->email }}</small>
                                         </div>
                                     </div>
@@ -179,33 +230,42 @@
                                 {{-- Program --}}
                                 <td class="py-3 student-program">
                                     <span class="badge bg-light text-dark border px-2.5 py-1.5 rounded-2 fw-medium">
-                                        <i class="bi bi-mortarboard me-1 text-muted"></i>{{ $student->course->name ?? 'Unassigned' }}
+                                        <i class="bi bi-mortarboard me-1 text-muted"></i>{{ $studentEnrollment?->course?->name ?? $student->course?->name ?? 'Unassigned' }}
                                     </span>
+                                    @if($studentEnrollment?->major ?? $student->major)
+                                        <small class="d-block text-muted mt-1">Major: {{ $studentEnrollment?->major?->name ?? $student->major->name }}</small>
+                                    @endif
                                 </td>
 
                                 {{-- Status Badge --}}
                                 <td class="py-3">
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5 rounded-pill fw-semibold">
-                                        <i class="bi bi-check-circle-fill me-1 small"></i>Active
+                                    <span class="badge {{ $studentStatusLabel === 'Active' ? 'bg-success-subtle text-success border-success-subtle' : 'bg-secondary-subtle text-secondary border-secondary-subtle' }} border px-2.5 py-1.5 rounded-pill fw-semibold">
+                                        <i class="bi {{ $studentStatusLabel === 'Active' ? 'bi-check-circle-fill' : 'bi-archive' }} me-1 small"></i>{{ $studentStatusLabel }}
                                     </span>
                                 </td>
 
                                 {{-- Actions --}}
                                 <td class="text-end pe-4 py-3">
-                                    <form
-                                        action="{{ route('admin.students.reject', $student->id) }}"
-                                        method="POST"
-                                        class="d-inline"
-                                        data-confirm-title="Revoke student access?"
-                                        data-confirm-text="Revoking approval will restrict this student's access."
-                                        data-confirm-button="Revoke access"
-                                    >
-                                        @csrf
-                                        <button type="submit" class="btn btn-sm btn-outline-danger px-3 rounded-pill fw-medium d-inline-flex align-items-center gap-1">
-                                            <i class="bi bi-person-x"></i>
-                                            <span>Revoke Access</span>
-                                        </button>
-                                    </form>
+                                    <div class="d-inline-flex gap-1.5">
+                                        <a href="{{ route('admin.students.show', $student) }}" class="btn btn-sm btn-outline-primary px-3 rounded-pill fw-semibold d-inline-flex align-items-center gap-1">
+                                            <i class="bi bi-person-vcard" aria-hidden="true"></i>
+                                            <span>View profile</span>
+                                        </a>
+                                        <form
+                                            action="{{ route('admin.students.reject', $student->id) }}"
+                                            method="POST"
+                                            class="d-inline"
+                                            data-confirm-title="Revoke this student's access?"
+                                            data-confirm-text="This student will lose access to their account and be removed from the active list. Enrollment history will be preserved."
+                                            data-confirm-button="Revoke access"
+                                        >
+                                            @csrf
+                                            <button type="submit" class="btn btn-sm btn-outline-danger px-3 rounded-pill fw-medium d-inline-flex align-items-center gap-1">
+                                                <i class="bi bi-person-x"></i>
+                                                <span>Revoke access</span>
+                                            </button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                             @empty

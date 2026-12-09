@@ -5,16 +5,16 @@
     .admin-analysis__hero {
         background:
             radial-gradient(circle at 90% 15%, rgb(255 255 255 / 13%) 0 4.5rem, transparent 4.6rem),
-            linear-gradient(125deg, #102a56 0%, #2948a3 58%, #5143a8 100%);
+            linear-gradient(125deg, #2c070e 0%, #701b2b 58%, #8a2c3d 100%);
         border: 1px solid rgb(255 255 255 / 18%);
         border-radius: 1.15rem;
-        box-shadow: 0 1rem 2rem rgb(35 54 115 / 16%);
+        box-shadow: 0 1rem 2rem rgb(74 14 23 / 16%);
         color: #fff;
         padding: clamp(1.25rem, 3vw, 2rem);
     }
 
     .admin-analysis__eyebrow {
-        color: #c7d2fe;
+        color: #f1dce0;
         font-size: .72rem;
         font-weight: 800;
         letter-spacing: .14em;
@@ -31,10 +31,10 @@
     }
 
     .admin-analysis__applied-filter {
-        background: #eef2ff;
-        border: 1px solid #c7d2fe;
+        background: #fbf3f5;
+        border: 1px solid #f1dce0;
         border-radius: 999px;
-        color: #3730a3;
+        color: #4a0e17;
         display: inline-flex;
         font-size: .82rem;
         font-weight: 700;
@@ -50,7 +50,7 @@
     }
 
     .admin-analysis__modal .modal-header {
-        background: linear-gradient(145deg, #f8faff, #eef2ff);
+        background: linear-gradient(145deg, #fff9fa, #fbf3f5);
         border-bottom: 1px solid #e2e8f0;
         padding: 1.35rem 1.5rem;
     }
@@ -68,10 +68,10 @@
 
     .admin-analysis__filter-icon {
         align-items: center;
-        background: #e0e7ff;
-        border: 1px solid #c7d2fe;
+        background: #f7ecee;
+        border: 1px solid #f1dce0;
         border-radius: .8rem;
-        color: #4338ca;
+        color: #701b2b;
         display: inline-flex;
         flex: 0 0 2.8rem;
         font-size: 1.15rem;
@@ -193,9 +193,9 @@
 
     .admin-analysis__no-responses-icon {
         align-items: center;
-        background: #e0e7ff;
+        background: #f7ecee;
         border-radius: .75rem;
-        color: #4338ca;
+        color: #701b2b;
         display: inline-flex;
         flex: 0 0 2.5rem;
         height: 2.5rem;
@@ -222,10 +222,10 @@
     }
 
     .admin-analysis__insight {
-        background: #eef2ff;
-        border: 1px solid #c7d2fe;
+        background: #fbf3f5;
+        border: 1px solid #f1dce0;
         border-radius: 999px;
-        color: #3730a3;
+        color: #4a0e17;
         cursor: pointer;
         font-size: .75rem;
         font-weight: 700;
@@ -236,8 +236,8 @@
 
     .admin-analysis__insight:hover,
     .admin-analysis__insight:focus-visible {
-        background: #e0e7ff;
-        box-shadow: 0 0 0 .2rem rgb(99 102 241 / 18%);
+        background: #f7ecee;
+        box-shadow: 0 0 0 .2rem rgb(112 27 43 / 18%);
     }
 
     .admin-analysis__empty {
@@ -314,9 +314,9 @@
 
     html[data-bs-theme="dark"] .admin-analysis__applied-filter,
     html[data-bs-theme="dark"] .admin-analysis__filter-icon {
-        background: #262f57;
-        border-color: #4855a3;
-        color: #c7d2fe;
+        background: #4a0e17;
+        border-color: #701b2b;
+        color: #f1dce0;
     }
 
     html[data-bs-theme="dark"] .admin-analysis__modal .modal-header,
@@ -354,8 +354,8 @@
     }
 
     html[data-bs-theme="dark"] .admin-analysis__no-responses-icon {
-        background: #262f57;
-        color: #c7d2fe;
+        background: #4a0e17;
+        color: #f1dce0;
     }
 
     html[data-bs-theme="dark"] .admin-analysis__review {
@@ -365,9 +365,9 @@
     }
 
     html[data-bs-theme="dark"] .admin-analysis__insight {
-        background: #262f57;
-        border-color: #4855a3;
-        color: #c7d2fe;
+        background: #4a0e17;
+        border-color: #701b2b;
+        color: #f1dce0;
     }
 </style>
 
@@ -382,7 +382,7 @@
         <div>
             <div class="small text-uppercase text-muted fw-bold mb-1">Current analysis</div>
             @if ($selectedTest)
-                <span class="admin-analysis__applied-filter"><i class="bi bi-clipboard-data" aria-hidden="true"></i>{{ $selectedTest->course->name ?? 'Program' }} · {{ $selectedTest->title }}</span>
+                <span class="admin-analysis__applied-filter"><i class="bi bi-clipboard-data" aria-hidden="true"></i>{{ $selectedTest->course->name ?? 'Program' }}@if ($selectedTest->major) · {{ $selectedTest->major->name }}@endif · {{ $selectedTest->title }}</span>
             @elseif ($selectedCourseId)
                 <span class="admin-analysis__applied-filter"><i class="bi bi-mortarboard" aria-hidden="true"></i>{{ $courses->firstWhere('id', $selectedCourseId)?->name ?? 'Selected program' }}</span>
             @else
@@ -425,6 +425,21 @@
                             </div>
                             <div class="col-md-6">
                                 <div class="admin-analysis__field">
+                                    <label for="analysis-major" class="form-label fw-semibold"><i class="bi bi-diagram-3 me-1 text-primary" aria-hidden="true"></i>Major</label>
+                                    <select id="analysis-major" name="major_id" class="form-select" @disabled(!$selectedCourseId)>
+                                        <option value="">All majors</option>
+                                        <option value="none" @selected($selectedMajorId === 'none')>No major assigned</option>
+                                        @foreach ($majors as $major)
+                                            <option value="{{ $major->id }}" data-course-id="{{ $major->course_id }}" @selected((string) $selectedMajorId === (string) $major->id)>
+                                                {{ $major->course?->name }} — {{ $major->name }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    <p class="form-text mb-0 mt-2">Limit shared examination results to students in one major.</p>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="admin-analysis__field">
                                 <label for="analysis-exam" class="form-label fw-semibold"><i class="bi bi-journal-check me-1 text-primary" aria-hidden="true"></i>Examination</label>
                                 <select id="analysis-exam" name="test_id" class="form-select" required @disabled(!$selectedCourseId || !$tests->contains('course_id', (int) $selectedCourseId))>
                                     <option value="">Choose a program first</option>
@@ -451,7 +466,7 @@
 
     @if ($selectedTest)
         <section class="admin-analysis__filter-bar p-3 p-md-4 mb-3">
-            <span class="badge rounded-pill text-bg-light border mb-2">{{ $selectedTest->course->department->name ?? 'College' }} · {{ $selectedTest->course->name ?? 'Program' }}</span>
+            <span class="badge rounded-pill text-bg-light border mb-2">{{ $selectedTest->course->department->name ?? 'College' }} · {{ $selectedTest->course->name ?? 'Program' }}@if ($selectedTest->major) · {{ $selectedTest->major->name }}@endif</span>
             <h2 class="h4 fw-bold mb-1">{{ $selectedTest->title }}</h2>
             <p class="small text-muted mb-0"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Results use each student's latest submitted attempt. Historical responses without question identifiers are matched by question text.</p>
         </section>
@@ -519,7 +534,7 @@
                                                         @endif
                                                         @if ($row['total'] > 0)
                                                             @php
-                                                                $responseColors = ['#4f46e5', '#059669', '#d97706', '#e11d48', '#0891b2', '#64748b'];
+                                                                $responseColors = ['#701b2b', '#059669', '#d97706', '#e11d48', '#0f766e', '#64748b'];
                                                                 $responseSegments = [];
                                                                 $responseStart = 0;
                                                                 foreach ($row['response_breakdown'] as $responseIndex => $response) {
@@ -598,8 +613,28 @@
 <script>
     document.addEventListener('DOMContentLoaded', () => {
         const programSelect = document.getElementById('analysis-course');
+        const majorSelect = document.getElementById('analysis-major');
         const examSelect = document.getElementById('analysis-exam');
         const analyzeButton = document.getElementById('analysis-submit');
+        const analysisForm = programSelect.closest('form');
+        const filterMajorsByProgram = () => {
+            const selectedProgram = programSelect.value;
+            Array.from(majorSelect.options).forEach((option) => {
+                if (option.dataset.courseId) {
+                    option.hidden = option.dataset.courseId !== selectedProgram;
+                }
+            });
+            majorSelect.disabled = selectedProgram === '';
+            if (majorSelect.selectedOptions[0]?.dataset.courseId
+                && majorSelect.selectedOptions[0].dataset.courseId !== selectedProgram) {
+                majorSelect.value = '';
+            }
+        };
+        const reloadAnalysisOptions = () => {
+            examSelect.value = '';
+            examSelect.disabled = true;
+            analysisForm.requestSubmit();
+        };
         const filterExamsByProgram = () => {
             const selectedProgram = programSelect.value;
             const hasProgramExams = Array.from(examSelect.options).some((option) => (
@@ -626,8 +661,16 @@
                 : (hasProgramExams ? 'Choose an examination' : 'No examinations for this program');
         };
 
-        programSelect.addEventListener('change', filterExamsByProgram);
+        programSelect.addEventListener('change', () => {
+            majorSelect.value = '';
+            filterMajorsByProgram();
+            reloadAnalysisOptions();
+        });
         examSelect.addEventListener('change', filterExamsByProgram);
+        majorSelect.addEventListener('change', () => {
+            reloadAnalysisOptions();
+        });
+        filterMajorsByProgram();
         filterExamsByProgram();
     });
 </script>

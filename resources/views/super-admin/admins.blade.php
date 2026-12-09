@@ -36,7 +36,7 @@
                 <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-xl space-y-4">
                     <div class="flex justify-between items-center">
                         <h2 class="text-lg font-bold">All Registered Faculty</h2>
-                        <a href="{{ route('super-admin.dashboard') }}" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 transition">Back to Dashboard</a>
+                        <a href="{{ route('super-admin.dashboard') }}" class="px-4 py-2 bg-[#701b2b] text-white rounded-lg text-sm font-semibold hover:bg-[#4a0e17] transition">Back to Dashboard</a>
                     </div>
                 </div>
             </main>

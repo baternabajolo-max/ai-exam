@@ -141,7 +141,7 @@
         background: transparent;
         border: 0;
         border-radius: 999px;
-        color: #0d6efd;
+        color: #701b2b;
         display: inline-flex;
         align-items: center;
         gap: .45rem;
@@ -156,10 +156,10 @@
     }
 
     .module-tab:hover,
-    .module-tab:focus-visible { color: #0a58ca; }
+    .module-tab:focus-visible { color: #4a0e17; }
 
     .module-tab:focus-visible {
-        outline: 2px solid #0d6efd;
+        outline: 2px solid #701b2b;
         outline-offset: 2px;
     }
 
@@ -185,7 +185,7 @@
     }
 
     .module-tab-indicator {
-        background: #0d6efd;
+        background: #701b2b;
         border-radius: 999px;
         height: calc(100% - .5rem);
         left: 0;

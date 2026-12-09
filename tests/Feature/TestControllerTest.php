@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Major;
 use App\Models\Question;
 use App\Models\QuestionBankItem;
+use App\Models\Result;
 use App\Models\Test as Exam;
 use App\Models\Topic;
 use App\Models\User;
@@ -41,6 +43,127 @@ class TestControllerTest extends TestCase
             1,
             preg_match('/<select(?=[^>]*\bid="exam-course")(?=[^>]*\bdisabled\b)[^>]*>/', $response->getContent()),
         );
+    }
+
+    public function test_admin_can_assign_an_exam_to_a_program_major_and_cannot_use_another_programs_major(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $otherCourse = Course::create([
+            'name' => 'Elementary Education',
+            'code' => 'BEED',
+            'department_id' => $department->id,
+        ]);
+        $major = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $otherMajor = Major::create(['course_id' => $otherCourse->id, 'name' => 'General Education']);
+        $admin = User::factory()->create(['role' => 'super-admin']);
+        $item = QuestionBankItem::create([
+            'course_id' => $course->id,
+            'author_id' => $admin->id,
+            'question' => 'Which language is studied?',
+            'options' => ['English', 'French', 'Spanish', 'German'],
+            'correct_answer' => 'English',
+            'is_active' => true,
+        ]);
+        $examData = [
+            'course_id' => $course->id,
+            'title' => 'English Major Assessment',
+            'available_from' => now()->addDay()->toDateTimeLocalString(),
+            'time_limit' => 60,
+            'question_bank_item_ids' => [$item->id],
+        ];
+
+        $this->actingAs($admin)
+            ->post(route('super-admin.tests.store-manual'), [
+                ...$examData,
+                'major_id' => $major->id,
+            ])
+            ->assertRedirect(route('super-admin.tests.index'));
+
+        $this->assertDatabaseHas('tests', [
+            'title' => 'English Major Assessment',
+            'course_id' => $course->id,
+            'major_id' => $major->id,
+        ]);
+
+        $this->post(route('super-admin.tests.store-manual'), [
+            ...$examData,
+            'title' => 'Invalid Major Assessment',
+            'major_id' => $otherMajor->id,
+        ])->assertNotFound();
+
+        $this->assertDatabaseMissing('tests', ['title' => 'Invalid Major Assessment']);
+    }
+
+    public function test_major_exam_can_use_shared_and_matching_questions_but_not_another_majors_questions(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $admin = User::factory()->create(['role' => 'super-admin']);
+        $sharedItem = QuestionBankItem::create([
+            'course_id' => $course->id,
+            'question' => 'Which skill is shared?',
+            'options' => ['Reading', 'French', 'Spanish', 'German'],
+            'correct_answer' => 'Reading',
+            'is_active' => true,
+        ]);
+        $englishItem = QuestionBankItem::create([
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'question' => 'Which English topic is taught?',
+            'options' => ['Literature', 'Algebra', 'Geometry', 'Physics'],
+            'correct_answer' => 'Literature',
+            'is_active' => true,
+        ]);
+        $mathItem = QuestionBankItem::create([
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+            'question' => 'Which mathematics topic is taught?',
+            'options' => ['Algebra', 'Literature', 'Poetry', 'Grammar'],
+            'correct_answer' => 'Algebra',
+            'is_active' => true,
+        ]);
+        $examPayload = [
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'title' => 'English Major Assessment',
+            'available_from' => now()->addDay()->toDateTimeLocalString(),
+            'time_limit' => 60,
+            'question_bank_item_ids' => [$sharedItem->id, $englishItem->id],
+        ];
+
+        $this->actingAs($admin)
+            ->get(route('super-admin.tests.create', ['course_id' => $course->id]))
+            ->assertSee('data-major-id="'.$english->id.'"', false)
+            ->assertSee('data-major-id="'.$mathematics->id.'"', false)
+            ->assertSee('option.dataset.majorId === majorSelect.value', false);
+
+        $this->post(route('super-admin.tests.store-manual'), $examPayload)
+            ->assertRedirect(route('super-admin.tests.index'));
+
+        $this->assertDatabaseHas('tests', [
+            'title' => 'English Major Assessment',
+            'major_id' => $english->id,
+        ]);
+        $this->assertDatabaseCount('questions', 2);
+
+        $this->post(route('super-admin.tests.store-manual'), [
+            ...$examPayload,
+            'title' => 'Mixed Major Assessment',
+            'question_bank_item_ids' => [$mathItem->id],
+        ])->assertNotFound();
+
+        $this->assertDatabaseMissing('tests', ['title' => 'Mixed Major Assessment']);
     }
 
     public function test_exam_builder_shows_only_programs_in_the_selected_college(): void
@@ -1334,8 +1457,6 @@ class TestControllerTest extends TestCase
             ->assertNotFound();
         $this->get(route('admin.tests.edit', $activeExam))
             ->assertNotFound();
-        $this->delete(route('admin.tests.destroy', $activeExam))
-            ->assertNotFound();
 
         $this->get(route('admin.tests.index'))
             ->assertSee('href="'.route('admin.tests.edit', $ownedFutureExam).'"', false)
@@ -1343,18 +1464,23 @@ class TestControllerTest extends TestCase
             ->assertSee('exam-list__delete-form', false)
             ->assertSee('action="'.route('admin.tests.destroy', $ownedFutureExam).'"', false)
             ->assertSee('data-delete-exam="'.$ownedFutureExam->id.'"', false)
-            ->assertSee('data-delete-unavailable="'.$activeExam->id.'"', false)
-            ->assertSee('This examination can only be deleted before it opens.')
+            ->assertSee('action="'.route('admin.tests.destroy', $activeExam).'"', false)
+            ->assertSee('data-delete-unavailable="'.$futureExam->id.'"', false)
+            ->assertSee('Only the examination creator or an administrator can delete this examination.')
             ->assertDontSee('href="'.route('admin.tests.edit', $activeExam).'"', false)
-            ->assertDontSee('action="'.route('admin.tests.destroy', $activeExam).'"', false)
-            ->assertDontSee('data-delete-exam="'.$activeExam->id.'"', false)
             ->assertDontSee('href="'.route('admin.tests.edit', $futureExam).'"', false);
 
         $this->assertDatabaseHas('tests', ['id' => $futureExam->id]);
         $this->assertDatabaseHas('tests', ['id' => $activeExam->id]);
+
+        $this->delete(route('admin.tests.destroy', $activeExam))
+            ->assertRedirect(route('admin.tests.index'))
+            ->assertSessionHas('success', 'Scheduled examination deleted.');
+
+        $this->assertDatabaseMissing('tests', ['id' => $activeExam->id]);
     }
 
-    public function test_exam_creator_can_delete_their_future_exam(): void
+    public function test_faculty_can_delete_their_exam_and_existing_results(): void
     {
         $this->travelTo('2026-03-20 10:00:00');
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
@@ -1376,10 +1502,58 @@ class TestControllerTest extends TestCase
             'approval_status' => Exam::APPROVAL_STATUS_PENDING,
             'available_from' => now()->addHour(),
         ]);
+        $student = User::factory()->create(['role' => 'student']);
+        $result = Result::create([
+            'user_id' => $student->id,
+            'test_id' => $exam->id,
+            'score' => 1,
+            'total_questions' => 1,
+            'passed' => true,
+        ]);
 
         $this->actingAs($faculty)
-            ->delete(route('admin.tests.destroy', $exam))
+            ->get(route('admin.tests.index'))
+            ->assertSee('This examination has 1 student result.', false)
+            ->assertSee('class="staff-theme"', false)
+            ->assertSee('--bs-primary: #701b2b;', false)
+            ->assertSee('border-bottom: 2px solid #6b1020;', false)
+            ->assertSee('border-right: 2px solid #cbd5e1;', false)
+            ->assertSee('font-weight: 600;', false)
+            ->assertSee('data-confirm-button="Delete examination"', false);
+
+        $this->delete(route('admin.tests.destroy', $exam))
             ->assertRedirect(route('admin.tests.index'))
+            ->assertSessionHas('success', 'Scheduled examination deleted.');
+
+        $this->assertDatabaseMissing('tests', ['id' => $exam->id]);
+        $this->assertDatabaseMissing('results', ['id' => $result->id]);
+    }
+
+    public function test_super_admin_can_delete_an_exam_created_by_faculty(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $exam = Exam::create([
+            'title' => 'Faculty examination',
+            'topic' => 'Topic',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'created_by' => $faculty->id,
+            'is_general' => false,
+            'is_scheduled_exam' => true,
+            'is_published' => false,
+            'approval_status' => Exam::APPROVAL_STATUS_PENDING,
+            'available_from' => now()->addHour(),
+        ]);
+
+        $this->actingAs(User::factory()->create(['role' => 'super-admin']))
+            ->delete(route('super-admin.tests.destroy', $exam))
+            ->assertRedirect(route('super-admin.tests.index'))
             ->assertSessionHas('success', 'Scheduled examination deleted.');
 
         $this->assertDatabaseMissing('tests', ['id' => $exam->id]);

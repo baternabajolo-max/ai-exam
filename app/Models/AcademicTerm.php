@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class AcademicTerm extends Model
 {
@@ -62,7 +63,35 @@ class AcademicTerm extends Model
 
     public function courses(): BelongsToMany
     {
-        return $this->belongsToMany(Course::class, 'academic_term_courses')->withTimestamps();
+        return $this->belongsToMany(Course::class, 'academic_term_courses')
+            ->withPivot(['ended_at', 'ended_by', 'majors_restricted'])
+            ->withTimestamps();
+    }
+
+    public function activeCourses(): BelongsToMany
+    {
+        return $this->courses()->wherePivotNull('ended_at');
+    }
+
+    public function restrictsMajorsForCourse(int $courseId): bool
+    {
+        return (bool) DB::table('academic_term_courses')
+            ->where('academic_term_id', $this->id)
+            ->where('course_id', $courseId)
+            ->value('majors_restricted');
+    }
+
+    public function offersMajorForCourse(int $courseId, ?int $majorId): bool
+    {
+        if (! $this->restrictsMajorsForCourse($courseId)) {
+            return true;
+        }
+
+        return $majorId !== null && DB::table('academic_term_course_majors')
+            ->where('academic_term_id', $this->id)
+            ->where('course_id', $courseId)
+            ->where('major_id', $majorId)
+            ->exists();
     }
 
     public function modules(): HasMany

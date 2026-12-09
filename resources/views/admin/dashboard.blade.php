@@ -442,6 +442,7 @@
                                     data-bs-target="#messageStudentModal"
                                     data-message-action="{{ route('admin.students.notifications.store', $supportItem['student']) }}"
                                     data-student-name="{{ $supportItem['student']->name }}"
+                                    data-student-profile-url="{{ route('admin.students.show', $supportItem['student']) }}"
                                     aria-label="Message {{ $supportItem['student']->name }}"
                                 ><i class="bi bi-envelope" aria-hidden="true"></i><span class="visually-hidden">Message</span></button>
                             </article>
@@ -564,6 +565,10 @@
                     <p class="form-text">Your name will be shown as the sender.</p>
                 </div>
                 <div class="modal-footer">
+                    <a class="btn btn-outline-primary me-auto" id="messageStudentProfileLink" href="#">
+                        <i class="bi bi-person-vcard me-1" aria-hidden="true"></i>
+                        View profile
+                    </a>
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-primary">Send message</button>
                 </div>
@@ -619,8 +624,10 @@
         const form = document.getElementById('messageStudentForm');
         const recipient = document.getElementById('messageStudentRecipient');
         const message = document.getElementById('messageStudentText');
+        const profileLink = document.getElementById('messageStudentProfileLink');
 
         form.action = trigger.dataset.messageAction;
+        profileLink.href = trigger.dataset.studentProfileUrl;
         recipient.textContent = `Message to ${trigger.dataset.studentName}`;
         message.value = '';
     });

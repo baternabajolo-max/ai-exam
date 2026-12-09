@@ -70,10 +70,16 @@
                     <div class="col-md-6">
                         <div class="auth-field">
                             <label for="course_id">Course / Program</label>
-                            <div class="auth-input"><i class="bi bi-mortarboard"></i><select id="course_id" name="course_id" required disabled><option value="">Select college first</option></select></div>
+                            <div class="auth-input"><i class="bi bi-mortarboard"></i><select id="course_id" name="course_id" data-old-major="{{ old('major_id') }}" required disabled><option value="">Select college first</option></select></div>
                             @error('course_id')<small class="text-danger">{{ $message }}</small>@enderror
                         </div>
                     </div>
+                </div>
+                <div class="auth-field" id="major-field" hidden>
+                    <label for="major_id">Major</label>
+                    <div class="auth-input"><i class="bi bi-bookmark-star"></i><select id="major_id" name="major_id" disabled><option value="">Choose a program first</option></select></div>
+                    @error('major_id')<small class="text-danger">{{ $message }}</small>@enderror
+                    <small id="major-load-error" class="text-danger" hidden></small>
                 </div>
                 <button type="submit" class="auth-submit">Create account <i class="bi bi-arrow-right"></i></button>
             </form>
