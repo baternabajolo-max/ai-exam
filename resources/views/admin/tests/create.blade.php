@@ -671,11 +671,11 @@
                                 </div>
                                 <div class="row g-2 align-items-end exam-builder__quick-pick mb-3">
                                     <div class="col-12 col-md-4">
-                                        <label for="auto-pick-topic" class="form-label small fw-semibold mb-1">Topic</label>
+                                        <label for="auto-pick-topic" class="form-label small fw-semibold mb-1">Question Banks</label>
                                         <select id="auto-pick-topic" class="form-select">
-                                            <option value="">All Topics</option>
-                                            @foreach ($questionBankTopics as $topic)
-                                                <option value="{{ $topic['key'] }}">{{ $topic['name'] }} ({{ $topic['count'] }} {{ \Illuminate\Support\Str::plural('item', $topic['count']) }})</option>
+                                            <option value="">Choose bank</option>
+                                            @foreach ($questionBankTopics as $bank)
+                                                <option value="{{ $bank['key'] }}">{{ $bank['name'] }} ({{ $bank['count'] }} {{ \Illuminate\Support\Str::plural('item', $bank['count']) }})</option>
                                             @endforeach
                                         </select>
                                     </div>
@@ -872,7 +872,7 @@
         const majorSelect = document.getElementById('exam-major');
         const questionOptions = Array.from(form.querySelectorAll('[data-exam-question-option]'));
         const questionCheckboxes = questionOptions.map((option) => option.querySelector('.js-exam-question'));
-        const topicSelect = document.getElementById('auto-pick-topic');
+        const bankSelect = document.getElementById('auto-pick-topic');
         const difficultySelect = document.getElementById('auto-pick-difficulty');
         const autoPickCountInput = document.getElementById('auto-pick-count');
         const autoPickButton = document.getElementById('auto-pick-questions');
@@ -885,11 +885,11 @@
             const majorMatches = !majorSelect
                 || option.dataset.majorId === ''
                 || option.dataset.majorId === majorSelect.value;
-            const topicMatches = !topicSelect.value || option.dataset.topicKey === topicSelect.value;
+            const bankMatches = !bankSelect.value || option.dataset.topicKey === bankSelect.value;
             const difficultyMatches = difficultySelect.value === 'all'
                 || option.dataset.difficulty === difficultySelect.value;
 
-            return majorMatches && topicMatches && difficultyMatches;
+            return majorMatches && bankMatches && difficultyMatches;
         });
         const updateSelectedQuestionCount = () => {
             const selectedQuestions = questionCheckboxes.filter((checkbox) => checkbox.checked);
@@ -1012,7 +1012,7 @@
             autoPickStatus.textContent = '';
             updateSelectedQuestionCount();
         }));
-        topicSelect.addEventListener('change', updateQuestionFilters);
+        bankSelect.addEventListener('change', updateQuestionFilters);
         difficultySelect.addEventListener('change', updateQuestionFilters);
         autoPickCountInput.addEventListener('input', () => {
             const maxPickCount = Number.parseInt(autoPickCountInput.max, 10) || 0;

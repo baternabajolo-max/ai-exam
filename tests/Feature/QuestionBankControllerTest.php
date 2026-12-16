@@ -16,6 +16,7 @@ use App\Notifications\QuestionBankItemDisabledNotification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -87,6 +88,121 @@ class QuestionBankControllerTest extends TestCase
 
         $this->get(route('admin.question-bank.index', ['program_scope' => $course->id.':all']))
             ->assertViewHas('topics', fn ($topics): bool => $topics->count() === 3);
+    }
+
+    public function test_shared_across_majors_folder_can_be_managed_by_same_college_faculty(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        Major::create(['course_id' => $course->id, 'name' => 'English']);
+        Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $creator = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $sameCollegeFaculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $otherDepartment = Department::create(['name' => 'Science', 'code' => 'SCI']);
+        $otherFaculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $otherDepartment->id,
+        ]);
+        $sharedTopic = $this->createTopic($course, $creator, 'Shared Teaching Methods');
+
+        $this->actingAs($sameCollegeFaculty)
+            ->get(route('admin.question-bank.topics.show', [
+                'topic' => $sharedTopic,
+                'program_scope' => $course->id.':shared',
+            ]))
+            ->assertOk()
+            ->assertSee('Edit folder')
+            ->assertSee('Delete folder');
+
+        $this->put(route('admin.question-bank.topics.update', $sharedTopic), [
+            'name' => 'Shared Methods',
+        ])->assertRedirect();
+        $this->assertDatabaseHas('topics', [
+            'id' => $sharedTopic->id,
+            'name' => 'Shared Methods',
+        ]);
+
+        $this->actingAs($otherFaculty)
+            ->put(route('admin.question-bank.topics.update', $sharedTopic), [
+                'name' => 'Unauthorized Change',
+            ])
+            ->assertNotFound();
+        $this->delete(route('admin.question-bank.topics.destroy', $sharedTopic))
+            ->assertNotFound();
+
+        $this->actingAs($sameCollegeFaculty)
+            ->delete(route('admin.question-bank.topics.destroy', $sharedTopic))
+            ->assertRedirect();
+        $this->assertDatabaseMissing('topics', ['id' => $sharedTopic->id]);
+    }
+
+    public function test_only_creator_can_delete_a_major_specific_folder_with_shared_questions(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $folderCreator = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $otherFaculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $topic = $this->createTopic($course, $folderCreator, 'English Language Methods', majorId: $english->id);
+        $creatorItem = $this->createQuestionBankItem($course, $folderCreator, $topic, 'Creator question?');
+        $otherFacultyItem = $this->createQuestionBankItem($course, $otherFaculty, $topic, 'Other faculty question?');
+
+        $this->actingAs($otherFaculty)
+            ->get(route('admin.question-bank.topics.show', [
+                'topic' => $topic,
+                'program_scope' => $course->id.':'.$english->id,
+            ]))
+            ->assertOk()
+            ->assertDontSee('action="'.route('admin.question-bank.topics.destroy', $topic).'"', false);
+
+        $this->actingAs($folderCreator)
+            ->get(route('admin.question-bank.topics.show', [
+                'topic' => $topic,
+                'program_scope' => $course->id.':'.$english->id,
+            ]))
+            ->assertOk()
+            ->assertSee('action="'.route('admin.question-bank.topics.destroy', $topic).'"', false);
+
+        $this->actingAs($otherFaculty)
+            ->delete(route('admin.question-bank.topics.destroy', $topic))
+            ->assertNotFound();
+
+        $this->assertModelExists($topic);
+        $this->assertModelExists($creatorItem);
+        $this->assertModelExists($otherFacultyItem);
+
+        $this->actingAs($folderCreator)
+            ->delete(route('admin.question-bank.topics.destroy', $topic))
+            ->assertRedirect(route('admin.question-bank.index', ['course_id' => $course->id]));
+
+        $this->assertDatabaseMissing('topics', ['id' => $topic->id]);
+        $this->assertDatabaseMissing('question_bank_items', ['id' => $creatorItem->id]);
+        $this->assertDatabaseMissing('question_bank_items', ['id' => $otherFacultyItem->id]);
     }
 
     public function test_faculty_question_bank_saves_questions_to_the_selected_major_only(): void
@@ -434,7 +550,7 @@ class QuestionBankControllerTest extends TestCase
         $this->assertSame([$hardQuestion->id], $hardResponse->viewData('items')->getCollection()->modelKeys());
     }
 
-    public function test_topic_folders_open_a_question_page_and_exam_history_blocks_deletion(): void
+    public function test_topic_folder_deletion_preserves_existing_exam_snapshots_and_results(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
@@ -493,6 +609,7 @@ class QuestionBankControllerTest extends TestCase
             ->assertSee($item->question)
             ->assertSee('Edit folder')
             ->assertSee('Delete folder')
+            ->assertSee('Existing exam snapshots are preserved.')
             ->assertDontSee('id="topics-heading"', false);
 
         $this->get(route('admin.question-bank.index', [
@@ -520,13 +637,15 @@ class QuestionBankControllerTest extends TestCase
 
         $this->from(route('admin.question-bank.topics.show', $topic))
             ->delete(route('admin.question-bank.topics.destroy', $topic))
-            ->assertSessionHasErrors('topic');
+            ->assertRedirect(route('admin.question-bank.index', ['course_id' => $course->id]));
 
-        $this->assertModelExists($topic);
-        $this->assertModelExists($item);
+        $this->assertModelExists($exam);
+        $this->assertDatabaseMissing('topics', ['id' => $topic->id]);
+        $this->assertDatabaseMissing('question_bank_items', ['id' => $item->id]);
         $this->assertDatabaseHas('questions', [
             'id' => $snapshot->id,
-            'topic_id' => $topic->id,
+            'question_bank_item_id' => null,
+            'topic_id' => null,
             'question' => 'Which protocol secures web traffic?',
             'topic' => 'Network Security',
         ]);
@@ -624,7 +743,7 @@ class QuestionBankControllerTest extends TestCase
         $this->actingAs($folderCreator)
             ->get(route('admin.question-bank.topics.show', $topic))
             ->assertSee('Delete folder')
-            ->assertSee('all questions from every faculty member');
+            ->assertSee('Existing exam snapshots are preserved.');
 
         $this->delete(route('admin.question-bank.topics.destroy', $topic))
             ->assertRedirect(route('admin.question-bank.index', ['course_id' => $course->id]));
@@ -634,7 +753,7 @@ class QuestionBankControllerTest extends TestCase
         $this->assertDatabaseMissing('question_bank_items', ['id' => $otherFacultyItem->id]);
     }
 
-    public function test_folder_deletion_is_blocked_by_an_exam_snapshot_linked_only_to_its_bank_item(): void
+    public function test_folder_deletion_preserves_exam_snapshot_linked_only_to_its_bank_item(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
@@ -672,11 +791,17 @@ class QuestionBankControllerTest extends TestCase
         $this->actingAs($faculty)
             ->from(route('admin.question-bank.topics.show', $topic))
             ->delete(route('admin.question-bank.topics.destroy', $topic))
-            ->assertSessionHasErrors('topic');
+            ->assertRedirect(route('admin.question-bank.index', ['course_id' => $course->id]));
 
-        $this->assertModelExists($topic);
-        $this->assertModelExists($item);
-        $this->assertModelExists($snapshot);
+        $this->assertModelExists($exam);
+        $this->assertDatabaseMissing('topics', ['id' => $topic->id]);
+        $this->assertDatabaseMissing('question_bank_items', ['id' => $item->id]);
+        $this->assertDatabaseHas('questions', [
+            'id' => $snapshot->id,
+            'question_bank_item_id' => null,
+            'topic_id' => null,
+            'question' => 'Question retained by an exam?',
+        ]);
     }
 
     public function test_faculty_can_disable_and_reenable_a_question_for_future_exams(): void
@@ -788,6 +913,201 @@ class QuestionBankControllerTest extends TestCase
         $this->patch(route('admin.question-bank.topics.archive', $topic), ['archived' => '0'])
             ->assertNotFound();
         $this->assertNotNull($topic->fresh()->archived_at);
+    }
+
+    public function test_faculty_can_copy_an_archived_folder_only_when_its_major_is_active(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $archivedTerm = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2025-2026',
+            'status' => AcademicTerm::STATUS_ARCHIVED,
+        ]);
+        $archivedTerm->courses()->attach($course->id);
+        $activeTerm = $this->createActiveTerm($department, $course, '2026-2027');
+        $activeTerm->courses()->updateExistingPivot($course->id, ['majors_restricted' => true]);
+        DB::table('academic_term_course_majors')->insert([
+            'academic_term_id' => $activeTerm->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'ended_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $englishFolder = $this->createTopic($course, $faculty, 'English Review', $archivedTerm, $english->id);
+        $englishFolder->update([
+            'archived_at' => now(),
+            'archived_by' => $faculty->id,
+            'archive_source' => 'academic_term',
+        ]);
+        $englishItem = $this->createQuestionBankItem($course, $faculty, $englishFolder, 'English archived question?');
+        $englishItem->update([
+            'archived_at' => now(),
+            'archived_by' => $faculty->id,
+            'archive_source' => 'academic_term',
+        ]);
+        $mathFolder = $this->createTopic($course, $faculty, 'Math Review', $archivedTerm, $mathematics->id);
+        $mathFolder->update([
+            'archived_at' => now(),
+            'archived_by' => $faculty->id,
+            'archive_source' => 'academic_term',
+        ]);
+        $sharedFolder = $this->createTopic($course, $faculty, 'Shared Review', $archivedTerm);
+        $sharedFolder->update([
+            'archived_at' => now(),
+            'archived_by' => $faculty->id,
+            'archive_source' => 'academic_term',
+        ]);
+        $mathScope = $course->id.':'.$mathematics->id;
+        $englishScope = $course->id.':'.$english->id;
+        $sharedScope = $course->id.':shared';
+        $mathFoldersUrl = route('admin.question-bank.index', [
+            'program_scope' => $mathScope,
+            'folder_status' => 'archived',
+        ]);
+
+        $this->actingAs($faculty)
+            ->get($mathFoldersUrl)
+            ->assertOk()
+            ->assertSee('Edit folder')
+            ->assertSee('Copy unavailable (active offering required)')
+            ->assertDontSee(route('admin.question-bank.topics.copy', $mathFolder), false);
+
+        $this->post(route('admin.question-bank.topics.copy', $mathFolder), [
+            'name' => 'Math Review Copy',
+            'program_scope' => $mathScope,
+        ])->assertSessionHasErrors('academic_term');
+        $this->assertDatabaseMissing('topics', ['name' => 'Math Review Copy']);
+
+        $this->get(route('admin.question-bank.index', [
+            'program_scope' => $englishScope,
+            'folder_status' => 'archived',
+        ]))
+            ->assertOk()
+            ->assertSee('Copy folder')
+            ->assertSee(route('admin.question-bank.topics.copy', $englishFolder), false);
+
+        $this->post(route('admin.question-bank.topics.copy', $englishFolder), [
+            'name' => 'English Review Copy',
+            'program_scope' => $englishScope,
+        ])->assertRedirect(route('admin.question-bank.index', [
+            'program_scope' => $englishScope,
+            'folder_status' => 'archived',
+        ]));
+
+        $this->post(route('admin.question-bank.topics.copy', $englishFolder), [
+            'name' => 'English Review Copy',
+            'program_scope' => $englishScope,
+        ])->assertSessionHasErrors('name');
+
+        $copiedFolder = Topic::query()
+            ->where('course_id', $course->id)
+            ->where('academic_term_id', $activeTerm->id)
+            ->where('major_id', $english->id)
+            ->where('name', 'English Review Copy')
+            ->firstOrFail();
+        $this->assertDatabaseHas('question_bank_items', [
+            'topic_id' => $copiedFolder->id,
+            'question' => $englishItem->question,
+            'author_id' => $faculty->id,
+            'archived_at' => null,
+            'archived_by' => null,
+            'archive_source' => null,
+        ]);
+        $this->assertNotNull($englishFolder->fresh()->archived_at);
+        $this->assertSame('academic_term', $englishFolder->fresh()->archive_source);
+        $this->assertNotNull($englishItem->fresh()->archived_at);
+        $this->assertSame('academic_term', $englishItem->fresh()->archive_source);
+
+        $this->get(route('admin.question-bank.index', [
+            'program_scope' => $sharedScope,
+            'folder_status' => 'archived',
+        ]))
+            ->assertOk()
+            ->assertSee('Copy folder')
+            ->assertSee(route('admin.question-bank.topics.copy', $sharedFolder), false);
+        $this->post(route('admin.question-bank.topics.copy', $sharedFolder), [
+            'name' => 'Shared Review Copy',
+            'program_scope' => $sharedScope,
+        ])->assertRedirect(route('admin.question-bank.index', [
+            'program_scope' => $sharedScope,
+            'folder_status' => 'archived',
+        ]));
+        $this->assertDatabaseHas('topics', [
+            'course_id' => $course->id,
+            'academic_term_id' => $activeTerm->id,
+            'major_id' => null,
+            'name' => 'Shared Review Copy',
+        ]);
+    }
+
+    public function test_faculty_can_edit_an_archived_folder_without_changing_archive_metadata(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $archivedTerm = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2025-2026',
+            'status' => AcademicTerm::STATUS_ARCHIVED,
+        ]);
+        $archivedTerm->courses()->attach($course->id);
+        $topic = $this->createTopic($course, $faculty, 'Archived folder', $archivedTerm);
+        $archivedAt = now()->subDay();
+        $topic->update([
+            'archived_at' => $archivedAt,
+            'archived_by' => $faculty->id,
+            'archive_source' => 'academic_term',
+        ]);
+        $item = $this->createQuestionBankItem($course, $faculty, $topic, 'Archived question?');
+        $item->update([
+            'archived_at' => $archivedAt,
+            'archived_by' => $faculty->id,
+            'archive_source' => 'academic_term',
+        ]);
+        $foldersUrl = route('admin.question-bank.index', [
+            'course_id' => $course->id,
+            'folder_status' => 'archived',
+        ]);
+
+        $this->actingAs($faculty)
+            ->from($foldersUrl)
+            ->put(route('admin.question-bank.topics.update', $topic), [
+                'name' => 'Renamed archived folder',
+            ])
+            ->assertRedirect($foldersUrl);
+
+        $this->assertDatabaseHas('topics', [
+            'id' => $topic->id,
+            'name' => 'Renamed archived folder',
+            'archive_source' => 'academic_term',
+            'archived_by' => $faculty->id,
+        ]);
+        $this->assertDatabaseHas('question_bank_items', [
+            'id' => $item->id,
+            'topic' => 'Renamed archived folder',
+            'archive_source' => 'academic_term',
+            'archived_by' => $faculty->id,
+        ]);
+        $this->assertEquals($archivedAt->timestamp, $topic->fresh()->archived_at->timestamp);
+        $this->assertEquals($archivedAt->timestamp, $item->fresh()->archived_at->timestamp);
     }
 
     public function test_faculty_cannot_archive_a_folder_created_by_another_faculty_member(): void
@@ -1123,6 +1443,12 @@ class QuestionBankControllerTest extends TestCase
             ->assertSee('bi-funnel', false)
             ->assertSee('Filter questions by health status')
             ->assertSee('All Health')
+            ->assertSee('data-question-health-tooltip', false)
+            ->assertSee('Show questions with any health status.')
+            ->assertSee('Questions with a pass rate of at least 40%')
+            ->assertSee('Questions manually marked by faculty')
+            ->assertSee('Questions that have not received any student responses.')
+            ->assertDontSee('health=needs_review', false)
             ->assertSee('Added by: test')
             ->assertDontSee('data-url="'.route('admin.question-bank.revision', $item).'"', false)
             ->assertDontSee('Module topic')

@@ -717,14 +717,22 @@
                             $topicHasOtherFacultyQuestions = ! $readOnly
                                 && (int) $topic->other_faculty_questions_count > 0;
                             $topicIsSharedAcrossMajors = $topic->major_id === null && $course->majors->isNotEmpty();
-                            $topicCanBeDeleted = ! $topicHasExamUsage
-                                && (! $topicHasOtherFacultyQuestions || $topicIsSharedAcrossMajors);
+                            $topicCanBeManagedByCurrentFaculty = ! $readOnly
+                                && auth()->user()->managesCourse((int) $topic->course_id)
+                                && ((int) $topic->created_by === (int) auth()->id() || $topicIsSharedAcrossMajors);
+                            $topicCanBeDeleted = ! $topicHasOtherFacultyQuestions
+                                || $topicIsSharedAcrossMajors
+                                || ($topic->major_id !== null && (int) $topic->created_by === (int) auth()->id());
                             $topicCanBeManuallyRestored = $topic->archive_source === 'manual'
                                 && $topic->academicTerm?->status === 'active';
+                            $topicCanBeCopiedToActiveTerm = $hasActiveTermForSelectedCourse
+                                && ($topic->major_id !== null
+                                    ? in_array((int) $topic->major_id, $copyAvailableMajorIds, true)
+                                    : $course->majors->isEmpty() || $copyAvailableMajorIds !== []);
                         @endphp
                         <article class="faculty-question-bank__topic-card">
                             <a
-                                class="faculty-question-bank__topic-card-link {{ $readOnly || (int) $topic->created_by === (int) auth()->id() ? 'faculty-question-bank__topic-card-link--has-actions' : '' }}"
+                                class="faculty-question-bank__topic-card-link {{ $readOnly || $topicCanBeManagedByCurrentFaculty ? 'faculty-question-bank__topic-card-link--has-actions' : '' }}"
                                 href="{{ $readOnly
                                     ? route('super-admin.question-bank.index', array_filter($folderBrowseParameters + ['topic_id' => $topic->id]))
                                     : route('admin.question-bank.topics.show', array_filter($folderBrowseParameters + ['topic' => $topic])) }}"
@@ -755,18 +763,31 @@
                                     <span class="small text-primary fw-semibold text-nowrap">Open folder <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></span>
                                 </span>
                             </a>
-                            @if ($readOnly || (int) $topic->created_by === (int) auth()->id())
+                            @if ($readOnly || $topicCanBeManagedByCurrentFaculty)
                                 <div class="dropdown faculty-question-bank__topic-actions">
                                     <button class="btn btn-sm btn-light border rounded-circle dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Actions for {{ $topic->name }}" title="Folder actions">
                                         <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end shadow">
-                                            @if ($folderStatus === 'active')
+                                            <li>
+                                                <button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#editTopicModal{{ $topic->id }}">
+                                                    <i class="bi bi-pencil me-2" aria-hidden="true"></i>Edit folder
+                                                </button>
+                                            </li>
+                                            @if ($folderStatus === 'archived' && ! $readOnly)
                                                 <li>
-                                                    <button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#editTopicModal{{ $topic->id }}">
-                                                        <i class="bi bi-pencil me-2" aria-hidden="true"></i>Edit folder
-                                                    </button>
+                                                    @if ($topicCanBeCopiedToActiveTerm)
+                                                        <button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#copyTopicModal{{ $topic->id }}">
+                                                            <i class="bi bi-copy me-2" aria-hidden="true"></i>Copy folder
+                                                        </button>
+                                                    @else
+                                                        <span class="dropdown-item text-muted" title="The same program and major must be active in the current academic year to copy this folder.">
+                                                            <i class="bi bi-copy me-2" aria-hidden="true"></i>Copy unavailable (active offering required)
+                                                        </span>
+                                                    @endif
                                                 </li>
+                                            @endif
+                                            @if ($folderStatus === 'active')
                                                 <li>
                                                     @if ($topic->academicTerm?->status === 'active' || ($topic->academic_term_id === null && $hasActiveTermForSelectedCourse))
                                                         <form
@@ -812,7 +833,7 @@
                                             <li><hr class="dropdown-divider"></li>
                                             <li>
                                                 @if ($topicCanBeDeleted)
-                                                    <form action="{{ route($readOnly ? 'super-admin.question-bank.topics.destroy' : 'admin.question-bank.topics.destroy', $topic) }}" method="POST" data-confirm-title="Delete this topic folder?" data-confirm-text="{{ $topicIsSharedAcrossMajors ? 'This shared-across-majors folder and all questions from every faculty member will be permanently deleted. Exam-linked folders cannot be deleted.' : 'This folder and its bank questions will be permanently deleted.' }}" data-confirm-button="Delete folder">
+                                                    <form action="{{ route($readOnly ? 'super-admin.question-bank.topics.destroy' : 'admin.question-bank.topics.destroy', $topic) }}" method="POST" data-confirm-title="Delete this topic folder?" data-confirm-text="{{ $topicIsSharedAcrossMajors ? 'Deleting this shared-across-majors folder permanently removes its bank questions from every faculty member. Existing exam snapshots are preserved.' : 'Deleting this folder permanently removes its bank questions. Existing exam snapshots are preserved.' }}" data-confirm-button="Delete folder">
                                                         @csrf
                                                         @method('DELETE')
                                                         <button class="dropdown-item text-danger" type="submit">
@@ -820,15 +841,16 @@
                                                         </button>
                                                     </form>
                                                 @else
-                                                    <span class="dropdown-item text-muted" title="{{ $topicHasExamUsage ? 'The folder is linked to examination history.' : 'The folder contains questions from other faculty.' }}">
-                                                        <i class="bi bi-trash3 me-2" aria-hidden="true"></i>Delete unavailable (history/shared questions)
+                                                    <span class="dropdown-item text-muted" title="The folder contains questions from other faculty.">
+                                                        <i class="bi bi-trash3 me-2" aria-hidden="true"></i>Delete unavailable (shared questions)
                                                     </span>
                                                 @endif
                                             </li>
                                         </ul>
                                 </div>
-                                @if ($folderStatus === 'active')
-                                    @include('admin.question-bank.partials.topic-edit-modal', ['topic' => $topic, 'readOnly' => $readOnly])
+                                @include('admin.question-bank.partials.topic-edit-modal', ['topic' => $topic, 'readOnly' => $readOnly])
+                                @if ($folderStatus === 'archived' && ! $readOnly && $topicCanBeCopiedToActiveTerm)
+                                    @include('admin.question-bank.partials.topic-copy-modal', ['topic' => $topic])
                                 @endif
                             @endif
                         </article>
@@ -881,7 +903,7 @@
                         </div>
                         <div class="modal-footer justify-content-between px-4 py-3">
                             <button class="btn btn-light rounded-pill px-4" type="button" data-bs-dismiss="modal">Cancel</button>
-                            <button class="btn btn-primary rounded-pill px-4 faculty-question-bank__add-button" type="submit">Save Topic</button>
+                            <button class="btn btn-primary rounded-pill px-4 faculty-question-bank__add-button" type="submit">Create Bank</button>
                         </div>
                     </form>
                 </div>
@@ -894,8 +916,12 @@
         @php
             $selectedTopicIsArchived = $selectedTopic->archived_at !== null;
             $selectedTopicIsSharedAcrossMajors = $selectedTopic->major_id === null && $course->majors->isNotEmpty();
-            $selectedTopicCanBeDeleted = ! $topicHasExamUsage
-                && (! $topicHasOtherFacultyQuestions || $selectedTopicIsSharedAcrossMajors);
+            $selectedTopicCanBeManagedByCurrentFaculty = ! $readOnly
+                && auth()->user()->managesCourse((int) $selectedTopic->course_id)
+                && ((int) $selectedTopic->created_by === (int) auth()->id() || $selectedTopicIsSharedAcrossMajors);
+            $selectedTopicCanBeDeleted = ! $topicHasOtherFacultyQuestions
+                || $selectedTopicIsSharedAcrossMajors
+                || ($selectedTopic->major_id !== null && (int) $selectedTopic->created_by === (int) auth()->id());
             $selectedTopicCanBeManuallyRestored = $selectedTopic->archive_source === 'manual'
                 && $selectedTopic->academicTerm?->status === 'active';
         @endphp
@@ -915,7 +941,7 @@
                     <h2 class="h4 fw-bold mb-0">{{ $selectedTopic->name }}</h2>
                 </div>
             </div>
-            @if (! $readOnly && $selectedTopic->created_by === auth()->id())
+            @if ($selectedTopicCanBeManagedByCurrentFaculty)
             <div class="d-flex flex-wrap gap-2">
                 @if (! $selectedTopicIsArchived)
                     <button class="btn btn-outline-secondary rounded-pill px-3" type="button" data-bs-toggle="modal" data-bs-target="#editTopicModal{{ $selectedTopic->id }}">
@@ -956,7 +982,7 @@
                     action="{{ route('admin.question-bank.topics.destroy', $selectedTopic) }}"
                     method="POST"
                     data-confirm-title="Delete this topic folder?"
-                    data-confirm-text="{{ $selectedTopicIsSharedAcrossMajors ? 'This shared-across-majors folder and all questions from every faculty member will be permanently deleted. Exam-linked folders cannot be deleted.' : 'This folder and its bank questions will be permanently deleted.' }}"
+                    data-confirm-text="{{ $selectedTopicIsSharedAcrossMajors ? 'Deleting this shared-across-majors folder permanently removes its bank questions from every faculty member. Existing exam snapshots are preserved.' : 'Deleting this folder permanently removes its bank questions. Existing exam snapshots are preserved.' }}"
                     data-confirm-button="Delete folder"
                 >
                     @csrf
@@ -966,24 +992,23 @@
                     </button>
                 </form>
                 @else
-                    <button class="btn btn-outline-danger rounded-pill px-3" type="button" disabled title="{{ $topicHasExamUsage ? 'The folder is linked to examination history.' : 'The folder contains questions from other faculty.' }}">
+                    <button class="btn btn-outline-danger rounded-pill px-3" type="button" disabled title="The folder contains questions from other faculty.">
                         <i class="bi bi-trash3 me-1" aria-hidden="true"></i>Delete folder
                     </button>
                 @endif
             </div>
             @endif
         </section>
-        @if (! $readOnly && $selectedTopic->created_by === auth()->id())
-            @if ($topicHasOtherFacultyQuestions && ! $selectedTopicIsSharedAcrossMajors)
+        @if ($selectedTopicCanBeManagedByCurrentFaculty)
+            @if ($topicHasOtherFacultyQuestions && ! $selectedTopicIsSharedAcrossMajors && $selectedTopic->major_id === null)
                 <p class="small text-muted mb-3">This folder contains questions from other Faculty, so it cannot be deleted.</p>
             @elseif ($topicHasOtherFacultyQuestions && $selectedTopicIsSharedAcrossMajors)
                 <p class="small text-muted mb-3">Deleting this shared-across-majors folder removes questions contributed by every faculty member.</p>
-            @elseif ($topicHasExamUsage)
-                <p class="small text-muted mb-3">This folder is linked to examination history, so it cannot be permanently deleted. Archive it instead.</p>
             @endif
-            @if (! $selectedTopicIsArchived)
-                @include('admin.question-bank.partials.topic-edit-modal', ['topic' => $selectedTopic])
+            @if ($topicHasExamUsage)
+                <p class="small text-muted mb-3">Deleting the folder removes its bank questions, but existing exam snapshots and results are preserved.</p>
             @endif
+            @include('admin.question-bank.partials.topic-edit-modal', ['topic' => $selectedTopic])
         @endif
     @endif
 
@@ -1163,15 +1188,26 @@
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end shadow-sm">
                             @foreach ([
-                                'all' => 'All Health',
-                                'healthy' => 'Healthy',
-                                'needs_review' => 'Needs Review',
-                                'flagged' => 'Flagged',
-                                'untested' => 'Untested',
-                            ] as $healthValue => $healthLabel)
+                                'all' => [
+                                    'label' => 'All Health',
+                                    'description' => 'Show questions with any health status.',
+                                ],
+                                'healthy' => [
+                                    'label' => 'Healthy',
+                                    'description' => 'Questions with a pass rate of at least 40% and no unused distractors after five or more responses.',
+                                ],
+                                'flagged' => [
+                                    'label' => 'Flagged',
+                                    'description' => 'Questions manually marked by faculty for review or editing.',
+                                ],
+                                'untested' => [
+                                    'label' => 'Untested',
+                                    'description' => 'Questions that have not received any student responses.',
+                                ],
+                            ] as $healthValue => $healthOption)
                                 <li>
                                     <a
-                                        class="dropdown-item {{ $selectedHealth === $healthValue ? 'active' : '' }}"
+                                        class="dropdown-item d-flex align-items-center justify-content-between {{ $selectedHealth === $healthValue ? 'active' : '' }}"
                                         href="{{ route(
                                             $readOnly ? 'super-admin.question-bank.index' : 'admin.question-bank.topics.show',
                                             array_filter([
@@ -1187,7 +1223,18 @@
                                                 'academic_year' => $archiveAcademicYear,
                                             ])
                                         ) }}"
-                                    >{{ $healthLabel }}</a>
+                                    >
+                                        {{ $healthOption['label'] }}
+                                        <span
+                                            class="text-secondary ms-3"
+                                            tabindex="0"
+                                            aria-label="About {{ $healthOption['label'] }}"
+                                            data-question-health-tooltip
+                                            data-bs-toggle="tooltip"
+                                            data-bs-placement="top"
+                                            data-bs-title="{{ $healthOption['description'] }}"
+                                        ><i class="bi bi-info-circle" aria-hidden="true"></i></span>
+                                    </a>
                                 </li>
                             @endforeach
                         </ul>
@@ -1327,7 +1374,7 @@
                                                 data-question-metric-tooltip
                                                 data-bs-toggle="tooltip"
                                                 data-bs-placement="top"
-                                                data-bs-title="Automatically classifies the question as Healthy, Needs Review (pass rate &lt; 40% or an unused distractor), Flagged (manually marked for editing), or Untested."
+                                                data-bs-title="Automatically classifies the question as Healthy, Flagged (manually marked for editing), or Untested."
                                             ><i class="bi bi-info-circle" aria-hidden="true"></i></button>
                                         </div>
                                         <span
@@ -1698,6 +1745,13 @@
 
         document.querySelectorAll('[data-question-metric-tooltip]').forEach((button) => {
             bootstrap.Tooltip.getOrCreateInstance(button, {
+                container: 'body',
+                delay: { show: 150, hide: 50 },
+            });
+        });
+
+        document.querySelectorAll('[data-question-health-tooltip]').forEach((icon) => {
+            bootstrap.Tooltip.getOrCreateInstance(icon, {
                 container: 'body',
                 delay: { show: 150, hide: 50 },
             });

@@ -30,6 +30,7 @@ class QuestionBankItem extends Model
         'needs_revision',
         'archived_at',
         'archived_by',
+        'archive_source',
     ];
 
     protected function casts(): array

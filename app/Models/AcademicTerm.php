@@ -83,15 +83,21 @@ class AcademicTerm extends Model
 
     public function offersMajorForCourse(int $courseId, ?int $majorId): bool
     {
-        if (! $this->restrictsMajorsForCourse($courseId)) {
-            return true;
+        if ($majorId === null) {
+            return ! $this->restrictsMajorsForCourse($courseId);
         }
 
-        return $majorId !== null && DB::table('academic_term_course_majors')
+        $majorOffering = DB::table('academic_term_course_majors')
             ->where('academic_term_id', $this->id)
             ->where('course_id', $courseId)
             ->where('major_id', $majorId)
-            ->exists();
+            ->first(['ended_at']);
+
+        if ($majorOffering !== null) {
+            return $majorOffering->ended_at === null;
+        }
+
+        return ! $this->restrictsMajorsForCourse($courseId);
     }
 
     public function modules(): HasMany

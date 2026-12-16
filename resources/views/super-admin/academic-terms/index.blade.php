@@ -15,18 +15,15 @@
     $selectedAvailableAcademicYears = $selectedDepartmentId === null
         ? []
         : ($availableAcademicYearsByDepartment->get($selectedDepartmentId) ?? []);
-    $selectedConfiguredAcademicYears = $selectedDepartmentId === null
-        ? []
-        : $configuredAcademicYearsByDepartment->get($selectedDepartmentId, []);
     $setupColleges = $departments->mapWithKeys(function ($department) use (
         $availableAcademicYearsByDepartment,
-        $configuredAcademicYearsByDepartment,
+        $existingAcademicTermsByDepartmentYear,
         $invalidAcademicTermsByDepartment,
     ): array {
         return [$department->id => [
             'name' => $department->name,
             'years' => array_values($availableAcademicYearsByDepartment->get($department->id) ?? []),
-            'configuredYears' => array_values($configuredAcademicYearsByDepartment->get($department->id, [])),
+            'existingTermsByYear' => $existingAcademicTermsByDepartmentYear[$department->id] ?? [],
             'invalidYears' => array_values($invalidAcademicTermsByDepartment->get($department->id, [])),
             'programs' => $department->courses
                 ->unique(fn ($course): string => \Illuminate\Support\Str::lower(trim($course->name)))
@@ -282,14 +279,6 @@
         outline-offset: -3px;
     }
 
-    .term-row-chevron {
-        transition: transform .18s ease;
-    }
-
-    .term-list-row[aria-expanded="true"] .term-row-chevron {
-        transform: rotate(90deg);
-    }
-
     .term-action-button {
         min-height: 2.5rem;
         white-space: nowrap;
@@ -306,6 +295,10 @@
         justify-content: space-between;
         min-height: 3.25rem;
         padding: .6rem .8rem;
+    }
+
+    .term-program-copy {
+        min-width: 0;
     }
 
     .term-details-modal .modal-content {
@@ -334,8 +327,7 @@
 
     @media (prefers-reduced-motion: reduce) {
         .term-college-tab,
-        .term-program-option,
-        .term-row-chevron {
+        .term-program-option {
             transition: none;
         }
 
@@ -430,7 +422,7 @@
                     <div class="mb-4">
                         <p class="term-eyebrow mb-1">Term Setup &amp; Program Offerings</p>
                         <h2 class="h4 term-section-heading mb-1" id="create-term-heading">Set Up New Academic Term</h2>
-                        <p class="small text-secondary mb-0">Start with a draft. Review its program offering before activation.</p>
+                        <p class="small text-secondary mb-0" id="term-setup-description">Start with a draft. Review its program offering before activation.</p>
                     </div>
 
                     <section aria-labelledby="shared-period-heading">
@@ -447,9 +439,8 @@
                                         <option
                                             value="{{ $academicYear }}"
                                             @selected(old('academic_year') === $academicYear)
-                                            @disabled(in_array($academicYear, $selectedConfiguredAcademicYears, true))
                                         >
-                                            {{ $academicYear }}{{ in_array($academicYear, $selectedConfiguredAcademicYears, true) ? ' · Already configured' : '' }}
+                                            {{ $academicYear }}
                                         </option>
                                     @endforeach
                                 </select>
@@ -478,7 +469,7 @@
                                         aria-pressed="{{ (int) $department->id === (int) $selectedDepartmentId ? 'true' : 'false' }}"
                                     >
                                         <span>{{ $department->name }}</span>
-                                        <span class="term-college-count" aria-label="{{ count($setupColleges[$department->id]['programs']) }} programs">
+                                        <span class="term-college-count" aria-label="{{ count($setupColleges[$department->id]['programs']) }} available programs">
                                             {{ count($setupColleges[$department->id]['programs']) }}
                                         </span>
                                     </button>
@@ -488,7 +479,7 @@
                             <div class="term-toolbar-actions">
                                 <button class="btn btn-primary px-3" id="save-draft-term" type="submit">
                                     <i class="bi bi-save me-1" aria-hidden="true"></i>
-                                    Save Draft Term
+                                    <span data-submit-label>Save Draft Term</span>
                                 </button>
                                 <button class="btn btn-outline-secondary px-3" type="reset">Cancel</button>
                             </div>
@@ -530,6 +521,9 @@
                                                         @disabled(! $isSelectedDepartment)
                                                     >
                                                     <span class="small fw-medium">{{ $course->name }}</span>
+                                                    <span class="small text-secondary" data-program-in-term hidden>
+                                                        Program included in this term
+                                                    </span>
                                                 </label>
                                                 @if ($course->majors->isNotEmpty())
                                                     <fieldset
@@ -551,6 +545,9 @@
                                                                     @disabled(! $isSelectedDepartment || ! $isCourseSelected)
                                                                 >
                                                                 <span>{{ $major->name }}</span>
+                                                                <span class="text-secondary" data-major-in-term hidden>
+                                                                    Already offered
+                                                                </span>
                                                             </label>
                                                         @endforeach
                                                         <p class="small text-danger mb-0" data-major-error hidden>
@@ -561,6 +558,9 @@
                                             </div>
                                         @endforeach
                                     </div>
+                                    <p class="small text-secondary mb-0" data-no-programs-available hidden>
+                                        All programs in this college are already active or in a draft for this academic year.
+                                    </p>
                                 @else
                                     <p class="small text-secondary mb-0">Add a program to this college before creating its term.</p>
                                 @endif
@@ -612,9 +612,10 @@
                     <tbody id="academic-terms-table">
                         @forelse ($terms as $term)
                             @php
-                                $activeProgramCount = $term->activeCourses->unique(
+                                $activePrograms = $term->activeCourses->unique(
                                     fn ($course): string => \Illuminate\Support\Str::lower(trim($course->name)),
-                                )->count();
+                                )->values();
+                                $activeProgramCount = $activePrograms->count();
                             @endphp
                             <tr
                                 class="term-list-row"
@@ -637,7 +638,7 @@
                                     <span class="small text-secondary">to {{ $term->ends_on?->format('M j, Y') ?? 'Not set' }}</span>
                                 </td>
                                 <td>
-                                    <span class="fw-medium d-block">{{ $term->department->name }}</span>
+                                    <span class="fw-medium">{{ $term->department->name }}</span>
                                     <span class="small text-secondary">
                                         {{ $activeProgramCount }} active {{ \Illuminate\Support\Str::plural('program', $activeProgramCount) }}
                                     </span>
@@ -647,7 +648,6 @@
                                         <span class="badge rounded-pill term-status-badge px-3 py-2 {{ $term->status === 'active' ? 'text-bg-success' : ($term->status === 'archived' ? 'text-bg-secondary' : 'text-bg-warning') }}">
                                             {{ ucfirst($term->status) }}
                                         </span>
-                                        <i class="bi bi-chevron-right small text-secondary term-row-chevron" aria-hidden="true"></i>
                                     </div>
                                 </td>
                             </tr>
@@ -673,43 +673,105 @@
     @foreach ($terms as $term)
         <template data-term-template="{{ $term->id }}">
             <section aria-label="Programs in {{ $term->department->name }}">
+                <h3 class="h6 fw-semibold">{{ $term->department->name }}</h3>
                 <p class="small text-secondary mb-3">
                     @if ($term->status === 'active')
-                        End a program independently, or end the entire college term below.
+                        End or reactivate majors independently. End programs without majors only when another program is active; use the college-term action for the last offering.
                     @else
                         Review this term's program offerings and available actions.
                     @endif
                 </p>
                 <div class="d-grid gap-2">
                     @foreach ($term->courses as $course)
-                        <div class="term-program-detail">
-                            <div>
-                                <span class="fw-semibold d-block">{{ $course->name }}</span>
-                                @if ($course->pivot->ended_at !== null)
-                                    <span class="small text-secondary">
-                                        Ended {{ \Illuminate\Support\Carbon::parse($course->pivot->ended_at)->format('M j, Y') }}
-                                    </span>
-                                @elseif ($term->status === 'active')
-                                    <span class="small text-success">Active in this term</span>
-                                @elseif ($term->status === 'draft')
-                                    <span class="small text-secondary">Offered in this draft</span>
-                                @else
-                                    <span class="small text-secondary">Included in archived term</span>
+                        @if (in_array($term->status, ['active', 'draft'], true) && $course->majors->isNotEmpty())
+                            @php
+                                $majorOfferings = $majorOfferingsByTermAndCourse->get($term->id.':'.$course->id, collect());
+                                $displayMajors = $term->status === 'draft'
+                                    ? ($course->pivot->majors_restricted
+                                        ? $course->majors->filter(fn ($major): bool => $majorOfferings->has($major->id))
+                                        : $course->majors)
+                                    : $course->majors;
+                            @endphp
+                            @foreach ($displayMajors as $major)
+                                @php
+                                    if ($term->status === 'active') {
+                                        $majorOffering = $majorOfferings->get($major->id);
+                                        $majorIsActive = $course->pivot->ended_at === null
+                                            && ($majorOffering !== null
+                                                ? $majorOffering->ended_at === null
+                                                : ! $course->pivot->majors_restricted);
+                                    }
+                                @endphp
+                                <div class="term-program-detail">
+                                    <div class="term-program-copy">
+                                        <span class="fw-semibold">{{ $course->name }} — {{ $major->name }}</span>
+                                    </div>
+                                    @if ($term->status === 'active')
+                                        <form
+                                            action="{{ route(
+                                                $majorIsActive
+                                                    ? 'super-admin.academic-terms.majors.end'
+                                                    : 'super-admin.academic-terms.majors.activate',
+                                                ['academicTerm' => $term, 'course' => $course, 'major' => $major],
+                                            ) }}"
+                                            method="POST"
+                                            data-confirm-title="{{ $majorIsActive ? 'End this major?' : 'Reactivate this major?' }}"
+                                            data-confirm-text="{{ $majorIsActive
+                                                ? 'Only students and major-specific learning content for '.$major->name.' will be affected. Other majors in this program will remain active.'
+                                                : 'Only '.$major->name.' will be reactivated. Other majors in this program will remain unchanged.' }}"
+                                            data-confirm-button="{{ $majorIsActive ? 'End major' : 'Reactivate major' }}"
+                                        >
+                                            @csrf
+                                            <button
+                                                class="btn btn-sm {{ $majorIsActive ? 'btn-outline-danger' : 'btn-outline-success' }} term-action-button px-3"
+                                                type="submit"
+                                            >{{ $majorIsActive ? 'End Major' : 'Reactivate Major' }}</button>
+                                        </form>
+                                    @else
+                                        <span class="small text-secondary">Offered in this draft</span>
+                                    @endif
+                                </div>
+                            @endforeach
+                        @else
+                            <div class="term-program-detail">
+                                <div class="term-program-copy">
+                                    <span class="fw-semibold">{{ $course->name }}</span>
+                                    @if ($course->pivot->ended_at !== null)
+                                        <span class="small text-secondary d-block">
+                                            Ended {{ \Illuminate\Support\Carbon::parse($course->pivot->ended_at)->format('M j, Y') }}
+                                        </span>
+                                    @elseif ($term->status === 'draft')
+                                        <span class="small text-secondary d-block">Offered in this draft</span>
+                                    @elseif ($term->status === 'archived')
+                                        <span class="small text-secondary d-block">Included in archived term</span>
+                                    @endif
+                                </div>
+                                @if (
+                                    $term->status === 'active'
+                                    && $course->majors->isEmpty()
+                                    && ($course->pivot->ended_at !== null || $term->activeCourses->count() > 1)
+                                )
+                                    <form
+                                        action="{{ route(
+                                            $course->pivot->ended_at === null
+                                                ? 'super-admin.academic-terms.programs.end'
+                                                : 'super-admin.academic-terms.programs.activate',
+                                            ['academicTerm' => $term, 'course' => $course],
+                                        ) }}"
+                                        method="POST"
+                                        data-confirm-title="{{ $course->pivot->ended_at === null ? 'End this program?' : 'Reactivate this program?' }}"
+                                        data-confirm-text="This program has no majors, so only this program will be affected."
+                                        data-confirm-button="{{ $course->pivot->ended_at === null ? 'End program' : 'Reactivate program' }}"
+                                    >
+                                        @csrf
+                                        <button
+                                            class="btn btn-sm {{ $course->pivot->ended_at === null ? 'btn-outline-danger' : 'btn-outline-success' }} term-action-button px-3"
+                                            type="submit"
+                                        >{{ $course->pivot->ended_at === null ? 'End Program' : 'Reactivate Program' }}</button>
+                                    </form>
                                 @endif
                             </div>
-                            @if ($term->status === 'active' && $course->pivot->ended_at === null)
-                                <form
-                                    action="{{ route('super-admin.academic-terms.programs.end', ['academicTerm' => $term, 'course' => $course]) }}"
-                                    method="POST"
-                                    data-confirm-title="End this program?"
-                                    data-confirm-text="Students in this program will be signed out and its learning content will be archived. Other programs in this college will remain active."
-                                    data-confirm-button="End program"
-                                >
-                                    @csrf
-                                    <button class="btn btn-sm btn-outline-danger term-action-button px-3" type="submit">End Program</button>
-                                </form>
-                            @endif
-                        </div>
+                        @endif
                     @endforeach
                 </div>
                 <div class="d-flex flex-wrap justify-content-end gap-2 border-top mt-3 pt-3">
@@ -799,17 +861,46 @@
             const academicYearSelect = document.getElementById('academic-year');
             const notice = document.getElementById('college-term-notice');
             const saveButton = document.getElementById('save-draft-term');
+            const setupDescription = document.getElementById('term-setup-description');
+            const submitLabel = saveButton.querySelector('[data-submit-label]');
             const collegeTabs = [...document.querySelectorAll('[data-college-tab]')];
             const collegePanels = [...document.querySelectorAll('[data-college-panel]')];
+            const existingCourseIdsFor = (college, year) => new Set(
+                (college.existingTermsByYear[year]?.course_ids ?? []).map(String),
+            );
+            const offeredMajorIdsFor = (college, year, programId) => new Set(
+                (college.existingTermsByYear[year]?.major_ids_by_course?.[programId] ?? []).map(String),
+            );
+            const programHasUnofferedMajors = (college, year, program) => {
+                if (!year || !existingCourseIdsFor(college, year).has(String(program.id))) {
+                    return true;
+                }
+
+                const offeredMajorIds = offeredMajorIdsFor(college, year, program.id);
+                return program.majors.some((major) => !offeredMajorIds.has(String(major.id)));
+            };
+            const availableProgramCountFor = (college, year) => {
+                if (!year) {
+                    return college.programs.length;
+                }
+
+                return college.programs.filter((program) => programHasUnofferedMajors(college, year, program)).length;
+            };
             const configureMajorOptions = (programCheckbox) => {
-                const majorOptions = programCheckbox.closest('[data-program-entry]')?.querySelector('[data-major-options]');
+                const entry = programCheckbox.closest('[data-program-entry]');
+                const majorOptions = entry?.querySelector('[data-major-options]');
                 if (!majorOptions) {
                     return;
                 }
 
-                majorOptions.hidden = !programCheckbox.checked;
+                const isExistingProgram = entry.dataset.programAlreadyInTerm === 'true';
+                majorOptions.hidden = !isExistingProgram && !programCheckbox.checked;
                 majorOptions.querySelectorAll('[data-major-checkbox]').forEach((majorCheckbox) => {
-                    majorCheckbox.disabled = programCheckbox.disabled || !programCheckbox.checked;
+                    const isAlreadyOffered = majorCheckbox.dataset.majorAlreadyOffered === 'true';
+                    const isProgramSelectable = programCheckbox.dataset.programSelectable === 'true';
+                    majorCheckbox.disabled = isAlreadyOffered
+                        || !isProgramSelectable
+                        || (!isExistingProgram && !programCheckbox.checked);
                 });
             };
 
@@ -823,48 +914,143 @@
                 departmentInput.value = collegeId;
                 academicYearSelect.replaceChildren(new Option('Choose an academic year', ''));
                 college.years.forEach((year) => {
-                    const configured = college.configuredYears.includes(year);
-                    academicYearSelect.add(new Option(
-                        configured ? `${year} · Already configured` : year,
-                        year,
-                        false,
-                        yearToRestore === year && !configured,
-                    ));
-                    academicYearSelect.options[academicYearSelect.options.length - 1].disabled = configured;
+                    academicYearSelect.add(new Option(year, year, false, yearToRestore === year));
                 });
+                const selectedYear = academicYearSelect.value;
+                const availableCollegeIds = new Set();
 
                 collegeTabs.forEach((tab) => {
-                    tab.setAttribute('aria-pressed', tab.dataset.collegeTab === collegeId ? 'true' : 'false');
-                });
-                collegePanels.forEach((panel) => {
-                    const isSelected = panel.dataset.collegePanel === collegeId;
-                    panel.hidden = !isSelected;
-                    panel.querySelectorAll('input[name="course_ids[]"]').forEach((input) => {
-                        input.disabled = !isSelected;
-                        configureMajorOptions(input);
-                    });
+                    const tabCollege = colleges[tab.dataset.collegeTab];
+                    const availableCount = availableProgramCountFor(tabCollege, selectedYear);
+                    const supportsYear = !selectedYear || tabCollege.years.includes(selectedYear);
+                    const isAvailable = supportsYear && (!selectedYear || availableCount > 0);
+                    const count = tab.querySelector('.term-college-count');
+
+                    tab.hidden = !isAvailable;
+                    if (count) {
+                        count.textContent = String(availableCount);
+                        count.setAttribute('aria-label', `${availableCount} available programs`);
+                    }
+                    if (isAvailable) {
+                        availableCollegeIds.add(tab.dataset.collegeTab);
+                    }
                 });
 
-                const hasAvailableYear = college.years.some((year) => !college.configuredYears.includes(year));
-                const hasPrograms = college.programs.length > 0;
-                if (college.invalidYears.length > 0) {
-                    const invalidValues = college.invalidYears.map((term) => term.academic_year).join(', ');
+                const selectedCollegeId = availableCollegeIds.has(collegeId)
+                    ? collegeId
+                    : (availableCollegeIds.values().next().value ?? null);
+                const selectedCollege = selectedCollegeId === null ? college : colleges[selectedCollegeId];
+                departmentInput.value = selectedCollegeId ?? collegeId;
+
+                collegeTabs.forEach((tab) => {
+                    tab.setAttribute('aria-pressed', tab.dataset.collegeTab === selectedCollegeId ? 'true' : 'false');
+                });
+
+                collegePanels.forEach((panel) => {
+                    const isSelected = panel.dataset.collegePanel === selectedCollegeId;
+                    const existingCourseIds = existingCourseIdsFor(selectedCollege, selectedYear);
+                    const panelAvailableCount = availableProgramCountFor(selectedCollege, selectedYear);
+                    panel.hidden = !isSelected;
+                    panel.querySelectorAll('input[name="course_ids[]"]').forEach((input) => {
+                        const alreadyInTerm = selectedYear !== '' && isSelected && existingCourseIds.has(input.value);
+                        const entry = input.closest('[data-program-entry]');
+                        const program = selectedCollege.programs.find((item) => String(item.id) === input.value);
+                        const offeredMajorIds = program
+                            ? offeredMajorIdsFor(selectedCollege, selectedYear, program.id)
+                            : new Set();
+                        const hasUnofferedMajors = program
+                            ? program.majors.some((major) => !offeredMajorIds.has(String(major.id)))
+                            : false;
+                        const programIsComplete = alreadyInTerm && !hasUnofferedMajors;
+                        if (entry) {
+                            entry.hidden = programIsComplete;
+                            entry.dataset.programAlreadyInTerm = String(alreadyInTerm);
+                            const inTermLabel = entry.querySelector('[data-program-in-term]');
+                            if (inTermLabel) {
+                                inTermLabel.hidden = !alreadyInTerm;
+                            }
+                        }
+                        input.dataset.programSelectable = String(isSelected);
+                        input.disabled = !isSelected || alreadyInTerm;
+                        if (alreadyInTerm) {
+                            if (input.dataset.automaticallySelected !== 'true') {
+                                input.dataset.checkedBeforeAutoSelect = String(input.checked);
+                            }
+                            input.checked = true;
+                            input.dataset.automaticallySelected = 'true';
+                        } else if (input.dataset.automaticallySelected === 'true') {
+                            input.checked = input.dataset.checkedBeforeAutoSelect === 'true';
+                            input.dataset.automaticallySelected = 'false';
+                        }
+
+                        entry?.querySelectorAll('[data-major-checkbox]').forEach((majorCheckbox) => {
+                            const isAlreadyOffered = offeredMajorIds.has(majorCheckbox.value);
+                            majorCheckbox.dataset.majorAlreadyOffered = String(isAlreadyOffered);
+                            if (isAlreadyOffered) {
+                                if (majorCheckbox.dataset.automaticallySelected !== 'true') {
+                                    majorCheckbox.dataset.checkedBeforeAutoSelect = String(majorCheckbox.checked);
+                                }
+                                majorCheckbox.checked = true;
+                                majorCheckbox.dataset.automaticallySelected = 'true';
+                            } else if (majorCheckbox.dataset.automaticallySelected === 'true') {
+                                majorCheckbox.checked = majorCheckbox.dataset.checkedBeforeAutoSelect === 'true';
+                                majorCheckbox.dataset.automaticallySelected = 'false';
+                            }
+                            const label = majorCheckbox.closest('label');
+                            const status = label?.querySelector('[data-major-in-term]');
+                            if (status) {
+                                status.hidden = !isAlreadyOffered;
+                            }
+                        });
+                        configureMajorOptions(input);
+                    });
+
+                    const emptyState = panel.querySelector('[data-no-programs-available]');
+                    if (emptyState) {
+                        emptyState.hidden = !isSelected || panelAvailableCount > 0;
+                    }
+                });
+
+                const existingTerm = selectedCollege.existingTermsByYear[selectedYear];
+                if (existingTerm?.status === 'active') {
+                    setupDescription.textContent = 'Selected programs and unoffered majors will be added to the active academic term immediately.';
+                    submitLabel.textContent = 'Add Programs or Majors to Active Term';
+                } else if (existingTerm) {
+                    setupDescription.textContent = 'Selected programs and unoffered majors will be added to the existing draft term.';
+                    submitLabel.textContent = 'Add Programs or Majors to Draft';
+                } else {
+                    setupDescription.textContent = 'Start with a draft. Review its program offering before activation.';
+                    submitLabel.textContent = 'Save Draft Term';
+                }
+
+                const hasAvailableYear = selectedCollege.years.length > 0;
+                const hasPrograms = selectedCollege.programs.length > 0;
+                const hasAvailableCollege = availableCollegeIds.size > 0;
+                if (selectedCollege.invalidYears.length > 0) {
+                    const invalidValues = selectedCollege.invalidYears.map((term) => term.academic_year).join(', ');
                     notice.textContent = `Term creation is paused. Review existing academic-year value(s): ${invalidValues}.`;
                 } else if (!hasAvailableYear) {
                     notice.textContent = 'No academic years are available. Archive the current year to roll the available years forward.';
                 } else if (!hasPrograms) {
                     notice.textContent = 'Add a program to this college before creating its term.';
+                } else if (selectedYear && !hasAvailableCollege) {
+                    notice.textContent = 'No colleges have programs available to add for this academic year.';
                 } else {
                     notice.textContent = '';
                 }
                 notice.hidden = notice.textContent === '';
 
-                saveButton.disabled = migrationPending || college.invalidYears.length > 0 || !hasAvailableYear || !hasPrograms;
+                saveButton.disabled = migrationPending
+                    || selectedCollege.invalidYears.length > 0
+                    || !hasAvailableYear
+                    || !hasPrograms
+                    || (selectedYear !== '' && !hasAvailableCollege);
             };
 
             collegeTabs.forEach((tab) => {
                 tab.addEventListener('click', () => renderCollege(tab.dataset.collegeTab));
             });
+            academicYearSelect.addEventListener('change', () => renderCollege(departmentInput.value));
             form.addEventListener('reset', () => {
                 window.setTimeout(() => renderCollege(initialCollegeId, true), 0);
             });
@@ -883,35 +1069,42 @@
                 });
             });
             form.addEventListener('submit', (event) => {
-                let firstInvalidProgram = null;
-                form.querySelectorAll('[data-program-checkbox]:checked:not(:disabled)').forEach((programCheckbox) => {
-                    const majorOptions = programCheckbox.closest('[data-program-entry]')?.querySelector('[data-major-options]');
-                    if (!majorOptions) {
+                let firstInvalidInput = null;
+                form.querySelectorAll('[data-program-checkbox]:checked').forEach((programCheckbox) => {
+                    const entry = programCheckbox.closest('[data-program-entry]');
+                    const majorOptions = entry?.querySelector('[data-major-options]');
+                    if (!majorOptions || entry.hidden) {
                         return;
                     }
 
-                    const hasSelectedMajor = majorOptions.querySelector('[data-major-checkbox]:checked') !== null;
+                    const hasSelectedMajor = majorOptions.querySelector('[data-major-checkbox]:checked:not(:disabled)') !== null;
                     const error = majorOptions.querySelector('[data-major-error]');
                     if (!hasSelectedMajor) {
+                        error.textContent = entry.dataset.programAlreadyInTerm === 'true'
+                            ? 'Select at least one unoffered major to add.'
+                            : 'Select at least one major for this program.';
                         error.hidden = false;
-                        firstInvalidProgram = firstInvalidProgram || programCheckbox;
+                        firstInvalidInput = firstInvalidInput
+                            || majorOptions.querySelector('[data-major-checkbox]:not(:disabled)')
+                            || programCheckbox;
                     }
                 });
 
-                if (firstInvalidProgram) {
+                if (firstInvalidInput) {
                     event.preventDefault();
-                    firstInvalidProgram.focus();
+                    firstInvalidInput.focus();
                 }
             });
             renderCollege(initialCollegeId, true);
 
-            const termRows = [...document.querySelectorAll('[data-term-row]')];
-            const emptyFilterRow = document.getElementById('term-filter-empty');
             const termModalElement = document.getElementById('academic-term-details-modal');
             const termModalTitle = document.getElementById('academic-term-details-title');
             const termModalBody = document.getElementById('academic-term-details-body');
+            const emptyFilterRow = document.getElementById('term-filter-empty');
             let termModal = null;
             let activeTermRow = null;
+            const termRows = [...document.querySelectorAll('[data-term-row]')];
+
             const showTermDetails = (row) => {
                 const template = [...document.querySelectorAll('[data-term-template]')]
                     .find((item) => item.dataset.termTemplate === row.dataset.termId);

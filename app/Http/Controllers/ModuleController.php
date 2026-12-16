@@ -11,7 +11,6 @@ use App\Models\Result;
 use App\Models\StudentNotification;
 use App\Models\StudySession;
 use App\Models\Subtopic;
-use App\Models\Test;
 use App\Models\User;
 use App\Notifications\SubtopicNeedsRevisionNotification;
 use Carbon\CarbonImmutable;
@@ -529,13 +528,41 @@ class ModuleController extends Controller
             ? ($selectedAcademicTerm?->status === AcademicTerm::STATUS_ACTIVE ? 'archived' : 'all')
             : ($validated['status'] ?? 'active');
         $termSetupExists = AcademicTerm::query()->where('department_id', $departmentId)->exists();
-        $copyAvailableCourseIds = $activeTerm === null
-            ? []
+        $activeCourseOfferings = $activeTerm === null
+            ? collect()
             : $activeTerm->activeCourses()
                 ->whereIn('courses.id', $courses->modelKeys())
-                ->pluck('courses.id')
-                ->map(static fn (int|string $courseId): int => (int) $courseId)
-                ->all();
+                ->get(['courses.id'])
+                ->keyBy('id');
+        $copyAvailableCourseIds = $activeCourseOfferings->keys()
+            ->map(static fn (int|string $courseId): int => (int) $courseId)
+            ->all();
+        $majorOfferingsByCourse = $activeTerm === null
+            ? collect()
+            : DB::table('academic_term_course_majors')
+                ->where('academic_term_id', $activeTerm->id)
+                ->whereIn('course_id', $copyAvailableCourseIds)
+                ->get(['course_id', 'major_id', 'ended_at'])
+                ->groupBy('course_id')
+                ->map(fn ($majorOfferings) => $majorOfferings->keyBy('major_id'));
+        $copyAvailableMajorIds = [];
+        foreach ($courses as $course) {
+            $activeCourseOffering = $activeCourseOfferings->get($course->id);
+            if ($activeCourseOffering === null) {
+                continue;
+            }
+
+            $majorOfferings = $majorOfferingsByCourse->get($course->id, collect());
+            foreach ($course->majors as $major) {
+                $majorOffering = $majorOfferings->firstWhere('major_id', $major->id);
+                $isMajorActive = $majorOffering !== null
+                    ? $majorOffering->ended_at === null
+                    : ! $activeCourseOffering->pivot->majors_restricted;
+                if ($isMajorActive) {
+                    $copyAvailableMajorIds[] = (int) $major->id;
+                }
+            }
+        }
 
         $modules = Module::query()
             ->with([
@@ -601,6 +628,7 @@ class ModuleController extends Controller
             'archiveView',
             'moduleStatus',
             'copyAvailableCourseIds',
+            'copyAvailableMajorIds',
             'activeTerm',
             'termSetupExists',
         ));
@@ -777,6 +805,14 @@ class ModuleController extends Controller
                     && $archivedModule->academic_term_id === $activeTerm->id,
                 404,
             );
+            abort_unless(
+                $activeTerm->activeCourses()->where('courses.id', $archivedModule->course_id)->exists()
+                    && $activeTerm->offersMajorForCourse(
+                        (int) $archivedModule->course_id,
+                        $archivedModule->major_id === null ? null : (int) $archivedModule->major_id,
+                    ),
+                404,
+            );
 
             $activeCopies = Module::query()
                 ->where('copied_from_module_id', $archivedModule->id)
@@ -860,6 +896,12 @@ class ModuleController extends Controller
             $activeTerm->activeCourses()->where('courses.id', $module->course_id)->exists(),
             404,
         );
+        if ($module->major_id !== null) {
+            abort_unless(
+                $activeTerm->offersMajorForCourse((int) $module->course_id, (int) $module->major_id),
+                404,
+            );
+        }
 
         $module->load('subtopics');
         $publicDisk = Storage::disk('public');
@@ -905,6 +947,12 @@ class ModuleController extends Controller
                 if (! $targetTerm->activeCourses()->where('courses.id', $module->course_id)->exists()) {
                     throw ValidationException::withMessages([
                         'academic_term' => 'The module’s program is no longer offered in the active academic term.',
+                    ]);
+                }
+                if ($module->major_id !== null
+                    && ! $targetTerm->offersMajorForCourse((int) $module->course_id, (int) $module->major_id)) {
+                    throw ValidationException::withMessages([
+                        'academic_term' => 'The module’s major is no longer offered in the active academic term.',
                     ]);
                 }
 
@@ -1276,17 +1324,6 @@ class ModuleController extends Controller
         $this->ensureModuleBelongsToAuthenticatedAdmin($module);
 
         $module->load('subtopics:id,module_id,file_path');
-        $subtopicIds = $module->subtopics->modelKeys();
-        $hasAssessmentHistory = Test::query()
-            ->whereIn('subtopic_id', $subtopicIds)
-            ->exists();
-        $hasStudyHistory = StudySession::query()->where('module_id', $module->id)->exists();
-        if ($hasAssessmentHistory || $hasStudyHistory) {
-            throw ValidationException::withMessages([
-                'module' => 'This module has assessment or study history and cannot be deleted. Its student records have been preserved.',
-            ]);
-        }
-
         $filePaths = $module->subtopics->pluck('file_path')->filter()->all();
         if ($module->logo_path !== null) {
             $filePaths[] = $module->logo_path;
@@ -1303,7 +1340,7 @@ class ModuleController extends Controller
         }
 
         return redirect()->route('admin.modules.index')
-            ->with('success', 'Empty module deleted successfully.');
+            ->with('success', 'Module deleted successfully.');
     }
 
     public function storeSubtopic(Request $request, Module $module)

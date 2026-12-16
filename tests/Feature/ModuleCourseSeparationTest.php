@@ -16,6 +16,7 @@ use App\Models\Test as StudentTest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -81,6 +82,204 @@ class ModuleCourseSeparationTest extends TestCase
             'course_id' => $course->id,
             'major_id' => $english->id,
         ]);
+    }
+
+    public function test_archived_module_cannot_be_copied_when_its_major_is_not_active(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $archivedTerm = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2024-2025',
+            'status' => AcademicTerm::STATUS_ARCHIVED,
+        ]);
+        $activeTerm = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2025-2026',
+            'status' => AcademicTerm::STATUS_ACTIVE,
+        ]);
+        $archivedTerm->courses()->attach($course->id);
+        $activeTerm->courses()->attach($course->id, ['majors_restricted' => true]);
+        DB::table('academic_term_course_majors')->insert([
+            [
+                'academic_term_id' => $activeTerm->id,
+                'course_id' => $course->id,
+                'major_id' => $english->id,
+                'ended_at' => now()->subDay(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'academic_term_id' => $activeTerm->id,
+                'course_id' => $course->id,
+                'major_id' => $mathematics->id,
+                'ended_at' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+        $englishModule = Module::create([
+            'title' => 'English Literature',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'academic_term_id' => $archivedTerm->id,
+            'archived_at' => now(),
+        ]);
+        $mathematicsModule = Module::create([
+            'title' => 'Mathematics Teaching',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+            'academic_term_id' => $archivedTerm->id,
+            'archived_at' => now(),
+        ]);
+        $activeTermEnglishModule = Module::create([
+            'title' => 'Current English Literature',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'academic_term_id' => $activeTerm->id,
+            'archived_at' => now(),
+        ]);
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+
+        $archivedModulesResponse = $this->actingAs($admin)
+            ->get(route('admin.modules.index', [
+                'archive' => 1,
+                'academic_term_id' => $archivedTerm->id,
+            ]))
+            ->assertSee(route('admin.modules.copy', $mathematicsModule), false)
+            ->assertSee(route('admin.modules.copy', $englishModule), false);
+        $this->assertMatchesRegularExpression(
+            '/<form(?=[^>]*action="'.preg_quote(route('admin.modules.copy', $englishModule), '/').'")[^>]*>[\s\S]*?<button[^>]*disabled[^>]*>/',
+            $archivedModulesResponse->getContent(),
+        );
+        $this->assertDoesNotMatchRegularExpression(
+            '/<form(?=[^>]*action="'.preg_quote(route('admin.modules.copy', $mathematicsModule), '/').'")[^>]*>[\s\S]*?<button[^>]*disabled[^>]*>/',
+            $archivedModulesResponse->getContent(),
+        );
+
+        $this->post(route('admin.modules.copy', $englishModule))
+            ->assertNotFound();
+
+        $activeTermArchiveResponse = $this->get(route('admin.modules.index', [
+            'archive' => 1,
+            'academic_term_id' => $activeTerm->id,
+        ]))
+            ->assertSee(route('admin.modules.restore', $activeTermEnglishModule), false);
+        $this->assertMatchesRegularExpression(
+            '/<form(?=[^>]*action="'.preg_quote(route('admin.modules.restore', $activeTermEnglishModule), '/').'")[^>]*>[\s\S]*?<button[^>]*disabled[^>]*>/',
+            $activeTermArchiveResponse->getContent(),
+        );
+        $this->post(route('admin.modules.restore', $activeTermEnglishModule))
+            ->assertNotFound();
+
+        $this->assertNotNull($activeTermEnglishModule->fresh()->archived_at);
+        $this->assertDatabaseMissing('modules', [
+            'copied_from_module_id' => $englishModule->id,
+            'academic_term_id' => $activeTerm->id,
+        ]);
+    }
+
+    public function test_copying_archived_module_copies_topics_without_assessments_or_student_history(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $archivedTerm = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2024-2025',
+            'status' => AcademicTerm::STATUS_ARCHIVED,
+        ]);
+        $activeTerm = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2025-2026',
+            'status' => AcademicTerm::STATUS_ACTIVE,
+        ]);
+        $archivedTerm->courses()->attach($course->id);
+        $activeTerm->courses()->attach($course->id);
+        $sourceModule = Module::create([
+            'title' => 'Software Foundations',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $archivedTerm->id,
+            'archived_at' => now(),
+        ]);
+        $sourceTopic = Subtopic::create([
+            'module_id' => $sourceModule->id,
+            'title' => 'Algorithms',
+            'description' => 'Core algorithms',
+        ]);
+        $quiz = StudentTest::create([
+            'title' => 'Algorithms Quiz',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'subtopic_id' => $sourceTopic->id,
+            'is_general' => false,
+        ]);
+        Result::create([
+            'user_id' => $student->id,
+            'test_id' => $quiz->id,
+            'score' => 8,
+            'total_questions' => 10,
+        ]);
+        StudySession::create([
+            'user_id' => $student->id,
+            'module_id' => $sourceModule->id,
+            'subtopic_id' => $sourceTopic->id,
+            'activity_date' => now()->toDateString(),
+            'active_seconds' => 600,
+            'started_at' => now()->subMinutes(10),
+            'last_heartbeat_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.modules.copy', $sourceModule))
+            ->assertRedirect(route('admin.modules.index', ['course_id' => $course->id]));
+
+        $copiedModule = Module::query()
+            ->where('copied_from_module_id', $sourceModule->id)
+            ->firstOrFail();
+        $copiedTopic = $copiedModule->subtopics()->firstOrFail();
+        $this->assertSame('Algorithms', $copiedTopic->title);
+        $this->assertSame($sourceTopic->id, $copiedTopic->copied_from_subtopic_id);
+        $this->assertDatabaseHas('results', [
+            'test_id' => $quiz->id,
+            'user_id' => $student->id,
+        ]);
+        $this->assertDatabaseHas('study_sessions', [
+            'module_id' => $sourceModule->id,
+            'subtopic_id' => $sourceTopic->id,
+        ]);
+        $this->assertDatabaseMissing('tests', ['subtopic_id' => $copiedTopic->id]);
+        $this->assertDatabaseMissing('study_sessions', ['module_id' => $copiedModule->id]);
+        $this->assertDatabaseCount('tests', 1);
+        $this->assertDatabaseCount('results', 1);
+        $this->assertDatabaseCount('study_sessions', 1);
     }
 
     public function test_faculty_can_see_and_manage_modules_across_their_college(): void

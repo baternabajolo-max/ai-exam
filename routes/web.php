@@ -79,7 +79,14 @@ Route::get('/api/courses/{course}/majors', function (Course $course) {
         $majorQuery->whereIn('id', DB::table('academic_term_course_majors')
             ->select('major_id')
             ->where('academic_term_id', $activeTerm->id)
-            ->where('course_id', $course->id));
+            ->where('course_id', $course->id)
+            ->whereNull('ended_at'));
+    } else {
+        $majorQuery->whereNotIn('id', DB::table('academic_term_course_majors')
+            ->select('major_id')
+            ->where('academic_term_id', $activeTerm->id)
+            ->where('course_id', $course->id)
+            ->whereNotNull('ended_at'));
     }
 
     return response()->json($majorQuery->get(['id', 'name']));
@@ -149,6 +156,12 @@ Route::middleware(['auth', 'role:super-admin'])->prefix('super-admin')->name('su
         ->name('academic-terms.archive');
     Route::post('/academic-terms/{academicTerm}/programs/{course}/end', [AcademicTermController::class, 'endProgram'])
         ->name('academic-terms.programs.end');
+    Route::post('/academic-terms/{academicTerm}/programs/{course}/activate', [AcademicTermController::class, 'activateProgram'])
+        ->name('academic-terms.programs.activate');
+    Route::post('/academic-terms/{academicTerm}/programs/{course}/majors/{major}/end', [AcademicTermController::class, 'endMajor'])
+        ->name('academic-terms.majors.end');
+    Route::post('/academic-terms/{academicTerm}/programs/{course}/majors/{major}/activate', [AcademicTermController::class, 'activateMajor'])
+        ->name('academic-terms.majors.activate');
     Route::delete('/academic-terms/{academicTerm}', [AcademicTermController::class, 'destroy'])
         ->name('academic-terms.destroy');
     Route::post('/academic-terms/{academicTerm}/reopen', [AcademicTermController::class, 'reopen'])
@@ -319,6 +332,7 @@ Route::middleware(['auth', 'role:admin', TrackFacultyActivity::class])->prefix('
     Route::post('/question-bank/topics', [QuestionBankController::class, 'storeTopic'])->name('question-bank.topics.store');
     Route::get('/question-bank/topics/{topic}', [QuestionBankController::class, 'showTopic'])->name('question-bank.topics.show');
     Route::put('/question-bank/topics/{topic}', [QuestionBankController::class, 'updateTopic'])->name('question-bank.topics.update');
+    Route::post('/question-bank/topics/{topic}/copy', [QuestionBankController::class, 'copyArchivedTopic'])->name('question-bank.topics.copy');
     Route::patch('/question-bank/topics/{topic}/archive', [QuestionBankController::class, 'updateTopicArchiveStatus'])->name('question-bank.topics.archive');
     Route::delete('/question-bank/topics/{topic}', [QuestionBankController::class, 'destroyTopic'])->name('question-bank.topics.destroy');
     Route::post('/question-bank', [QuestionBankController::class, 'store'])->name('question-bank.store');

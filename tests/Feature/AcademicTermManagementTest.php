@@ -7,6 +7,7 @@ use App\Models\Course;
 use App\Models\Department;
 use App\Models\Major;
 use App\Models\Module;
+use App\Models\QuestionBankItem;
 use App\Models\Result;
 use App\Models\StudentEnrollment;
 use App\Models\StudySession;
@@ -112,13 +113,19 @@ class AcademicTermManagementTest extends TestCase
             ->assertSee('data-confirm-title="End this college term?"', false)
             ->assertSee('data-confirm-button="End college term"', false)
             ->assertSee('data-term-row', false)
-            ->assertSee('aria-expanded="false"', false)
+            ->assertSee('term-program-detail', false)
+            ->assertDontSee('data-modal-program-toggle', false)
+            ->assertDontSee('data-program-toggle', false)
+            ->assertDontSee('Active in this term')
+            ->assertDontSee('data-term-program-toggle', false)
+            ->assertDontSee('data-term-program-list', false)
             ->assertSee('id="academic-term-details-modal"', false)
             ->assertSee('data-term-template="'.$term->id.'"', false)
             ->assertDontSee('data-term-details', false)
             ->assertDontSee('<th scope="col" class="text-end">Actions</th>', false)
             ->assertDontSee('term-year-toggle', false)
-            ->assertSee('End Program');
+            ->assertSee('End Major')
+            ->assertDontSee('End Program');
 
         Course::create([
             'name' => 'Software Engineering',
@@ -199,6 +206,420 @@ class AcademicTermManagementTest extends TestCase
             ]);
     }
 
+    public function test_existing_academic_year_stays_selectable_and_tracks_offered_programs(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $firstCourse = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $secondCourse = Course::create([
+            'name' => 'Information Systems',
+            'code' => 'IS',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $firstCourse->id, 'name' => 'English']);
+        Major::create(['course_id' => $firstCourse->id, 'name' => 'Mathematics']);
+        $term = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2026-2027',
+            'status' => AcademicTerm::STATUS_DRAFT,
+        ]);
+        $term->courses()->attach($firstCourse->id);
+        $term->courses()->updateExistingPivot($firstCourse->id, ['majors_restricted' => true]);
+        DB::table('academic_term_course_majors')->insert([
+            'academic_term_id' => $term->id,
+            'course_id' => $firstCourse->id,
+            'major_id' => $english->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->get(route('super-admin.academic-terms.index'))
+            ->assertDontSee('Already configured')
+            ->assertSee('2026-2027')
+            ->assertDontSee('Already in this term')
+            ->assertViewHas(
+                'existingAcademicTermsByDepartmentYear',
+                fn (array $terms): bool => $terms[$department->id]['2026-2027'] === [
+                    'course_ids' => [$firstCourse->id],
+                    'status' => AcademicTerm::STATUS_DRAFT,
+                    'major_ids_by_course' => [$firstCourse->id => [$english->id]],
+                ],
+            );
+
+        $term->courses()->attach($secondCourse->id);
+
+        $this->get(route('super-admin.academic-terms.index'))
+            ->assertDontSee('Already configured')
+            ->assertSee('2026-2027')
+            ->assertDontSee('Already in this term')
+            ->assertViewHas(
+                'existingAcademicTermsByDepartmentYear',
+                fn (array $terms): bool => $terms[$department->id]['2026-2027']['course_ids'] === [
+                    $firstCourse->id,
+                    $secondCourse->id,
+                ],
+            );
+    }
+
+    public function test_store_adds_missing_programs_to_an_existing_draft_term(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $existingCourse = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $newCourse = Course::create([
+            'name' => 'Information Systems',
+            'code' => 'IS',
+            'department_id' => $department->id,
+        ]);
+        $major = Major::create(['course_id' => $newCourse->id, 'name' => 'Business Systems']);
+        $term = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2026-2027',
+            'starts_on' => '2026-08-01',
+            'ends_on' => '2026-12-20',
+            'status' => AcademicTerm::STATUS_DRAFT,
+        ]);
+        $term->courses()->attach($existingCourse->id);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.academic-terms.store'), [
+                'department_id' => $department->id,
+                'academic_year' => '2026-2027',
+                'course_ids' => [$newCourse->id],
+                'major_ids' => [$newCourse->id => [$major->id]],
+            ])
+            ->assertRedirect(route('super-admin.academic-terms.index'))
+            ->assertSessionHas('success', 'Programs and majors added to the existing draft academic term.');
+
+        $this->assertDatabaseCount('academic_terms', 1);
+        $this->assertSame(AcademicTerm::STATUS_DRAFT, $term->fresh()->status);
+        $this->assertSame('2026-08-01', $term->fresh()->starts_on->toDateString());
+        $this->assertSame('2026-12-20', $term->fresh()->ends_on->toDateString());
+        $this->assertDatabaseHas('academic_term_courses', [
+            'academic_term_id' => $term->id,
+            'course_id' => $existingCourse->id,
+        ]);
+        $this->assertDatabaseHas('academic_term_courses', [
+            'academic_term_id' => $term->id,
+            'course_id' => $newCourse->id,
+            'majors_restricted' => true,
+        ]);
+        $this->assertDatabaseHas('academic_term_course_majors', [
+            'academic_term_id' => $term->id,
+            'course_id' => $newCourse->id,
+            'major_id' => $major->id,
+        ]);
+
+        $this->from(route('super-admin.academic-terms.index'))
+            ->post(route('super-admin.academic-terms.store'), [
+                'department_id' => $department->id,
+                'academic_year' => '2026-2027',
+                'course_ids' => [$existingCourse->id],
+            ])
+            ->assertRedirect(route('super-admin.academic-terms.index'))
+            ->assertSessionHasErrors('course_ids');
+
+        $this->assertDatabaseCount('academic_terms', 1);
+        $this->assertDatabaseCount('academic_term_courses', 2);
+    }
+
+    public function test_super_admin_can_add_an_unoffered_major_to_an_existing_draft_program(): void
+    {
+        $department = Department::create(['name' => 'Teachers Education', 'code' => 'TE']);
+        $course = Course::create([
+            'name' => 'Bachelor of Secondary Education',
+            'code' => 'BSE',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $science = Major::create(['course_id' => $course->id, 'name' => 'Science']);
+        $term = $this->createTerm($department, $course, '2027-2028', AcademicTerm::STATUS_DRAFT);
+        $term->courses()->updateExistingPivot($course->id, ['majors_restricted' => true]);
+        DB::table('academic_term_course_majors')->insert([
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.academic-terms.store'), [
+                'department_id' => $department->id,
+                'academic_year' => '2027-2028',
+                'major_ids' => [$course->id => [$mathematics->id, $science->id]],
+            ])
+            ->assertRedirect(route('super-admin.academic-terms.index'))
+            ->assertSessionHas('success', 'Majors added to the existing draft academic term.');
+
+        $this->assertSame(AcademicTerm::STATUS_DRAFT, $term->fresh()->status);
+        $this->assertDatabaseCount('academic_term_courses', 1);
+        $this->assertDatabaseHas('academic_term_course_majors', [
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+        ]);
+        $this->assertDatabaseHas('academic_term_course_majors', [
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $science->id,
+        ]);
+
+        $this->from(route('super-admin.academic-terms.index'))
+            ->post(route('super-admin.academic-terms.store'), [
+                'department_id' => $department->id,
+                'academic_year' => '2027-2028',
+                'major_ids' => [$course->id => [$english->id]],
+            ])
+            ->assertRedirect(route('super-admin.academic-terms.index'))
+            ->assertSessionHasErrors('major_ids.'.$course->id);
+
+        $this->assertDatabaseCount('academic_term_course_majors', 3);
+    }
+
+    public function test_super_admin_can_add_an_unoffered_major_to_an_active_program_and_enroll_its_students(): void
+    {
+        $department = Department::create(['name' => 'Teachers Education', 'code' => 'TE']);
+        $course = Course::create([
+            'name' => 'Bachelor of Secondary Education',
+            'code' => 'BSE',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $term = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $term->courses()->updateExistingPivot($course->id, ['majors_restricted' => true]);
+        DB::table('academic_term_course_majors')->insert([
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $mathStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.academic-terms.store'), [
+                'department_id' => $department->id,
+                'academic_year' => '2026-2027',
+                'major_ids' => [$course->id => [$mathematics->id]],
+            ])
+            ->assertRedirect(route('super-admin.academic-terms.index'))
+            ->assertSessionHas('success', 'Majors added to the active academic term.');
+
+        $this->assertSame(AcademicTerm::STATUS_ACTIVE, $term->fresh()->status);
+        $this->assertDatabaseCount('academic_term_courses', 1);
+        $this->assertDatabaseHas('student_enrollments', [
+            'user_id' => $mathStudent->id,
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+        ]);
+    }
+
+    public function test_store_adds_missing_programs_to_an_active_term_and_enrolls_eligible_students(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $existingCourse = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $newCourse = Course::create([
+            'name' => 'Information Systems',
+            'code' => 'IS',
+            'department_id' => $department->id,
+        ]);
+        $term = $this->createTerm($department, $existingCourse, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $newCourse->id,
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.academic-terms.store'), [
+                'department_id' => $department->id,
+                'academic_year' => '2026-2027',
+                'course_ids' => [$newCourse->id],
+            ])
+            ->assertRedirect(route('super-admin.academic-terms.index'))
+            ->assertSessionHas('success', 'Programs added to the active academic term.');
+
+        $this->assertDatabaseCount('academic_terms', 1);
+        $this->assertSame(AcademicTerm::STATUS_ACTIVE, $term->fresh()->status);
+        $this->assertDatabaseHas('academic_term_courses', [
+            'academic_term_id' => $term->id,
+            'course_id' => $existingCourse->id,
+        ]);
+        $this->assertDatabaseHas('academic_term_courses', [
+            'academic_term_id' => $term->id,
+            'course_id' => $newCourse->id,
+        ]);
+        $this->assertDatabaseHas('student_enrollments', [
+            'user_id' => $student->id,
+            'academic_term_id' => $term->id,
+            'course_id' => $newCourse->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+        ]);
+    }
+
+    public function test_active_program_displays_only_its_offered_majors_in_term_details(): void
+    {
+        $department = Department::create(['name' => 'Teachers Education', 'code' => 'TE']);
+        $course = Course::create([
+            'name' => 'Bachelor of Secondary Education',
+            'code' => 'BSE',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $term = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $term->courses()->updateExistingPivot($course->id, ['majors_restricted' => true]);
+        DB::table('academic_term_course_majors')->insert([
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->get(route('super-admin.academic-terms.index'))
+            ->assertSee('Bachelor of Secondary Education — English')
+            ->assertSee('Bachelor of Secondary Education — Mathematics')
+            ->assertSee('End Major')
+            ->assertSee('Reactivate Major')
+            ->assertDontSee('End Program')
+            ->assertDontSee('Active Major:')
+            ->assertDontSee('Included in archived term')
+            ->assertViewHas(
+                'majorOfferingsByTermAndCourse',
+                fn ($majorOfferings): bool => $majorOfferings
+                    ->get($term->id.':'.$course->id)
+                    ->has($english->id)
+                    && ! $majorOfferings->get($term->id.':'.$course->id)->has($mathematics->id),
+            );
+    }
+
+    public function test_draft_program_lists_selected_majors_individually_in_term_details(): void
+    {
+        $department = Department::create(['name' => 'Teachers Education', 'code' => 'TE']);
+        $course = Course::create([
+            'name' => 'Bachelor of Secondary Education',
+            'code' => 'BSE',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $term = $this->createTerm($department, $course, '2027-2028', AcademicTerm::STATUS_DRAFT);
+        $term->courses()->updateExistingPivot($course->id, ['majors_restricted' => true]);
+        DB::table('academic_term_course_majors')->insert([
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $response = $this->actingAs($superAdmin)
+            ->get(route('super-admin.academic-terms.index'))
+            ->assertSee('Bachelor of Secondary Education — English')
+            ->assertDontSee('Bachelor of Secondary Education — Mathematics')
+            ->assertSee('Offered in this draft')
+            ->assertDontSee('Not included in this draft')
+            ->assertDontSee('End Major')
+            ->assertDontSee('End Program');
+
+        $response->assertSee('name="major_ids['.$course->id.'][]"', false)
+            ->assertSee('value="'.$mathematics->id.'"', false);
+    }
+
+    public function test_active_unrestricted_program_displays_all_its_majors_in_term_details(): void
+    {
+        $department = Department::create(['name' => 'Teachers Education', 'code' => 'TE']);
+        $course = Course::create([
+            'name' => 'Bachelor of Secondary Education',
+            'code' => 'BSE',
+            'department_id' => $department->id,
+        ]);
+        Major::create(['course_id' => $course->id, 'name' => 'English']);
+        Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->get(route('super-admin.academic-terms.index'))
+            ->assertSee('Bachelor of Secondary Education — English')
+            ->assertSee('Bachelor of Secondary Education — Mathematics')
+            ->assertSee('End Major')
+            ->assertDontSee('End Program');
+    }
+
+    public function test_only_active_program_with_no_majors_uses_end_college_term_action(): void
+    {
+        $department = Department::create(['name' => 'Teachers Education', 'code' => 'TE']);
+        $course = Course::create([
+            'name' => 'Bachelor of Technology and Livelihood Education',
+            'code' => 'BTLE',
+            'department_id' => $department->id,
+        ]);
+        $term = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->get(route('super-admin.academic-terms.index'))
+            ->assertSee('Bachelor of Technology and Livelihood Education')
+            ->assertSee('End College Term')
+            ->assertDontSee('End Program')
+            ->assertDontSee('End Major');
+    }
+
+    public function test_active_program_without_majors_can_end_independently_when_another_program_is_active(): void
+    {
+        $department = Department::create(['name' => 'Teachers Education', 'code' => 'TE']);
+        $course = Course::create([
+            'name' => 'Bachelor of Technology and Livelihood Education',
+            'code' => 'BTLE',
+            'department_id' => $department->id,
+        ]);
+        $otherCourse = Course::create([
+            'name' => 'Bachelor of Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $term = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $term->courses()->attach($otherCourse->id);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->get(route('super-admin.academic-terms.index'))
+            ->assertSee('End Program');
+    }
+
     public function test_term_creation_requires_selected_majors_to_belong_to_each_selected_program(): void
     {
         $this->travelTo('2026-12-09 12:00:00');
@@ -257,9 +678,6 @@ class AcademicTermManagementTest extends TestCase
                 '2026-2027',
                 '2027-2028',
                 '2028-2029',
-            ])
-            ->assertViewHas('configuredAcademicYearsByDepartment', fn ($years): bool => $years->get($department->id) === [
-                '2026-2027',
             ]);
     }
 
@@ -573,7 +991,7 @@ class AcademicTermManagementTest extends TestCase
         $this->assertModelExists($term);
     }
 
-    public function test_super_admin_can_reopen_latest_archived_term_and_restore_only_its_modules(): void
+    public function test_super_admin_can_reopen_latest_archived_term_and_restore_only_its_learning_content(): void
     {
         $this->travelTo('2026-12-07 12:00:00');
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
@@ -638,6 +1056,29 @@ class AcademicTermManagementTest extends TestCase
             'is_folder' => true,
             'name' => 'Unassigned legacy question folder',
         ]);
+        $folderQuestion = $this->createQuestionBankItem(
+            $course,
+            $superAdmin,
+            $folder,
+            'Current term question?',
+        );
+        $manuallyArchivedQuestion = $this->createQuestionBankItem(
+            $course,
+            $superAdmin,
+            $manuallyArchivedFolder,
+            'Manually archived question?',
+            null,
+            [
+                'archived_at' => $manuallyArchivedFolderAt,
+                'archived_by' => $superAdmin->id,
+            ],
+        );
+        $legacyQuestion = $this->createQuestionBankItem(
+            $course,
+            $superAdmin,
+            $legacyFolder,
+            'Legacy question?',
+        );
         $subtopic = Subtopic::create([
             'module_id' => $module->id,
             'academic_term_id' => $term->id,
@@ -672,11 +1113,21 @@ class AcademicTermManagementTest extends TestCase
             $folder->fresh()->archived_at->toDateTimeString(),
         );
         $this->assertSame('academic_term', $folder->fresh()->archive_source);
+        $this->assertSame('academic_term', $folderQuestion->fresh()->archive_source);
+        $this->assertNotNull($folderQuestion->fresh()->archived_at);
         $this->assertSame(
             $manuallyArchivedFolderAt->toDateTimeString(),
             $manuallyArchivedFolder->fresh()->archived_at->toDateTimeString(),
         );
-        $this->assertNull($legacyFolder->fresh()->archived_at);
+        $this->assertSame('academic_term', $legacyFolder->fresh()->archive_source);
+        $this->assertSame($term->id, $legacyFolder->fresh()->academic_term_id);
+        $this->assertSame('academic_term', $legacyQuestion->fresh()->archive_source);
+        $this->assertNotNull($legacyQuestion->fresh()->archived_at);
+        $this->assertNull($manuallyArchivedQuestion->fresh()->archive_source);
+        $this->assertSame(
+            $manuallyArchivedFolderAt->toDateTimeString(),
+            $manuallyArchivedQuestion->fresh()->archived_at->toDateTimeString(),
+        );
 
         $endedAt = $session->fresh()->ended_at;
         $this->get(route('super-admin.academic-terms.index'))
@@ -691,6 +1142,8 @@ class AcademicTermManagementTest extends TestCase
         $this->assertNull($module->fresh()->archived_at);
         $this->assertNull($folder->fresh()->archived_at);
         $this->assertNull($folder->fresh()->archive_source);
+        $this->assertNull($folderQuestion->fresh()->archived_at);
+        $this->assertNull($folderQuestion->fresh()->archive_source);
         $this->assertSame(
             $manuallyArchivedAt->toDateTimeString(),
             $manuallyArchivedModule->fresh()->archived_at->toDateTimeString(),
@@ -701,6 +1154,13 @@ class AcademicTermManagementTest extends TestCase
         );
         $this->assertSame('manual', $manuallyArchivedFolder->fresh()->archive_source);
         $this->assertNull($legacyFolder->fresh()->archived_at);
+        $this->assertSame($term->id, $legacyFolder->fresh()->academic_term_id);
+        $this->assertNull($legacyQuestion->fresh()->archived_at);
+        $this->assertNull($legacyQuestion->fresh()->archive_source);
+        $this->assertSame(
+            $manuallyArchivedFolderAt->toDateTimeString(),
+            $manuallyArchivedQuestion->fresh()->archived_at->toDateTimeString(),
+        );
         $this->assertSame($endedAt->toDateTimeString(), $session->fresh()->ended_at->toDateTimeString());
         $this->assertSame('term_archived', $session->fresh()->pause_reason);
         $this->assertSame(StudentEnrollment::STATUS_ACTIVE, $enrollment->fresh()->status);
@@ -905,6 +1365,624 @@ class AcademicTermManagementTest extends TestCase
             ->assertDontSee(route('super-admin.academic-terms.activate', $draftTerm));
     }
 
+    public function test_super_admin_can_end_one_major_without_affecting_sibling_majors(): void
+    {
+        config(['session.driver' => 'database']);
+
+        $department = Department::create(['name' => 'Teachers Education', 'code' => 'TE']);
+        $course = Course::create([
+            'name' => 'Bachelor of Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $term = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $mathStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+        ]);
+        $englishStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+        ]);
+        $mathEnrollment = StudentEnrollment::create([
+            'user_id' => $mathStudent->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+            'academic_term_id' => $term->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+            'enrolled_at' => now(),
+        ]);
+        $englishEnrollment = StudentEnrollment::create([
+            'user_id' => $englishStudent->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'academic_term_id' => $term->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+            'enrolled_at' => now(),
+        ]);
+        $mathModule = Module::create([
+            'title' => 'Mathematics Module',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+            'academic_term_id' => $term->id,
+        ]);
+        $englishModule = Module::create([
+            'title' => 'English Module',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'academic_term_id' => $term->id,
+        ]);
+        $sharedModule = Module::create([
+            'title' => 'Shared Module',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $term->id,
+        ]);
+        $mathSubtopic = Subtopic::create([
+            'module_id' => $mathModule->id,
+            'academic_term_id' => $term->id,
+            'title' => 'Mathematics Study',
+        ]);
+        $englishSubtopic = Subtopic::create([
+            'module_id' => $englishModule->id,
+            'academic_term_id' => $term->id,
+            'title' => 'English Study',
+        ]);
+        $mathStudySession = StudySession::create([
+            'user_id' => $mathStudent->id,
+            'module_id' => $mathModule->id,
+            'subtopic_id' => $mathSubtopic->id,
+            'academic_term_id' => $term->id,
+            'student_enrollment_id' => $mathEnrollment->id,
+            'activity_date' => now()->toDateString(),
+            'active_seconds' => 60,
+            'started_at' => now()->subMinute(),
+            'last_heartbeat_at' => now(),
+        ]);
+        $englishStudySession = StudySession::create([
+            'user_id' => $englishStudent->id,
+            'module_id' => $englishModule->id,
+            'subtopic_id' => $englishSubtopic->id,
+            'academic_term_id' => $term->id,
+            'student_enrollment_id' => $englishEnrollment->id,
+            'activity_date' => now()->toDateString(),
+            'active_seconds' => 60,
+            'started_at' => now()->subMinute(),
+            'last_heartbeat_at' => now(),
+        ]);
+        DB::table('sessions')->insert([
+            [
+                'id' => 'ended-major-session',
+                'user_id' => $mathStudent->id,
+                'ip_address' => '127.0.0.1',
+                'user_agent' => 'test',
+                'payload' => '',
+                'last_activity' => now()->timestamp,
+            ],
+            [
+                'id' => 'active-other-major-session',
+                'user_id' => $englishStudent->id,
+                'ip_address' => '127.0.0.1',
+                'user_agent' => 'test',
+                'payload' => '',
+                'last_activity' => now()->timestamp,
+            ],
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+        $mathFolder = $this->createQuestionBankFolder(
+            $course,
+            $superAdmin,
+            'Mathematics questions',
+            $term,
+            $mathematics->id,
+        );
+        $englishFolder = $this->createQuestionBankFolder(
+            $course,
+            $superAdmin,
+            'English questions',
+            $term,
+            $english->id,
+        );
+        $sharedFolder = $this->createQuestionBankFolder($course, $superAdmin, 'Shared questions', $term);
+        $mathQuestion = $this->createQuestionBankItem(
+            $course,
+            $superAdmin,
+            $mathFolder,
+            'Mathematics question?',
+        );
+        $englishQuestion = $this->createQuestionBankItem(
+            $course,
+            $superAdmin,
+            $englishFolder,
+            'English question?',
+        );
+        $sharedQuestion = $this->createQuestionBankItem(
+            $course,
+            $superAdmin,
+            $sharedFolder,
+            'Shared question?',
+        );
+        $unfiledMathQuestion = $this->createQuestionBankItem(
+            $course,
+            $superAdmin,
+            null,
+            'Unfiled Mathematics question?',
+            $mathematics->id,
+        );
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.academic-terms.majors.end', [
+                'academicTerm' => $term,
+                'course' => $course,
+                'major' => $mathematics,
+            ]))
+            ->assertRedirect(route('super-admin.academic-terms.index'))
+            ->assertSessionHas(
+                'success',
+                'Bachelor of Secondary Education — Mathematics ended for this academic term.',
+            );
+
+        $this->assertSame(AcademicTerm::STATUS_ACTIVE, $term->fresh()->status);
+        $this->assertSame([$course->id], $term->fresh()->activeCourses->modelKeys());
+        $this->assertTrue($term->fresh()->offersMajorForCourse($course->id, $english->id));
+        $this->assertFalse($term->fresh()->offersMajorForCourse($course->id, $mathematics->id));
+        $this->assertSame(StudentEnrollment::STATUS_COMPLETED, $mathEnrollment->fresh()->status);
+        $this->assertSame(StudentEnrollment::STATUS_ACTIVE, $englishEnrollment->fresh()->status);
+        $this->assertNotNull($mathModule->fresh()->archived_at);
+        $this->assertNull($englishModule->fresh()->archived_at);
+        $this->assertNull($sharedModule->fresh()->archived_at);
+        $this->assertSame('major', $mathFolder->fresh()->archive_source);
+        $this->assertNotNull($mathFolder->fresh()->archived_at);
+        $this->assertSame('major', $mathQuestion->fresh()->archive_source);
+        $this->assertNotNull($mathQuestion->fresh()->archived_at);
+        $this->assertSame('major', $unfiledMathQuestion->fresh()->archive_source);
+        $this->assertNotNull($unfiledMathQuestion->fresh()->archived_at);
+        $this->assertNull($englishFolder->fresh()->archived_at);
+        $this->assertNull($englishQuestion->fresh()->archived_at);
+        $this->assertNull($sharedFolder->fresh()->archived_at);
+        $this->assertNull($sharedQuestion->fresh()->archived_at);
+        $this->assertSame('major_ended', $mathStudySession->fresh()->pause_reason);
+        $this->assertNull($englishStudySession->fresh()->ended_at);
+        $this->assertDatabaseMissing('sessions', ['id' => 'ended-major-session']);
+        $this->assertDatabaseHas('sessions', ['id' => 'active-other-major-session']);
+        $this->assertFalse(Module::forStudent($mathStudent)->exists());
+        $this->assertTrue(Module::forStudent($englishStudent)->exists());
+        $this->getJson('/api/courses/'.$course->id.'/majors')
+            ->assertJsonCount(1)
+            ->assertJsonFragment(['id' => $english->id, 'name' => 'English'])
+            ->assertJsonMissing(['id' => $mathematics->id, 'name' => 'Mathematics']);
+        $this->get(route('super-admin.academic-terms.index'))
+            ->assertSee('Bachelor of Secondary Education — English')
+            ->assertSee('Bachelor of Secondary Education — Mathematics')
+            ->assertSee('End Major')
+            ->assertSee('Reactivate Major')
+            ->assertDontSee('End Program');
+    }
+
+    public function test_super_admin_can_reactivate_one_ended_major_without_changing_sibling_majors(): void
+    {
+        $this->travelTo('2026-12-17 10:00:00');
+        $department = Department::create(['name' => 'Teachers Education', 'code' => 'TE']);
+        $course = Course::create([
+            'name' => 'Bachelor of Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $term = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $term->courses()->updateExistingPivot($course->id, ['majors_restricted' => true]);
+        $endedAt = now()->subDay();
+        DB::table('academic_term_course_majors')->insert([
+            [
+                'academic_term_id' => $term->id,
+                'course_id' => $course->id,
+                'major_id' => $english->id,
+                'ended_at' => null,
+                'ended_by' => null,
+                'created_at' => $endedAt,
+                'updated_at' => $endedAt,
+            ],
+            [
+                'academic_term_id' => $term->id,
+                'course_id' => $course->id,
+                'major_id' => $mathematics->id,
+                'ended_at' => $endedAt,
+                'ended_by' => User::factory()->create(['role' => 'super-admin'])->id,
+                'created_at' => $endedAt,
+                'updated_at' => $endedAt,
+            ],
+        ]);
+        $mathStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+        ]);
+        $newMathStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+        ]);
+        $englishStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+        ]);
+        $mathEnrollment = StudentEnrollment::create([
+            'user_id' => $mathStudent->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+            'academic_term_id' => $term->id,
+            'status' => StudentEnrollment::STATUS_COMPLETED,
+            'enrolled_at' => $endedAt->copy()->subDays(10),
+            'ended_at' => $endedAt,
+        ]);
+        $englishEnrollment = StudentEnrollment::create([
+            'user_id' => $englishStudent->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'academic_term_id' => $term->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+            'enrolled_at' => now()->subDays(10),
+        ]);
+        $mathModule = Module::create([
+            'title' => 'Mathematics Module',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+            'academic_term_id' => $term->id,
+            'archived_at' => $endedAt,
+        ]);
+        $englishModule = Module::create([
+            'title' => 'English Module',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'academic_term_id' => $term->id,
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+        $mathFolder = $this->createQuestionBankFolder(
+            $course,
+            $superAdmin,
+            'Mathematics questions',
+            $term,
+            $mathematics->id,
+        );
+        $mathFolder->update([
+            'archived_at' => $endedAt,
+            'archived_by' => $superAdmin->id,
+            'archive_source' => 'major',
+        ]);
+        $mathQuestion = $this->createQuestionBankItem(
+            $course,
+            $superAdmin,
+            $mathFolder,
+            'Mathematics question?',
+            null,
+            [
+                'archived_at' => $endedAt,
+                'archived_by' => $superAdmin->id,
+                'archive_source' => 'major',
+            ],
+        );
+        $englishFolder = $this->createQuestionBankFolder(
+            $course,
+            $superAdmin,
+            'English questions',
+            $term,
+            $english->id,
+        );
+        $englishFolder->update([
+            'archived_at' => $endedAt,
+            'archived_by' => $superAdmin->id,
+            'archive_source' => 'major',
+        ]);
+        $englishQuestion = $this->createQuestionBankItem(
+            $course,
+            $superAdmin,
+            $englishFolder,
+            'English question?',
+            null,
+            [
+                'archived_at' => $endedAt,
+                'archived_by' => $superAdmin->id,
+                'archive_source' => 'major',
+            ],
+        );
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.academic-terms.majors.activate', [
+                'academicTerm' => $term,
+                'course' => $course,
+                'major' => $mathematics,
+            ]))
+            ->assertRedirect(route('super-admin.academic-terms.index'))
+            ->assertSessionHas(
+                'success',
+                'Bachelor of Secondary Education — Mathematics activated for this academic term.',
+            );
+
+        $this->assertDatabaseHas('academic_term_course_majors', [
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+            'ended_at' => null,
+            'ended_by' => null,
+        ]);
+        $this->assertTrue($term->fresh()->offersMajorForCourse($course->id, $mathematics->id));
+        $this->assertSame(StudentEnrollment::STATUS_ACTIVE, $mathEnrollment->fresh()->status);
+        $this->assertNull($mathEnrollment->fresh()->ended_at);
+        $this->assertDatabaseHas('student_enrollments', [
+            'user_id' => $newMathStudent->id,
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+        ]);
+        $this->assertSame(StudentEnrollment::STATUS_ACTIVE, $englishEnrollment->fresh()->status);
+        $this->assertNull($mathModule->fresh()->archived_at);
+        $this->assertNull($englishModule->fresh()->archived_at);
+        $this->assertNull($mathFolder->fresh()->archived_at);
+        $this->assertNull($mathFolder->fresh()->archive_source);
+        $this->assertNull($mathQuestion->fresh()->archived_at);
+        $this->assertNull($mathQuestion->fresh()->archive_source);
+        $this->assertNotNull($englishFolder->fresh()->archived_at);
+        $this->assertSame('major', $englishFolder->fresh()->archive_source);
+        $this->assertNotNull($englishQuestion->fresh()->archived_at);
+        $this->assertSame('major', $englishQuestion->fresh()->archive_source);
+    }
+
+    public function test_reactivating_a_major_from_an_ended_program_restores_only_its_content_and_shared_content(): void
+    {
+        $department = Department::create(['name' => 'Teachers Education', 'code' => 'TE']);
+        $course = Course::create([
+            'name' => 'Bachelor of Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $term = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+        $programEndedAt = now()->subDay();
+        $majorEndedAt = now()->subDays(2);
+        $term->courses()->updateExistingPivot($course->id, [
+            'ended_at' => $programEndedAt,
+            'ended_by' => $superAdmin->id,
+        ]);
+        DB::table('academic_term_course_majors')->insert([
+            [
+                'academic_term_id' => $term->id,
+                'course_id' => $course->id,
+                'major_id' => $mathematics->id,
+                'ended_at' => $majorEndedAt,
+                'ended_by' => $superAdmin->id,
+                'created_at' => $majorEndedAt,
+                'updated_at' => $majorEndedAt,
+            ],
+            [
+                'academic_term_id' => $term->id,
+                'course_id' => $course->id,
+                'major_id' => $english->id,
+                'ended_at' => $programEndedAt,
+                'ended_by' => $superAdmin->id,
+                'created_at' => $programEndedAt,
+                'updated_at' => $programEndedAt,
+            ],
+        ]);
+
+        $mathFolder = $this->createQuestionBankFolder(
+            $course,
+            $superAdmin,
+            'Mathematics questions',
+            $term,
+            $mathematics->id,
+        );
+        $mathFolder->update([
+            'archived_at' => $majorEndedAt,
+            'archived_by' => $superAdmin->id,
+            'archive_source' => 'major',
+        ]);
+        $mathQuestion = $this->createQuestionBankItem(
+            $course,
+            $superAdmin,
+            $mathFolder,
+            'Mathematics question?',
+            null,
+            [
+                'archived_at' => $majorEndedAt,
+                'archived_by' => $superAdmin->id,
+                'archive_source' => 'major',
+            ],
+        );
+        $sharedFolder = $this->createQuestionBankFolder($course, $superAdmin, 'Shared questions', $term);
+        $sharedFolder->update([
+            'archived_at' => $programEndedAt,
+            'archived_by' => $superAdmin->id,
+            'archive_source' => 'program',
+        ]);
+        $sharedQuestion = $this->createQuestionBankItem(
+            $course,
+            $superAdmin,
+            $sharedFolder,
+            'Shared question?',
+            null,
+            [
+                'archived_at' => $programEndedAt,
+                'archived_by' => $superAdmin->id,
+                'archive_source' => 'program',
+            ],
+        );
+        $englishFolder = $this->createQuestionBankFolder(
+            $course,
+            $superAdmin,
+            'English questions',
+            $term,
+            $english->id,
+        );
+        $englishFolder->update([
+            'archived_at' => $programEndedAt,
+            'archived_by' => $superAdmin->id,
+            'archive_source' => 'program',
+        ]);
+        $englishQuestion = $this->createQuestionBankItem(
+            $course,
+            $superAdmin,
+            $englishFolder,
+            'English question?',
+            null,
+            [
+                'archived_at' => $programEndedAt,
+                'archived_by' => $superAdmin->id,
+                'archive_source' => 'program',
+            ],
+        );
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.academic-terms.majors.activate', [
+                'academicTerm' => $term,
+                'course' => $course,
+                'major' => $mathematics,
+            ]))
+            ->assertRedirect(route('super-admin.academic-terms.index'));
+
+        $this->assertNull($mathFolder->fresh()->archived_at);
+        $this->assertNull($mathQuestion->fresh()->archived_at);
+        $this->assertNull($sharedFolder->fresh()->archived_at);
+        $this->assertNull($sharedQuestion->fresh()->archived_at);
+        $this->assertNotNull($englishFolder->fresh()->archived_at);
+        $this->assertSame('program', $englishFolder->fresh()->archive_source);
+        $this->assertNotNull($englishQuestion->fresh()->archived_at);
+        $this->assertSame('program', $englishQuestion->fresh()->archive_source);
+    }
+
+    public function test_super_admin_can_activate_a_major_not_previously_offered_in_a_restricted_program(): void
+    {
+        $department = Department::create(['name' => 'Teachers Education', 'code' => 'TE']);
+        $course = Course::create([
+            'name' => 'Bachelor of Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $term = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $term->courses()->updateExistingPivot($course->id, ['majors_restricted' => true]);
+        DB::table('academic_term_course_majors')->insert([
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $mathStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.academic-terms.majors.activate', [
+                'academicTerm' => $term,
+                'course' => $course,
+                'major' => $mathematics,
+            ]))
+            ->assertRedirect(route('super-admin.academic-terms.index'));
+
+        $this->assertTrue($term->fresh()->offersMajorForCourse($course->id, $english->id));
+        $this->assertTrue($term->fresh()->offersMajorForCourse($course->id, $mathematics->id));
+        $this->assertDatabaseHas('student_enrollments', [
+            'user_id' => $mathStudent->id,
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+        ]);
+    }
+
+    public function test_non_super_admin_cannot_end_a_major(): void
+    {
+        $department = Department::create(['name' => 'Teachers Education', 'code' => 'TE']);
+        $course = Course::create([
+            'name' => 'Bachelor of Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $major = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $term = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $admin = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+
+        $this->actingAs($admin)
+            ->post(route('super-admin.academic-terms.majors.end', [
+                'academicTerm' => $term,
+                'course' => $course,
+                'major' => $major,
+            ]))
+            ->assertRedirect(route('admin.dashboard'));
+
+        $this->assertTrue($term->fresh()->offersMajorForCourse($course->id, $major->id));
+        $this->assertDatabaseMissing('academic_term_course_majors', [
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $major->id,
+        ]);
+    }
+
+    public function test_super_admin_cannot_end_a_major_from_another_program(): void
+    {
+        $department = Department::create(['name' => 'Teachers Education', 'code' => 'TE']);
+        $course = Course::create([
+            'name' => 'Bachelor of Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $otherCourse = Course::create([
+            'name' => 'Bachelor of Elementary Education',
+            'code' => 'BEED',
+            'department_id' => $department->id,
+        ]);
+        $otherMajor = Major::create(['course_id' => $otherCourse->id, 'name' => 'General Education']);
+        $term = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.academic-terms.majors.end', [
+                'academicTerm' => $term,
+                'course' => $course,
+                'major' => $otherMajor,
+            ]))
+            ->assertNotFound();
+
+        $this->assertDatabaseMissing('academic_term_course_majors', [
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+            'major_id' => $otherMajor->id,
+        ]);
+    }
+
     public function test_super_admin_can_end_one_program_without_ending_the_college_term_or_other_programs(): void
     {
         config(['session.driver' => 'database']);
@@ -1013,6 +2091,20 @@ class AcademicTermManagementTest extends TestCase
             ],
         ]);
         $superAdmin = User::factory()->create(['role' => 'super-admin']);
+        $endedFolder = $this->createQuestionBankFolder($endedCourse, $superAdmin, 'Ended program questions', $term);
+        $activeFolder = $this->createQuestionBankFolder($activeCourse, $superAdmin, 'Active program questions', $term);
+        $endedQuestion = $this->createQuestionBankItem(
+            $endedCourse,
+            $superAdmin,
+            $endedFolder,
+            'Ended program question?',
+        );
+        $activeQuestion = $this->createQuestionBankItem(
+            $activeCourse,
+            $superAdmin,
+            $activeFolder,
+            'Active program question?',
+        );
 
         $this->actingAs($superAdmin)
             ->post(route('super-admin.academic-terms.programs.end', [
@@ -1033,6 +2125,12 @@ class AcademicTermManagementTest extends TestCase
         $this->assertSame(StudentEnrollment::STATUS_ACTIVE, $activeEnrollment->fresh()->status);
         $this->assertNotNull($endedModule->fresh()->archived_at);
         $this->assertNull($activeModule->fresh()->archived_at);
+        $this->assertSame('program', $endedFolder->fresh()->archive_source);
+        $this->assertNotNull($endedFolder->fresh()->archived_at);
+        $this->assertSame('program', $endedQuestion->fresh()->archive_source);
+        $this->assertNotNull($endedQuestion->fresh()->archived_at);
+        $this->assertNull($activeFolder->fresh()->archived_at);
+        $this->assertNull($activeQuestion->fresh()->archived_at);
         $this->assertSame('program_ended', $endedStudySession->fresh()->pause_reason);
         $this->assertNull($activeStudySession->fresh()->ended_at);
         $this->assertDatabaseMissing('sessions', ['id' => 'ended-program-session']);
@@ -1044,7 +2142,281 @@ class AcademicTermManagementTest extends TestCase
             ->assertJsonFragment(['id' => $activeCourse->id]);
         $this->get(route('super-admin.academic-terms.index'))
             ->assertSee('Ended')
-            ->assertSee('Active in this term');
+            ->assertDontSee('Active in this term');
+    }
+
+    public function test_super_admin_can_reactivate_an_ended_program_in_the_same_active_term(): void
+    {
+        $this->travelTo('2026-12-17 10:00:00');
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $endedCourse = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $activeCourse = Course::create([
+            'name' => 'Information Systems',
+            'code' => 'IS',
+            'department_id' => $department->id,
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+        $term = $this->createTerm($department, $endedCourse, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $term->courses()->attach($activeCourse->id);
+        $endedAt = now()->subDay();
+        $term->courses()->updateExistingPivot($endedCourse->id, [
+            'ended_at' => $endedAt,
+            'ended_by' => $superAdmin->id,
+        ]);
+
+        $endedStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $endedCourse->id,
+        ]);
+        $newlyApprovedStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $endedCourse->id,
+        ]);
+        $ineligibleStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'pending',
+            'department_id' => $department->id,
+            'course_id' => $endedCourse->id,
+        ]);
+        $activeStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $activeCourse->id,
+        ]);
+        $newlyApprovedActiveCourseStudent = User::factory()->create([
+            'role' => 'student',
+            'status' => 'approved',
+            'department_id' => $department->id,
+            'course_id' => $activeCourse->id,
+        ]);
+        $endedEnrollment = StudentEnrollment::create([
+            'user_id' => $endedStudent->id,
+            'department_id' => $department->id,
+            'course_id' => $endedCourse->id,
+            'academic_term_id' => $term->id,
+            'status' => StudentEnrollment::STATUS_COMPLETED,
+            'enrolled_at' => now()->subDays(10),
+            'ended_at' => $endedAt,
+        ]);
+        $ineligibleEnrollment = StudentEnrollment::create([
+            'user_id' => $ineligibleStudent->id,
+            'department_id' => $department->id,
+            'course_id' => $endedCourse->id,
+            'academic_term_id' => $term->id,
+            'status' => StudentEnrollment::STATUS_COMPLETED,
+            'enrolled_at' => now()->subDays(10),
+            'ended_at' => $endedAt,
+        ]);
+        $activeEnrollment = StudentEnrollment::create([
+            'user_id' => $activeStudent->id,
+            'department_id' => $department->id,
+            'course_id' => $activeCourse->id,
+            'academic_term_id' => $term->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+            'enrolled_at' => now()->subDays(10),
+        ]);
+        $restoredModule = Module::create([
+            'title' => 'Restored Program Module',
+            'department_id' => $department->id,
+            'course_id' => $endedCourse->id,
+            'academic_term_id' => $term->id,
+            'archived_at' => $endedAt,
+            'archived_by' => $superAdmin->id,
+        ]);
+        $restoredFolder = $this->createQuestionBankFolder(
+            $endedCourse,
+            $superAdmin,
+            'Restored program questions',
+            $term,
+        );
+        $restoredFolder->update([
+            'archived_at' => $endedAt,
+            'archived_by' => $superAdmin->id,
+            'archive_source' => 'program',
+        ]);
+        $restoredQuestion = $this->createQuestionBankItem(
+            $endedCourse,
+            $superAdmin,
+            $restoredFolder,
+            'Restored program question?',
+            null,
+            [
+                'archived_at' => $endedAt,
+                'archived_by' => $superAdmin->id,
+                'archive_source' => 'program',
+            ],
+        );
+        $manualQuestion = $this->createQuestionBankItem(
+            $endedCourse,
+            $superAdmin,
+            null,
+            'Previously archived standalone question?',
+            null,
+            [
+                'archived_at' => now()->subDays(2),
+                'archived_by' => $superAdmin->id,
+            ],
+        );
+        $manuallyArchivedModule = Module::create([
+            'title' => 'Previously Archived Module',
+            'department_id' => $department->id,
+            'course_id' => $endedCourse->id,
+            'academic_term_id' => $term->id,
+            'archived_at' => now()->subDays(2),
+            'archived_by' => $superAdmin->id,
+        ]);
+        $subtopic = Subtopic::create([
+            'module_id' => $restoredModule->id,
+            'academic_term_id' => $term->id,
+            'title' => 'Preserved Study Session Subtopic',
+        ]);
+        $studySession = StudySession::create([
+            'user_id' => $endedStudent->id,
+            'module_id' => $restoredModule->id,
+            'subtopic_id' => $subtopic->id,
+            'academic_term_id' => $term->id,
+            'student_enrollment_id' => $endedEnrollment->id,
+            'activity_date' => $endedAt->toDateString(),
+            'active_seconds' => 60,
+            'started_at' => $endedAt->copy()->subMinute(),
+            'last_heartbeat_at' => $endedAt,
+            'ended_at' => $endedAt,
+            'pause_reason' => 'program_ended',
+        ]);
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.academic-terms.programs.activate', [
+                'academicTerm' => $term,
+                'course' => $endedCourse,
+            ]))
+            ->assertRedirect(route('super-admin.academic-terms.index'))
+            ->assertSessionHas(
+                'success',
+                'Program activated for this academic term. Its student and learning history has been preserved.',
+            );
+
+        $this->assertSame(AcademicTerm::STATUS_ACTIVE, $term->fresh()->status);
+        $activeCourses = $term->fresh()->activeCourses;
+        $this->assertSame(2, $activeCourses->count());
+        $this->assertTrue($activeCourses->contains('id', $endedCourse->id));
+        $this->assertTrue($activeCourses->contains('id', $activeCourse->id));
+        $this->assertDatabaseHas('academic_term_courses', [
+            'academic_term_id' => $term->id,
+            'course_id' => $endedCourse->id,
+            'ended_at' => null,
+            'ended_by' => null,
+        ]);
+        $this->assertSame(StudentEnrollment::STATUS_ACTIVE, $endedEnrollment->fresh()->status);
+        $this->assertNull($endedEnrollment->fresh()->ended_at);
+        $this->assertSame(StudentEnrollment::STATUS_COMPLETED, $ineligibleEnrollment->fresh()->status);
+        $this->assertNotNull($ineligibleEnrollment->fresh()->ended_at);
+        $this->assertDatabaseHas('student_enrollments', [
+            'user_id' => $newlyApprovedStudent->id,
+            'academic_term_id' => $term->id,
+            'course_id' => $endedCourse->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+        ]);
+        $this->assertSame(StudentEnrollment::STATUS_ACTIVE, $activeEnrollment->fresh()->status);
+        $this->assertDatabaseMissing('student_enrollments', [
+            'user_id' => $newlyApprovedActiveCourseStudent->id,
+            'academic_term_id' => $term->id,
+        ]);
+        $this->assertNull($restoredModule->fresh()->archived_at);
+        $this->assertNull($restoredFolder->fresh()->archived_at);
+        $this->assertNull($restoredFolder->fresh()->archive_source);
+        $this->assertNull($restoredQuestion->fresh()->archived_at);
+        $this->assertNull($restoredQuestion->fresh()->archive_source);
+        $this->assertNull($manualQuestion->fresh()->archive_source);
+        $this->assertNotNull($manualQuestion->fresh()->archived_at);
+        $this->assertNotNull($manuallyArchivedModule->fresh()->archived_at);
+        $this->assertNotNull($studySession->fresh()->ended_at);
+        $this->assertSame('program_ended', $studySession->fresh()->pause_reason);
+        $this->get(route('super-admin.academic-terms.index'))
+            ->assertSee('End Program')
+            ->assertDontSee('Reactivate Program');
+    }
+
+    public function test_super_admin_cannot_reactivate_a_program_that_is_already_active(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $term = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.academic-terms.programs.activate', [
+                'academicTerm' => $term,
+                'course' => $course,
+            ]))
+            ->assertNotFound();
+
+        $this->assertSame(AcademicTerm::STATUS_ACTIVE, $term->fresh()->status);
+        $this->assertSame([$course->id], $term->fresh()->activeCourses->modelKeys());
+    }
+
+    public function test_super_admin_cannot_reactivate_a_program_in_an_archived_term(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $term = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ARCHIVED);
+        $term->courses()->updateExistingPivot($course->id, ['ended_at' => now()]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.academic-terms.programs.activate', [
+                'academicTerm' => $term,
+                'course' => $course,
+            ]))
+            ->assertNotFound();
+
+        $this->assertSame(AcademicTerm::STATUS_ARCHIVED, $term->fresh()->status);
+        $this->assertSame([], $term->fresh()->activeCourses->modelKeys());
+    }
+
+    public function test_non_super_admin_cannot_reactivate_an_ended_program(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $term = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $term->courses()->updateExistingPivot($course->id, ['ended_at' => now()]);
+        $admin = User::factory()->create(['role' => 'admin', 'department_id' => $department->id]);
+
+        $this->actingAs($admin)
+            ->post(route('super-admin.academic-terms.programs.activate', [
+                'academicTerm' => $term,
+                'course' => $course,
+            ]))
+            ->assertRedirect(route('admin.dashboard'));
+
+        $this->assertSame(AcademicTerm::STATUS_ACTIVE, $term->fresh()->status);
+        $this->assertSame([], $term->fresh()->activeCourses->modelKeys());
+        $this->assertNotNull(
+            DB::table('academic_term_courses')
+                ->where('academic_term_id', $term->id)
+                ->where('course_id', $course->id)
+                ->value('ended_at'),
+        );
     }
 
     public function test_only_the_most_recently_archived_term_can_be_reopened(): void
@@ -1163,7 +2535,7 @@ class AcademicTermManagementTest extends TestCase
         ]);
     }
 
-    public function test_faculty_can_manage_only_assigned_program_modules_and_must_archive_history(): void
+    public function test_faculty_can_delete_assigned_modules_with_assessment_and_study_history(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $assignedCourse = Course::create([
@@ -1198,6 +2570,22 @@ class AcademicTermManagementTest extends TestCase
             'course_id' => $assignedCourse->id,
             'subtopic_id' => $subtopic->id,
         ]);
+        $student = User::factory()->create(['role' => 'student']);
+        $result = Result::create([
+            'user_id' => $student->id,
+            'test_id' => $test->id,
+            'score' => 1,
+            'total_questions' => 1,
+        ]);
+        $studySession = StudySession::create([
+            'user_id' => $student->id,
+            'module_id' => $module->id,
+            'subtopic_id' => $subtopic->id,
+            'activity_date' => today(),
+            'active_seconds' => 60,
+            'started_at' => now(),
+            'last_heartbeat_at' => now(),
+        ]);
 
         $this->actingAs($faculty)
             ->get(route('admin.modules.index'))
@@ -1208,15 +2596,18 @@ class AcademicTermManagementTest extends TestCase
         $this->from(route('admin.modules.index'))
             ->delete(route('admin.modules.destroy', $module))
             ->assertRedirect(route('admin.modules.index'))
-            ->assertSessionHasErrors([
-                'module' => 'This module has assessment or study history and cannot be deleted. Its student records have been preserved.',
-            ]);
+            ->assertSessionHas('success', 'Module deleted successfully.');
         $this->assertModelExists($test);
-        $this->assertModelExists($module);
-
-        $this->post(route('admin.modules.archive', $module))
-            ->assertRedirect(route('admin.modules.index'));
-        $this->assertNotNull($module->fresh()->archived_at);
+        $this->assertModelExists($result);
+        $this->assertModelExists($studySession);
+        $this->assertModelMissing($module);
+        $this->assertModelMissing($subtopic);
+        $this->assertDatabaseHas('tests', ['id' => $test->id, 'subtopic_id' => null]);
+        $this->assertDatabaseHas('study_sessions', [
+            'id' => $studySession->id,
+            'module_id' => null,
+            'subtopic_id' => null,
+        ]);
     }
 
     public function test_super_admin_can_oversee_modules_but_cannot_archive_or_copy_them(): void
@@ -2143,5 +3534,45 @@ class AcademicTermManagementTest extends TestCase
         $term->courses()->attach($course->id);
 
         return $term;
+    }
+
+    private function createQuestionBankFolder(
+        Course $course,
+        User $creator,
+        string $name,
+        ?AcademicTerm $term = null,
+        ?int $majorId = null,
+    ): Topic {
+        return Topic::create([
+            'course_id' => $course->id,
+            'major_id' => $majorId,
+            'academic_term_id' => $term?->id,
+            'created_by' => $creator->id,
+            'is_folder' => true,
+            'name' => $name,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function createQuestionBankItem(
+        Course $course,
+        User $author,
+        ?Topic $topic,
+        string $question,
+        ?int $majorId = null,
+        array $attributes = [],
+    ): QuestionBankItem {
+        return QuestionBankItem::create(array_merge([
+            'course_id' => $course->id,
+            'major_id' => $majorId ?? $topic?->major_id,
+            'topic_id' => $topic?->id,
+            'author_id' => $author->id,
+            'question' => $question,
+            'options' => ['One', 'Two', 'Three', 'Four'],
+            'correct_answer' => 'One',
+            'topic' => $topic?->name,
+        ], $attributes));
     }
 }

@@ -428,7 +428,8 @@
             <div class="module-card-3d">
                 
                 @php($isActiveTermModule = $activeTerm && $module->academic_term_id === $activeTerm->id)
-                @php($canCopyToActiveTerm = $activeTerm && (! $isActiveTermModule || $module->archived_at !== null) && in_array($module->course_id, $copyAvailableCourseIds, true))
+                @php($canUseModuleInActiveTerm = $activeTerm && in_array($module->course_id, $copyAvailableCourseIds, true) && ($module->major_id === null || in_array((int) $module->major_id, $copyAvailableMajorIds, true)))
+                @php($showCopyToActiveTerm = ! $isActiveTermModule || $module->archived_at !== null)
                 @php($canRestoreModule = $module->archived_at !== null && $isActiveTermModule)
                 @php($canArchiveModule = $module->archived_at === null)
                 <div class="dropdown module-card-actions position-absolute top-0 end-0 p-3">
@@ -445,7 +446,7 @@
                         <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end module-card-menu shadow" id="moduleActionsMenu{{ $module->id }}" aria-labelledby="moduleActions{{ $module->id }}">
-                        @if($canCopyToActiveTerm)
+                        @if($showCopyToActiveTerm)
                             <li>
                                 <form
                                     action="{{ route('admin.modules.copy', $module) }}"
@@ -456,7 +457,14 @@
                                     data-confirm-button="Copy module"
                                 >
                                     @csrf
-                                    <button type="submit" class="dropdown-item">
+                                    <button
+                                        type="submit"
+                                        class="dropdown-item"
+                                        @disabled(! $canUseModuleInActiveTerm)
+                                        @unless($canUseModuleInActiveTerm)
+                                            title="The module’s program or major is not active in the current term."
+                                        @endunless
+                                    >
                                         <i class="bi bi-copy" aria-hidden="true"></i>
                                         Copy to active term
                                     </button>
@@ -480,7 +488,14 @@
                                     data-confirm-button="Restore module"
                                 >
                                     @csrf
-                                    <button type="submit" class="dropdown-item">
+                                    <button
+                                        type="submit"
+                                        class="dropdown-item"
+                                        @disabled(! $canUseModuleInActiveTerm)
+                                        @unless($canUseModuleInActiveTerm)
+                                            title="The module’s program or major is not active in the current term."
+                                        @endunless
+                                    >
                                         <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
                                         Restore module
                                     </button>
@@ -498,7 +513,7 @@
                                 </form>
                             </li>
                         @endif
-                        @if($canCopyToActiveTerm || $canRestoreModule || $canArchiveModule)
+                        @if($showCopyToActiveTerm || $canRestoreModule || $canArchiveModule)
                             <li><hr class="dropdown-divider"></li>
                         @endif
                         <li>
@@ -601,7 +616,7 @@
                     </div>
                     <h5 class="fw-bold text-slate-900 mb-2">Are you sure?</h5>
                     <p class="text-secondary small mb-0 px-2">
-                        This permanently removes <strong>{{ $module->title }}</strong> if it has no assessment or study history. Modules with existing history cannot be deleted.
+                        This permanently removes <strong>{{ $module->title }}</strong>. Assessment and study history will be preserved.
                     </p>
                 </div>
                 <div class="modal-footer bg-light border-top-0 px-4 pb-4 justify-content-center gap-2">
