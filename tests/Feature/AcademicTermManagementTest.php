@@ -1047,6 +1047,71 @@ class AcademicTermManagementTest extends TestCase
             ->assertSee('Active in this term');
     }
 
+    public function test_faculty_can_copy_an_archived_module_after_its_program_ends(): void
+    {
+        $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $course = Course::create([
+            'name' => 'Software Engineering',
+            'code' => 'SE',
+            'department_id' => $department->id,
+        ]);
+        $term = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+        $module = Module::create([
+            'title' => 'Software Foundations',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $term->id,
+        ]);
+        $subtopic = Subtopic::create([
+            'module_id' => $module->id,
+            'academic_term_id' => $term->id,
+            'title' => 'Data Structures',
+        ]);
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.academic-terms.programs.end', [
+                'academicTerm' => $term,
+                'course' => $course,
+            ]))
+            ->assertRedirect(route('super-admin.academic-terms.index'));
+
+        $archiveUrl = route('admin.modules.index', [
+            'archive' => 1,
+            'academic_term_id' => $term->id,
+            'course_id' => $course->id,
+        ]);
+        $this->actingAs($faculty)
+            ->get($archiveUrl)
+            ->assertOk()
+            ->assertSee('Copy Module')
+            ->assertSee(route('admin.modules.copy', $module), false);
+
+        $this->post(route('admin.modules.copy', $module))
+            ->assertRedirect(route('admin.modules.index', ['course_id' => $course->id]))
+            ->assertSessionHas(
+                'success',
+                'Module copied into the active academic term without its student history.',
+            );
+
+        $copiedModule = Module::query()
+            ->where('copied_from_module_id', $module->id)
+            ->sole();
+        $copiedSubtopic = Subtopic::query()
+            ->where('module_id', $copiedModule->id)
+            ->sole();
+
+        $this->assertSame($term->id, $copiedModule->academic_term_id);
+        $this->assertSame($subtopic->id, $copiedSubtopic->copied_from_subtopic_id);
+        $this->assertDatabaseMissing('tests', ['subtopic_id' => $copiedSubtopic->id]);
+        $this->assertDatabaseMissing('study_sessions', ['module_id' => $copiedModule->id]);
+    }
+
     public function test_only_the_most_recently_archived_term_can_be_reopened(): void
     {
         $this->travelTo('2026-12-07 12:00:00');
@@ -1293,7 +1358,7 @@ class AcademicTermManagementTest extends TestCase
             ->assertSee($archivedModule->title)
             ->assertSee($historicalModule->title)
             ->assertSee('More actions for Archived Networking')
-            ->assertSee('Copy to active term')
+            ->assertSee('Copy Module')
             ->assertSee('Edit module')
             ->assertDontSee('Restore module')
             ->assertDontSee('Current Networking')
@@ -1482,7 +1547,7 @@ class AcademicTermManagementTest extends TestCase
             ->assertSee($archivedModule->title)
             ->assertSee('Edit module')
             ->assertSee('Restore module')
-            ->assertSee('Copy to active term')
+            ->assertSee('Copy Module')
             ->assertSee('Delete module')
             ->assertSee(route('admin.modules.restore', $archivedModule))
             ->assertViewHas('moduleStatus', 'archived');

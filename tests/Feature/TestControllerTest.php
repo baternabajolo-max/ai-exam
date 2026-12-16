@@ -303,8 +303,10 @@ class TestControllerTest extends TestCase
             ->assertSee('id="modal-selected-question-count"', false)
             ->assertSee('id="modal-selected-question-breakdown"', false)
             ->assertSee('0 selected')
-            ->assertSee('All Topics')
-            ->assertDontSee('All Topics (3)')
+            ->assertSee('for="auto-pick-topic"', false)
+            ->assertSee('Question Bank')
+            ->assertSee('Choose Bank')
+            ->assertDontSee('All Topics')
             ->assertSee('Network security (2 items)')
             ->assertSee('Web protocols (1 item)')
             ->assertSee('Auto-Pick')
@@ -313,7 +315,7 @@ class TestControllerTest extends TestCase
             ->assertDontSee('Subject or topic')
             ->assertDontSee('name="topic"', false)
             ->assertDontSee('name="question_count"', false)
-            ->assertSee($faculty->name."'s bank", false)
+            ->assertSee(e($faculty->name)."'s bank", false)
             ->assertSee($faculty->name);
     }
 

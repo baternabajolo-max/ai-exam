@@ -671,9 +671,9 @@
                                 </div>
                                 <div class="row g-2 align-items-end exam-builder__quick-pick mb-3">
                                     <div class="col-12 col-md-4">
-                                        <label for="auto-pick-topic" class="form-label small fw-semibold mb-1">Topic</label>
+                                        <label for="auto-pick-topic" class="form-label small fw-semibold mb-1">Question Bank</label>
                                         <select id="auto-pick-topic" class="form-select">
-                                            <option value="">All Topics</option>
+                                            <option value="">Choose Bank</option>
                                             @foreach ($questionBankTopics as $topic)
                                                 <option value="{{ $topic['key'] }}">{{ $topic['name'] }} ({{ $topic['count'] }} {{ \Illuminate\Support\Str::plural('item', $topic['count']) }})</option>
                                             @endforeach

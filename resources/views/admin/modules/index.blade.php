@@ -428,7 +428,10 @@
             <div class="module-card-3d">
                 
                 @php($isActiveTermModule = $activeTerm && $module->academic_term_id === $activeTerm->id)
-                @php($canCopyToActiveTerm = $activeTerm && (! $isActiveTermModule || $module->archived_at !== null) && in_array($module->course_id, $copyAvailableCourseIds, true))
+                @php($canCopyToActiveTerm = $activeTerm && (! $isActiveTermModule || $module->archived_at !== null) && (
+                    in_array($module->course_id, $copyAvailableCourseIds, true)
+                    || ($isActiveTermModule && $module->archived_at !== null && in_array($module->course_id, $endedProgramCopyCourseIds, true))
+                ))
                 @php($canRestoreModule = $module->archived_at !== null && $isActiveTermModule)
                 @php($canArchiveModule = $module->archived_at === null)
                 <div class="dropdown module-card-actions position-absolute top-0 end-0 p-3">
@@ -458,7 +461,7 @@
                                     @csrf
                                     <button type="submit" class="dropdown-item">
                                         <i class="bi bi-copy" aria-hidden="true"></i>
-                                        Copy to active term
+                                        Copy Module
                                     </button>
                                 </form>
                             </li>

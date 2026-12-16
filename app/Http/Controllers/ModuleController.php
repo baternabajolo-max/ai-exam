@@ -536,6 +536,14 @@ class ModuleController extends Controller
                 ->pluck('courses.id')
                 ->map(static fn (int|string $courseId): int => (int) $courseId)
                 ->all();
+        $endedProgramCopyCourseIds = $activeTerm === null
+            ? []
+            : $activeTerm->courses()
+                ->wherePivotNotNull('ended_at')
+                ->whereIn('courses.id', $courses->modelKeys())
+                ->pluck('courses.id')
+                ->map(static fn (int|string $courseId): int => (int) $courseId)
+                ->all();
 
         $modules = Module::query()
             ->with([
@@ -601,6 +609,7 @@ class ModuleController extends Controller
             'archiveView',
             'moduleStatus',
             'copyAvailableCourseIds',
+            'endedProgramCopyCourseIds',
             'activeTerm',
             'termSetupExists',
         ));
@@ -856,10 +865,7 @@ class ModuleController extends Controller
             $module->academic_term_id === $activeTerm->id && $module->archived_at === null,
             404,
         );
-        abort_unless(
-            $activeTerm->activeCourses()->where('courses.id', $module->course_id)->exists(),
-            404,
-        );
+        abort_unless($this->canCopyModuleToTerm($module, $activeTerm), 404);
 
         $module->load('subtopics');
         $publicDisk = Storage::disk('public');
@@ -902,7 +908,7 @@ class ModuleController extends Controller
                     ->where('status', AcademicTerm::STATUS_ACTIVE)
                     ->lockForUpdate()
                     ->firstOrFail();
-                if (! $targetTerm->activeCourses()->where('courses.id', $module->course_id)->exists()) {
+                if (! $this->canCopyModuleToTerm($module, $targetTerm)) {
                     throw ValidationException::withMessages([
                         'academic_term' => 'The module’s program is no longer offered in the active academic term.',
                     ]);
@@ -947,6 +953,20 @@ class ModuleController extends Controller
 
         return redirect()->route('admin.modules.index', ['course_id' => $module->course_id])
             ->with('success', 'Module copied into the active academic term without its student history.');
+    }
+
+    private function canCopyModuleToTerm(Module $module, AcademicTerm $term): bool
+    {
+        if ($term->activeCourses()->where('courses.id', $module->course_id)->exists()) {
+            return true;
+        }
+
+        return $module->archived_at !== null
+            && (int) $module->academic_term_id === (int) $term->id
+            && $term->courses()
+                ->where('courses.id', $module->course_id)
+                ->wherePivotNotNull('ended_at')
+                ->exists();
     }
 
     /**
