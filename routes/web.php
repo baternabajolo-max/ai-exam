@@ -34,6 +34,24 @@ use App\Models\Department;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+
+Route::get('/storage/{path}', function (string $path) {
+    $normalizedPath = str_replace('\\', '/', rawurldecode($path));
+    $segments = explode('/', $normalizedPath);
+
+    abort_if(
+        $normalizedPath === ''
+            || str_contains($normalizedPath, "\0")
+            || in_array('.', $segments, true)
+            || in_array('..', $segments, true),
+        404,
+    );
+
+    abort_unless(Storage::disk('public')->exists($normalizedPath), 404);
+
+    return Storage::disk('public')->response($normalizedPath);
+})->where('path', '.+')->name('public-storage');
 
 Route::get('/api/departments/{department}/courses', function (Department $department) {
     $activeTerm = AcademicTerm::query()

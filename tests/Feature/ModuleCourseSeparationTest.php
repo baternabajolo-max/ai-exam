@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\ProcessMathPdfJob;
+use App\Models\AcademicTerm;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\Major;
@@ -890,6 +891,7 @@ class ModuleCourseSeparationTest extends TestCase
         $unfilteredResponse = $this->actingAs($superAdmin)
             ->get(route('super-admin.modules.index'))
             ->assertSee('Faculty Modules')
+            ->assertSee('Topics in program')
             ->assertSee('Software Foundations')
             ->assertSee('Teaching Methods')
             ->assertSee('id="module-college-filter"', false)
@@ -942,6 +944,141 @@ class ModuleCourseSeparationTest extends TestCase
             ->assertSee('data-activity-stage="topics"', false)
             ->assertSee('id="moduleMonthlyActivityChart"', false)
             ->assertSee('topicId === \'all\'', false);
+    }
+
+    public function test_super_admin_can_filter_archived_modules_by_college_program_and_academic_year(): void
+    {
+        $computing = Department::create(['name' => 'Computing', 'code' => 'COMP']);
+        $education = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $software = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $computing->id]);
+        $informationSystems = Course::create(['name' => 'Information Systems', 'code' => 'IS', 'department_id' => $computing->id]);
+        $teaching = Course::create(['name' => 'Teaching', 'code' => 'TEACH', 'department_id' => $education->id]);
+        $oldTerm = AcademicTerm::create([
+            'department_id' => $computing->id,
+            'academic_year' => '2024-2025',
+            'status' => AcademicTerm::STATUS_ARCHIVED,
+        ]);
+        $currentTerm = AcademicTerm::create([
+            'department_id' => $computing->id,
+            'academic_year' => '2025-2026',
+            'status' => AcademicTerm::STATUS_ACTIVE,
+        ]);
+        $educationTerm = AcademicTerm::create([
+            'department_id' => $education->id,
+            'academic_year' => '2024-2025',
+            'status' => AcademicTerm::STATUS_ARCHIVED,
+        ]);
+        $oldTerm->courses()->attach([$software->id, $informationSystems->id]);
+        $currentTerm->courses()->attach($software->id);
+        $educationTerm->courses()->attach($teaching->id);
+        $archivedOldModule = Module::create([
+            'title' => 'Archived Software Foundations',
+            'department_id' => $computing->id,
+            'course_id' => $software->id,
+            'academic_term_id' => $oldTerm->id,
+            'archived_at' => now(),
+        ]);
+        Module::create([
+            'title' => 'Archived Current Software',
+            'department_id' => $computing->id,
+            'course_id' => $software->id,
+            'academic_term_id' => $currentTerm->id,
+            'archived_at' => now(),
+        ]);
+        Module::create([
+            'title' => 'Archived Information Systems',
+            'department_id' => $computing->id,
+            'course_id' => $informationSystems->id,
+            'academic_term_id' => $oldTerm->id,
+            'archived_at' => now(),
+        ]);
+        Module::create([
+            'title' => 'Archived Teaching Methods',
+            'department_id' => $education->id,
+            'course_id' => $teaching->id,
+            'academic_term_id' => $educationTerm->id,
+            'archived_at' => now(),
+        ]);
+        Module::create([
+            'title' => 'Archived Legacy Module',
+            'department_id' => $computing->id,
+            'course_id' => $software->id,
+            'archived_at' => now(),
+        ]);
+        Module::create([
+            'title' => 'Current Software Foundations',
+            'department_id' => $computing->id,
+            'course_id' => $software->id,
+            'academic_term_id' => $currentTerm->id,
+        ]);
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+
+        $this->actingAs($superAdmin)
+            ->get(route('super-admin.modules.index'))
+            ->assertSee('View archived modules')
+            ->assertSee('Current Software Foundations')
+            ->assertDontSee('Archived Software Foundations')
+            ->assertDontSee('Review history');
+
+        $archiveResponse = $this->get(route('super-admin.modules.index', ['archive' => 1]))
+            ->assertSee('Archived Modules')
+            ->assertSee('module-review-card--archived', false)
+            ->assertSee('module-review-card__archive-status', false)
+            ->assertSee('2024-2025')
+            ->assertSee('Review history')
+            ->assertDontSee('Topics in program')
+            ->assertDontSee('Need revision')
+            ->assertSee('data-bs-target="#archivedModuleFilterModal"', false)
+            ->assertSee('id="archivedModuleFilterModal"', false)
+            ->assertSee('id="archived-module-college-filter"', false)
+            ->assertSee('id="archived-module-program-filter"', false)
+            ->assertSee('id="archived-module-year-filter"', false)
+            ->assertSee('All academic years')
+            ->assertSee('Legacy / no academic year')
+            ->assertDontSee('Current Software Foundations')
+            ->assertViewHas('modules', fn ($modules): bool => $modules->count() === 5);
+        $this->assertSame(
+            1,
+            preg_match('/<select\b(?=[^>]*\bid="archived-module-program-filter")(?=[^>]*\bdisabled\b)[^>]*>/', $archiveResponse->getContent()),
+        );
+        $this->assertStringNotContainsString('badge rounded-pill text-bg-primary', $archiveResponse->getContent());
+
+        $filteredArchiveResponse = $this->get(route('super-admin.modules.index', [
+            'archive' => 1,
+            'department_id' => $computing->id,
+            'program_scope' => (string) $software->id,
+            'academic_year' => '2024-2025',
+        ]))
+            ->assertSee($archivedOldModule->title)
+            ->assertDontSee('Archived Current Software')
+            ->assertDontSee('Archived Information Systems')
+            ->assertDontSee('Archived Teaching Methods')
+            ->assertViewHas('modules', fn ($modules): bool => $modules->count() === 1);
+        preg_match(
+            '/<select\s+id="archived-module-program-filter"[\s\S]*?<\/select>/',
+            $filteredArchiveResponse->getContent(),
+            $programSelect,
+        );
+        $this->assertStringContainsString($software->name, $programSelect[0]);
+        $this->assertStringContainsString($informationSystems->name, $programSelect[0]);
+        $this->assertStringNotContainsString($teaching->name, $programSelect[0]);
+
+        $this->get(route('super-admin.modules.index', [
+            'archive' => 1,
+            'department_id' => $computing->id,
+            'program_scope' => (string) $software->id,
+            'academic_year' => 'legacy',
+        ]))
+            ->assertSee('Archived Legacy Module')
+            ->assertDontSee('Archived Software Foundations')
+            ->assertViewHas('modules', fn ($modules): bool => $modules->count() === 1);
+
+        $this->get(route('super-admin.modules.index', [
+            'archive' => 1,
+            'department_id' => $computing->id,
+            'program_scope' => (string) $software->id,
+            'academic_year' => '2030-2031',
+        ]))->assertNotFound();
     }
 
     public function test_super_admin_can_filter_modules_by_program_major_and_shared_content(): void

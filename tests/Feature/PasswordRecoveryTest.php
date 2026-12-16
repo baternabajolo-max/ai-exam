@@ -26,6 +26,7 @@ class PasswordRecoveryTest extends TestCase
         $this->get(route('password.request'))
             ->assertOk()
             ->assertSee('Email recovery link')
+            ->assertSee('student email')
             ->assertSee('Continue with Google')
             ->assertDontSeeText('Forgot staff password?');
 
@@ -62,23 +63,37 @@ class PasswordRecoveryTest extends TestCase
         Notification::assertSentTo($admin, ResetPassword::class);
     }
 
-    public function test_students_do_not_receive_staff_password_reset_links(): void
+    public function test_students_can_request_a_password_recovery_link(): void
     {
-        $student = User::factory()->create(['role' => 'student']);
-        Notification::fake();
+        $student = User::factory()->create([
+            'role' => 'student',
+            'email_verified_at' => null,
+            'email_verification_required' => true,
+        ]);
+        Notification::fake([ResetPassword::class]);
 
         $this->post(route('password.email'), ['email' => $student->email])
             ->assertRedirect()
             ->assertSessionHas('status');
 
-        Notification::assertNothingSent();
-    }
+        $token = null;
+        Notification::assertSentTo(
+            $student,
+            ResetPassword::class,
+            function (ResetPassword $notification) use ($student, &$token): bool {
+                $token = $notification->token;
 
-    public function test_student_cannot_use_a_password_reset_token(): void
-    {
-        $student = User::factory()->create(['role' => 'student']);
-        $token = Password::createToken($student);
+                return $notification->toMail($student)->actionUrl === route('password.reset', [
+                    'token' => $notification->token,
+                    'email' => $student->email,
+                ]);
+            },
+        );
         Http::preventStrayRequests();
+
+        $this->get(route('password.reset', ['token' => $token, 'email' => $student->email]))
+            ->assertOk()
+            ->assertSee('Set a new password');
 
         $this->from(route('password.reset', ['token' => $token, 'email' => $student->email]))
             ->post(route('password.update'), [
@@ -86,10 +101,13 @@ class PasswordRecoveryTest extends TestCase
                 'email' => $student->email,
                 'password' => 'LemuReset!Only',
                 'password_confirmation' => 'LemuReset!Only',
-            ])->assertRedirect()
-            ->assertSessionHasErrors('email');
+            ])->assertRedirect(route('login'))
+            ->assertSessionHas('success', 'Your password is ready. Sign in with your new password.');
 
-        $this->assertTrue(Hash::check('password', $student->fresh()->password));
+        $student->refresh();
+        $this->assertTrue(Hash::check('LemuReset!Only', $student->password));
+        $this->assertNotNull($student->email_verified_at);
+        $this->assertFalse($student->email_verification_required);
     }
 
     public function test_password_reset_changes_the_password_and_verifies_staff_email(): void
@@ -186,6 +204,7 @@ class PasswordRecoveryTest extends TestCase
                 'email' => 'new-admin@example.test',
                 'department_id' => $department->id,
                 'course_id' => $course->id,
+                'setup_method' => 'email',
             ])->assertRedirect(route('super-admin.users.index'))
             ->assertSessionHas('success');
 

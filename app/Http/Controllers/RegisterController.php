@@ -16,7 +16,6 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class RegisterController extends Controller
 {
@@ -40,10 +39,22 @@ class RegisterController extends Controller
         $request->merge([
             'email' => Str::lower(trim((string) $request->input('email'))),
         ]);
+        $rejectedStudent = User::query()
+            ->where('email', $request->input('email'))
+            ->where('role', 'student')
+            ->where('status', 'rejected')
+            ->first();
+        $emailRule = Rule::unique('users', 'email');
+        $studentIdNumberRule = Rule::unique('users', 'student_id_number');
+
+        if ($rejectedStudent !== null) {
+            $emailRule->ignore($rejectedStudent);
+            $studentIdNumberRule->ignore($rejectedStudent);
+        }
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'email' => ['required', 'email', 'max:255', $emailRule],
             'password' => ['required', 'string', 'confirmed', Password::min(8)->symbols(), 'regex:/[A-Z]/'],
             'department_id' => ['required', Rule::exists('departments', 'id')],
             'course_id' => [
@@ -59,7 +70,7 @@ class RegisterController extends Controller
                 'integer',
                 Rule::exists('majors', 'id')->where('course_id', $request->input('course_id')),
             ],
-            'student_id_number' => ['nullable', 'string', 'max:255', 'unique:users,student_id_number'],
+            'student_id_number' => ['nullable', 'string', 'max:255', $studentIdNumberRule],
         ]);
 
         $hasVerifiedGoogleRegistration = is_array($googleRegistration)
@@ -114,7 +125,19 @@ class RegisterController extends Controller
                 ]);
             }
 
-            $student = User::create([
+            $existingAccount = User::query()
+                ->where('email', $validated['email'])
+                ->lockForUpdate()
+                ->first();
+
+            if ($existingAccount !== null
+                && ($existingAccount->role !== 'student' || $existingAccount->status !== 'rejected')) {
+                throw ValidationException::withMessages([
+                    'email' => 'The email has already been taken.',
+                ]);
+            }
+
+            $attributes = [
                 'name' => trim($validated['name']),
                 'email' => $validated['email'],
                 'password' => Hash::make($validated['password']),
@@ -124,49 +147,48 @@ class RegisterController extends Controller
                 'course_id' => $validated['course_id'],
                 'major_id' => $majorId,
                 'student_id_number' => $validated['student_id_number'] ?? null,
-            ]);
+                'email_verified_at' => now(),
+                'email_verification_required' => false,
+                'google_id' => $hasVerifiedGoogleRegistration ? $googleRegistration['google_id'] : null,
+                'must_change_password' => false,
+            ];
 
-            if ($hasVerifiedGoogleRegistration) {
-                $student->forceFill([
-                    'google_id' => $googleRegistration['google_id'],
-                    'email_verified_at' => now(),
-                ])->save();
-            } else {
-                $student->forceFill(['email_verification_required' => true])->save();
+            $student = $existingAccount ?? new User;
+            $student->forceFill($attributes)->save();
+
+            if ($existingAccount !== null) {
+                $student->studentEnrollments()
+                    ->where('status', StudentEnrollment::STATUS_ACTIVE)
+                    ->where('academic_term_id', '!=', $activeTerm->id)
+                    ->update([
+                        'status' => StudentEnrollment::STATUS_WITHDRAWN,
+                        'ended_at' => now(),
+                    ]);
             }
 
-            StudentEnrollment::create([
-                'user_id' => $student->id,
-                'department_id' => $activeTerm->department_id,
-                'course_id' => $course->id,
-                'major_id' => $majorId,
-                'academic_term_id' => $activeTerm->id,
-                'status' => StudentEnrollment::STATUS_ACTIVE,
-                'enrolled_at' => now(),
-            ]);
+            StudentEnrollment::query()->updateOrCreate(
+                [
+                    'user_id' => $student->id,
+                    'academic_term_id' => $activeTerm->id,
+                ],
+                [
+                    'department_id' => $activeTerm->department_id,
+                    'course_id' => $course->id,
+                    'major_id' => $majorId,
+                    'status' => StudentEnrollment::STATUS_ACTIVE,
+                    'enrolled_at' => now(),
+                    'ended_at' => null,
+                ],
+            );
 
             return $student;
         });
 
         $request->session()->forget('google_registration');
 
-        if (! $hasVerifiedGoogleRegistration) {
-            try {
-                $student->sendEmailVerificationNotification();
-            } catch (TransportExceptionInterface $exception) {
-                report($exception);
-
-                return redirect()->route('login')->withErrors([
-                    'email' => 'Your account was created, but the verification email could not be sent. Sign in again to retry.',
-                ]);
-            }
-        }
-
         return redirect()->route('login')->with(
             'success',
-            $hasVerifiedGoogleRegistration
-                ? 'Registration submitted. Please wait for admin approval before signing in.'
-                : 'Registration submitted. Verify your email, then wait for admin approval before signing in.',
+            'Registration submitted. Please wait for admin approval before signing in.',
         );
     }
 }

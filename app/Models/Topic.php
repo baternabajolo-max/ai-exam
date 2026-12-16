@@ -17,6 +17,7 @@ class Topic extends Model
 
     protected $fillable = [
         'course_id',
+        'major_id',
         'academic_term_id',
         'created_by',
         'is_folder',
@@ -39,12 +40,18 @@ class Topic extends Model
         static::saving(function (Topic $topic): void {
             $topic->name = trim($topic->name);
             $topic->name_key = mb_strtolower($topic->name, 'UTF-8');
+            $topic->major_scope_key = $topic->major_id ?? 0;
         });
     }
 
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
+    }
+
+    public function major(): BelongsTo
+    {
+        return $this->belongsTo(Major::class);
     }
 
     public function academicTerm(): BelongsTo

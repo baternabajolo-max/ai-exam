@@ -49,22 +49,22 @@ class QuestionBankControllerTest extends TestCase
             'department_id' => $department->id,
             'course_id' => $course->id,
         ]);
-        $topic = $this->createTopic($course, $faculty, 'Language Arts');
-        $sharedQuestion = $this->createQuestionBankItem($course, $faculty, $topic, 'Shared question?');
-        $englishQuestion = $this->createQuestionBankItem($course, $faculty, $topic, 'English question?');
-        $englishQuestion->update(['major_id' => $english->id]);
-        $mathQuestion = $this->createQuestionBankItem($course, $faculty, $topic, 'Mathematics question?');
-        $mathQuestion->update(['major_id' => $mathematics->id]);
+        $sharedTopic = $this->createTopic($course, $faculty, 'Language Arts');
+        $englishTopic = $this->createTopic($course, $faculty, 'Language Arts', majorId: $english->id);
+        $mathTopic = $this->createTopic($course, $faculty, 'Language Arts', majorId: $mathematics->id);
+        $sharedQuestion = $this->createQuestionBankItem($course, $faculty, $sharedTopic, 'Shared question?');
+        $englishQuestion = $this->createQuestionBankItem($course, $faculty, $englishTopic, 'English question?');
+        $mathQuestion = $this->createQuestionBankItem($course, $faculty, $mathTopic, 'Mathematics question?');
         $englishScope = $course->id.':'.$english->id;
 
         $this->actingAs($faculty)
             ->get(route('admin.question-bank.topics.show', [
-                'topic' => $topic->id,
+                'topic' => $englishTopic->id,
                 'program_scope' => $englishScope,
             ]))
             ->assertSee('Secondary Education — English')
-            ->assertSee($sharedQuestion->question)
             ->assertSee($englishQuestion->question)
+            ->assertDontSee($sharedQuestion->question)
             ->assertDontSee($mathQuestion->question);
 
         $this->get(route('admin.question-bank.index', ['program_scope' => $englishScope]))
@@ -73,16 +73,20 @@ class QuestionBankControllerTest extends TestCase
             ->assertDontSee('Question status')
             ->assertDontSee('Archived year')
             ->assertDontSee('All majors')
-            ->assertViewHas('topics', fn ($topics): bool => $topics->first()->questions_count === 2);
+            ->assertViewHas('topics', fn ($topics): bool => $topics->count() === 2
+                && $topics->keyBy('id')->get($englishTopic->id)->questions_count === 1
+                && $topics->keyBy('id')->get($sharedTopic->id)->questions_count === 1);
 
         $this->get(route('admin.question-bank.topics.show', [
-            'topic' => $topic->id,
-            'program_scope' => $course->id.':all',
+            'topic' => $sharedTopic->id,
+            'program_scope' => $course->id.':shared',
         ]))
-            ->assertSee($englishQuestion->question)
-            ->assertSee($mathQuestion->question)
-            ->assertDontSee('data-bs-target="#createQuestionModal"', false)
-            ->assertSee('Choose a major or shared scope to add questions.');
+            ->assertSee($sharedQuestion->question)
+            ->assertDontSee($englishQuestion->question)
+            ->assertDontSee($mathQuestion->question);
+
+        $this->get(route('admin.question-bank.index', ['program_scope' => $course->id.':all']))
+            ->assertViewHas('topics', fn ($topics): bool => $topics->count() === 3);
     }
 
     public function test_faculty_question_bank_saves_questions_to_the_selected_major_only(): void
@@ -94,6 +98,7 @@ class QuestionBankControllerTest extends TestCase
             'department_id' => $department->id,
         ]);
         $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
         $otherCourse = Course::create([
             'name' => 'Elementary Education',
             'code' => 'BEED',
@@ -105,7 +110,8 @@ class QuestionBankControllerTest extends TestCase
             'department_id' => $department->id,
             'course_id' => $course->id,
         ]);
-        $topic = $this->createTopic($course, $faculty, 'Language Arts');
+        $topic = $this->createTopic($course, $faculty, 'Language Arts', majorId: $english->id);
+        $otherMajorTopic = $this->createTopic($course, $faculty, 'Language Arts', majorId: $mathematics->id);
         $englishScope = $course->id.':'.$english->id;
         $payload = [
             'course_id' => $course->id,
@@ -130,6 +136,17 @@ class QuestionBankControllerTest extends TestCase
             'major_id' => $english->id,
             'question' => 'Which language is selected?',
         ]);
+
+        $this->from(route('admin.question-bank.topics.show', [
+            'topic' => $topic->id,
+            'program_scope' => $englishScope,
+        ]))
+            ->post(route('admin.question-bank.store'), [
+                ...$payload,
+                'topic_id' => $otherMajorTopic->id,
+                'question' => 'Question assigned to the wrong folder?',
+            ])
+            ->assertSessionHasErrors('topic_id');
 
         $this->post(route('admin.question-bank.store'), [
             ...$payload,
@@ -535,10 +552,94 @@ class QuestionBankControllerTest extends TestCase
         $this->assertDatabaseMissing('question_bank_items', ['id' => $item->id]);
     }
 
+    public function test_faculty_can_create_same_named_folders_for_different_majors(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create(['name' => 'Secondary Education', 'code' => 'BSED', 'department_id' => $department->id]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+
+        $this->actingAs($faculty)
+            ->post(route('admin.question-bank.topics.store'), [
+                'course_id' => $course->id,
+                'program_scope' => $course->id.':'.$english->id,
+                'name' => 'Language Arts',
+            ])
+            ->assertRedirect(route('admin.question-bank.index', ['program_scope' => $course->id.':'.$english->id]));
+
+        $this->post(route('admin.question-bank.topics.store'), [
+            'course_id' => $course->id,
+            'program_scope' => $course->id.':'.$mathematics->id,
+            'name' => 'Language Arts',
+        ])->assertRedirect(route('admin.question-bank.index', ['program_scope' => $course->id.':'.$mathematics->id]));
+
+        $this->post(route('admin.question-bank.topics.store'), [
+            'course_id' => $course->id,
+            'program_scope' => $course->id.':shared',
+            'name' => 'Language Arts',
+        ])->assertRedirect(route('admin.question-bank.index', ['program_scope' => $course->id.':shared']));
+
+        $englishFolder = Topic::query()->where('major_id', $english->id)->firstOrFail();
+        $mathFolder = Topic::query()->where('major_id', $mathematics->id)->firstOrFail();
+        $sharedFolder = Topic::query()->whereNull('major_id')->firstOrFail();
+        $this->assertSame($englishFolder->name, $mathFolder->name);
+        $this->assertSame($englishFolder->name, $sharedFolder->name);
+
+        $this->from(route('admin.question-bank.index', ['program_scope' => $course->id.':'.$english->id]))
+            ->post(route('admin.question-bank.topics.store'), [
+                'course_id' => $course->id,
+                'program_scope' => $course->id.':'.$english->id,
+                'name' => 'language arts',
+            ])
+            ->assertSessionHasErrors('name');
+
+        $this->assertDatabaseCount('topics', 3);
+    }
+
+    public function test_faculty_can_delete_a_shared_across_majors_folder_with_other_facultys_questions(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create(['name' => 'Secondary Education', 'code' => 'BSED', 'department_id' => $department->id]);
+        Major::create(['course_id' => $course->id, 'name' => 'English']);
+        Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $folderCreator = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $otherFaculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $topic = $this->createTopic($course, $folderCreator, 'Shared reference');
+        $creatorItem = $this->createQuestionBankItem($course, $folderCreator, $topic, 'Shared question by creator?');
+        $otherFacultyItem = $this->createQuestionBankItem($course, $otherFaculty, $topic, 'Shared question by another faculty?');
+
+        $this->actingAs($folderCreator)
+            ->get(route('admin.question-bank.topics.show', $topic))
+            ->assertSee('Delete folder')
+            ->assertSee('all questions from every faculty member');
+
+        $this->delete(route('admin.question-bank.topics.destroy', $topic))
+            ->assertRedirect(route('admin.question-bank.index', ['course_id' => $course->id]));
+
+        $this->assertDatabaseMissing('topics', ['id' => $topic->id]);
+        $this->assertDatabaseMissing('question_bank_items', ['id' => $creatorItem->id]);
+        $this->assertDatabaseMissing('question_bank_items', ['id' => $otherFacultyItem->id]);
+    }
+
     public function test_folder_deletion_is_blocked_by_an_exam_snapshot_linked_only_to_its_bank_item(): void
     {
         $department = Department::create(['name' => 'Computing', 'code' => 'COMP']);
         $course = Course::create(['name' => 'Software Engineering', 'code' => 'SE', 'department_id' => $department->id]);
+        Major::create(['course_id' => $course->id, 'name' => 'English']);
+        Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
         $faculty = User::factory()->create([
             'role' => 'admin',
             'department_id' => $department->id,
@@ -1806,9 +1907,11 @@ class QuestionBankControllerTest extends TestCase
         User $creator,
         string $name,
         ?AcademicTerm $academicTerm = null,
+        ?int $majorId = null,
     ): Topic {
         return Topic::create([
             'course_id' => $course->id,
+            'major_id' => $majorId,
             'academic_term_id' => $academicTerm?->id,
             'created_by' => $creator->id,
             'name' => $name,
@@ -1838,6 +1941,7 @@ class QuestionBankControllerTest extends TestCase
     ): QuestionBankItem {
         return QuestionBankItem::create([
             'course_id' => $course->id,
+            'major_id' => $topic->major_id,
             'topic_id' => $topic->id,
             'author_id' => $author->id,
             'question' => $question,

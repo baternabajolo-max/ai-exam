@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class UserController extends Controller
@@ -33,17 +34,49 @@ class UserController extends Controller
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
             'department_id' => ['required', 'exists:departments,id'],
             'course_ids' => ['prohibited'],
+            'setup_method' => ['nullable', 'in:password,email'],
+            'password' => [
+                'nullable',
+                'confirmed',
+                PasswordRule::min(8)->symbols(),
+                'regex:/[A-Z]/',
+            ],
+            'password_confirmation' => ['nullable'],
         ]);
+
+        $sendSetupLink = ($validated['setup_method'] ?? null) === 'email';
+        $hasDirectPassword = ! $sendSetupLink && filled($validated['password'] ?? null);
+
+        if (! $sendSetupLink && ! $hasDirectPassword) {
+            throw ValidationException::withMessages([
+                'password' => 'Enter a password or select Send setup link.',
+            ]);
+        }
 
         $admin = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
-            'password' => Hash::make(Str::random(64)),
+            'password' => Hash::make(
+                $hasDirectPassword
+                    ? $validated['password']
+                    : Str::random(64),
+            ),
             'role' => 'admin',
             'status' => 'approved',
             'department_id' => $validated['department_id'],
             'course_id' => null,
         ]);
+
+        if ($hasDirectPassword) {
+            $admin->forceFill(['email_verified_at' => now()])->save();
+        }
+
+        if ($hasDirectPassword) {
+            return redirect()->route('super-admin.users.index')->with(
+                'success',
+                'Faculty account created with a password. The faculty member can sign in now.',
+            );
+        }
 
         try {
             $token = Password::createToken($admin);

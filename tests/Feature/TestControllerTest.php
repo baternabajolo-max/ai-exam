@@ -398,7 +398,7 @@ class TestControllerTest extends TestCase
             ->assertDontSee('Load questions')
             ->assertSee('Create examination')
             ->assertSee(route('admin.tests.store-manual'), false)
-            ->assertSee('All 2 questions in this program are available')
+            ->assertSee('2 questions available to choose')
             ->assertSee('exam-builder__question-picker', false)
             ->assertSee('exam-builder__pool-summary', false)
             ->assertSee('Selected for Exam')
@@ -422,6 +422,70 @@ class TestControllerTest extends TestCase
         $this->get(route('admin.tests.create', ['course_id' => $anotherSameCollegeCourse->id]))
             ->assertSee($anotherSameCollegeCourse->name)
             ->assertViewHas('selectedCourseId', $anotherSameCollegeCourse->id);
+    }
+
+    public function test_faculty_program_major_selection_scopes_questions_and_rejects_unassigned_programs(): void
+    {
+        $department = Department::create(['name' => 'Education', 'code' => 'EDU']);
+        $course = Course::create([
+            'name' => 'Secondary Education',
+            'code' => 'BSED',
+            'department_id' => $department->id,
+        ]);
+        $unassignedCourse = Course::create([
+            'name' => 'Elementary Education',
+            'code' => 'BEED',
+            'department_id' => $department->id,
+        ]);
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $sharedItem = QuestionBankItem::create([
+            'course_id' => $course->id,
+            'author_id' => $faculty->id,
+            'question' => 'Question shared across majors?',
+            'options' => ['A', 'B', 'C', 'D'],
+            'correct_answer' => 'A',
+        ]);
+        $englishItem = QuestionBankItem::create([
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'author_id' => $faculty->id,
+            'question' => 'English major question?',
+            'options' => ['A', 'B', 'C', 'D'],
+            'correct_answer' => 'B',
+        ]);
+        QuestionBankItem::create([
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+            'author_id' => $faculty->id,
+            'question' => 'Mathematics major question?',
+            'options' => ['A', 'B', 'C', 'D'],
+            'correct_answer' => 'C',
+        ]);
+
+        $this->actingAs($faculty)
+            ->get(route('admin.tests.create', [
+                'program_scope' => $course->id.':'.$english->id,
+            ]))
+            ->assertSee('name="program_scope"', false)
+            ->assertSee($course->name.' — '.$english->name)
+            ->assertSee($course->name.' — '.$mathematics->name)
+            ->assertSee('name="major_id" value="'.$english->id.'"', false)
+            ->assertDontSee('id="exam-major"', false)
+            ->assertSee($sharedItem->question)
+            ->assertSee($englishItem->question)
+            ->assertDontSee('Mathematics major question?')
+            ->assertViewHas('selectedCourseId', $course->id)
+            ->assertViewHas('selectedMajorId', $english->id);
+
+        $this->get(route('admin.tests.create', [
+            'program_scope' => $unassignedCourse->id,
+        ]))->assertNotFound();
     }
 
     public function test_disabled_question_bank_items_are_hidden_and_rejected_when_creating_exams(): void
@@ -453,7 +517,7 @@ class TestControllerTest extends TestCase
             ->get(route('admin.tests.create', ['course_id' => $course->id]))
             ->assertSee($activeItem->question)
             ->assertDontSee($disabledItem->question)
-            ->assertSee('All 1 questions in this program are available');
+            ->assertSee('1 question available to choose');
 
         $this->from(route('admin.tests.create', ['course_id' => $course->id]))
             ->post(route('admin.tests.store-manual'), [

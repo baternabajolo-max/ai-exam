@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademicTerm;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\Major;
 use App\Models\Question;
 use App\Models\QuestionBankItem;
 use App\Models\Result;
+use App\Models\StudentEnrollment;
 use App\Models\Test as Exam;
 use App\Models\TestRetakeGrant;
 use App\Models\User;
@@ -115,6 +117,114 @@ class StudentTestControllerTest extends TestCase
         $this->get(route('student.tests.show', $sharedExam))->assertOk();
     }
 
+    public function test_student_exam_access_uses_active_term_enrollment_major(): void
+    {
+        $this->travelTo('2026-03-20 11:30:00');
+        [$department, $course] = $this->createProgram();
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $mathematics = Major::create(['course_id' => $course->id, 'name' => 'Mathematics']);
+        $term = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2025-2026',
+            'status' => AcademicTerm::STATUS_ACTIVE,
+        ]);
+        $term->courses()->attach($course);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $mathematics->id,
+        ]);
+        StudentEnrollment::create([
+            'user_id' => $student->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'academic_term_id' => $term->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+            'enrolled_at' => now(),
+        ]);
+        $englishExam = $this->createExam(
+            $department->id,
+            $course->id,
+            '2026-03-20 11:00:00',
+            '2026-03-20 12:00:00',
+            'Enrollment English Exam',
+        );
+        $englishExam->update([
+            'major_id' => $english->id,
+            'academic_term_id' => $term->id,
+        ]);
+        $mathExam = $this->createExam(
+            $department->id,
+            $course->id,
+            '2026-03-20 11:00:00',
+            '2026-03-20 12:00:00',
+            'Profile Mathematics Exam',
+        );
+        $mathExam->update([
+            'major_id' => $mathematics->id,
+            'academic_term_id' => $term->id,
+        ]);
+
+        $this->actingAs($student)
+            ->get(route('student.exams.index'))
+            ->assertSee($englishExam->title)
+            ->assertDontSee($mathExam->title);
+
+        $this->get(route('student.tests.show', $englishExam))->assertOk();
+        $this->get(route('student.tests.show', $mathExam))->assertNotFound();
+    }
+
+    public function test_termless_legacy_exam_is_visible_and_openable_for_active_term_enrollment(): void
+    {
+        $this->travelTo('2026-03-20 11:30:00');
+        [$department, $course] = $this->createProgram();
+        $english = Major::create(['course_id' => $course->id, 'name' => 'English']);
+        $term = AcademicTerm::create([
+            'department_id' => $department->id,
+            'academic_year' => '2025-2026',
+            'status' => AcademicTerm::STATUS_ACTIVE,
+        ]);
+        $term->courses()->attach($course);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+        ]);
+        StudentEnrollment::create([
+            'user_id' => $student->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'major_id' => $english->id,
+            'academic_term_id' => $term->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+            'enrolled_at' => now(),
+        ]);
+        $legacyExam = $this->createExam(
+            $department->id,
+            $course->id,
+            '2026-03-20 11:00:00',
+            '2026-03-20 12:00:00',
+            'Legacy English Exam',
+        );
+        $legacyExam->update([
+            'major_id' => $english->id,
+            'academic_term_id' => null,
+        ]);
+
+        $this->actingAs($student)
+            ->get(route('student.exams.index'))
+            ->assertSee($legacyExam->title);
+
+        $this->post(route('student.exams.start', $legacyExam))
+            ->assertRedirect(route('student.tests.show', $legacyExam));
+        $this->get(route('student.tests.show', $legacyExam))
+            ->assertOk()
+            ->assertSee($legacyExam->title);
+    }
+
     public function test_exam_submission_records_question_identifiers_for_item_analysis(): void
     {
         $this->travelTo('2026-03-20 11:30:00');
@@ -179,7 +289,6 @@ class StudentTestControllerTest extends TestCase
             ->assertSee('role="timer"', false)
             ->assertSee('data-remaining-seconds="3600"', false)
             ->assertSee('01:00:00')
-            ->assertSee('position: sticky', false)
             ->assertSee("addEventListener('pagehide'", false)
             ->assertSee("addEventListener('visibilitychange'", false)
             ->assertSee('Switching tabs, closing the tab, or leaving this page submits your current answers automatically.')
@@ -463,6 +572,7 @@ class StudentTestControllerTest extends TestCase
     {
         $this->travelTo('2026-03-20 11:30:00');
         [$department, $course] = $this->createProgram();
+        $department->update(['color_theme' => '#0d6efd']);
         $student = User::factory()->create([
             'role' => 'student',
             'department_id' => $department->id,
@@ -493,7 +603,13 @@ class StudentTestControllerTest extends TestCase
 
         $this->get(route('student.tests.show', $exam))
             ->assertSee('01:00:00')
-            ->assertSee('Assessment In Progress');
+            ->assertSee('Assessment In Progress')
+            ->assertSee('exam-progress-ring', false)
+            ->assertSee('question-nav', false)
+            ->assertSee('var(--student-theme, #235347)', false)
+            ->assertSee('html[data-bs-theme="dark"] body', false)
+            ->assertSee('html[data-bs-theme="dark"] .exam-question-card', false)
+            ->assertDontSee('exam-action-bar d-flex justify-content-between align-items-center my-5 p-3.5 rounded-4" style="position: sticky', false);
         $this->assertDatabaseCount('results', 0);
     }
 

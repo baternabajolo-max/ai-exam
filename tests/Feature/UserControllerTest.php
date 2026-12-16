@@ -7,12 +7,54 @@ use App\Models\Department;
 use App\Models\User;
 use App\Notifications\AdminAccountSetupNotification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Tests\TestCase;
 
 class UserControllerTest extends TestCase
 {
+    public function test_super_admin_can_create_a_faculty_account_with_a_password(): void
+    {
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+        $department = Department::create(['name' => 'Science', 'code' => 'SCI']);
+        Notification::fake();
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.users.store'), [
+                'name' => 'Direct Faculty',
+                'email' => 'direct-faculty@example.test',
+                'department_id' => $department->id,
+                'password' => 'FacultyPass!',
+                'password_confirmation' => 'FacultyPass!',
+            ])
+            ->assertRedirect(route('super-admin.users.index'))
+            ->assertSessionHas('success', 'Faculty account created with a password. The faculty member can sign in now.');
+
+        $faculty = User::query()->where('email', 'direct-faculty@example.test')->firstOrFail();
+        $this->assertTrue(Hash::check('FacultyPass!', $faculty->password));
+        $this->assertNotNull($faculty->email_verified_at);
+        Notification::assertNothingSent();
+    }
+
+    public function test_super_admin_cannot_create_a_faculty_account_without_password_or_setup_link(): void
+    {
+        $superAdmin = User::factory()->create(['role' => 'super-admin']);
+        $department = Department::create(['name' => 'Science', 'code' => 'SCI']);
+
+        $this->actingAs($superAdmin)
+            ->post(route('super-admin.users.store'), [
+                'name' => 'Missing Setup',
+                'email' => 'missing-setup@example.test',
+                'department_id' => $department->id,
+                'password' => '',
+                'password_confirmation' => '',
+            ])
+            ->assertSessionHasErrors('password');
+
+        $this->assertDatabaseMissing('users', ['email' => 'missing-setup@example.test']);
+    }
+
     use LazilyRefreshDatabase;
 
     public function test_faculty_directory_hides_the_question_bank_column(): void
@@ -28,7 +70,10 @@ class UserControllerTest extends TestCase
             ->get(route('super-admin.users.index'))
             ->assertSee('Faculty Accounts')
             ->assertSee($department->name)
-            ->assertDontSee('<th>Question Bank</th>', false);
+            ->assertDontSee('<th>Question Bank</th>', false)
+            ->assertSee('Password')
+            ->assertSee('(optional)')
+            ->assertSee('Send setup link');
     }
 
     public function test_faculty_accounts_are_created_for_a_college_without_program_assignments(): void
@@ -43,6 +88,7 @@ class UserControllerTest extends TestCase
                     'name' => $name,
                     'email' => 'faculty-'.$index.'@example.test',
                     'department_id' => $department->id,
+                    'setup_method' => 'email',
                 ])
                 ->assertRedirect(route('super-admin.users.index'))
                 ->assertSessionHas('success');
@@ -84,6 +130,7 @@ class UserControllerTest extends TestCase
             'email' => 'assigned-faculty@example.test',
             'department_id' => $science->id,
             'course_ids' => [$civilEngineering->id],
+            'setup_method' => 'email',
         ])->assertSessionHasErrors('course_ids');
         $this->assertDatabaseMissing('users', ['email' => 'assigned-faculty@example.test']);
 

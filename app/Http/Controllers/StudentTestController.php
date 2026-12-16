@@ -56,8 +56,10 @@ class StudentTestController extends Controller
                     return;
                 }
 
-                $query->where('academic_term_id', $activeTerm->id)
-                    ->where('course_id', $enrollment->course_id);
+                $query->where(function ($termQuery) use ($activeTerm): void {
+                    $termQuery->whereNull('academic_term_id')
+                        ->orWhere('academic_term_id', $activeTerm->id);
+                })->where('course_id', $enrollment->course_id);
             }, function ($query) use ($student): void {
                 if ($this->departmentHasAcademicTerms($student)) {
                     $query->whereKey([]);
@@ -1047,15 +1049,32 @@ class StudentTestController extends Controller
         } else {
             $attemptWasStarted = session()->has($this->assessmentAttemptSessionKey($test))
                 || session()->has($this->examTimerSessionKey($test));
+            if ($test->is_scheduled_exam) {
+                $activeTerm = $this->activeTermForStudent($student);
+                $enrollment = $activeTerm === null
+                    ? null
+                    : $this->enrollmentForTerm($student, $activeTerm->id);
+
+                abort_unless(
+                    $enrollment !== null
+                        || ! $this->departmentHasAcademicTerms($student)
+                        || $attemptWasStarted,
+                    404,
+                );
+                $studentCourseId = $enrollment?->course_id ?? $student->course_id;
+                $studentMajorId = $enrollment === null ? $student->major_id : $enrollment->major_id;
+            } else {
+                abort_unless(
+                    (! $this->departmentHasAcademicTerms($student) || $attemptWasStarted),
+                    404,
+                );
+                $studentCourseId = $student->course_id;
+                $studentMajorId = $student->major_id;
+            }
             abort_unless(
-                (! $this->departmentHasAcademicTerms($student) || $attemptWasStarted),
+                $test->course_id === null || $test->course_id === $studentCourseId,
                 404,
             );
-            abort_unless(
-                $test->course_id === null || $test->course_id === $student->course_id,
-                404,
-            );
-            $studentMajorId = $student->major_id;
         }
         abort_unless(
             $test->major_id === null || (int) $test->major_id === (int) $studentMajorId,
@@ -1120,7 +1139,12 @@ class StudentTestController extends Controller
             return $this->enrollmentForTerm($student, (int) $test->academic_term_id)?->course_id;
         }
 
-        return $student->course_id;
+        $activeTerm = $this->activeTermForStudent($student);
+        $enrollment = $activeTerm === null
+            ? null
+            : $this->enrollmentForTerm($student, $activeTerm->id);
+
+        return $enrollment?->course_id ?? $student->course_id;
     }
 
     private function markAssessmentAttemptStarted(Test $test): void

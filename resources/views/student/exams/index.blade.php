@@ -5,9 +5,10 @@
     .student-exams__header {
         align-items: center;
         background:
-            radial-gradient(circle at 92% 10%, color-mix(in srgb, var(--student-theme, #2563eb) 9%, transparent) 0 5rem, transparent 5.1rem),
-            linear-gradient(125deg, #fff 0%, color-mix(in srgb, var(--student-theme, #2563eb) 7%, #fff) 100%);
-        border: 1px solid color-mix(in srgb, var(--student-theme, #2563eb) 18%, #dbe5f1);
+            radial-gradient(circle at 92% 10%, rgba(218, 241, 222, .18) 0 5rem, transparent 5.1rem),
+            linear-gradient(125deg, #285249 0%, #265348 100%);
+        border: 1px solid #285249;
+        color: #fff;
         border-radius: 1.25rem;
         box-shadow: 0 .9rem 2rem rgb(15 23 42 / 7%);
         display: flex;
@@ -38,6 +39,14 @@
         z-index: 1;
     }
 
+    .student-exams__header h1 {
+        color: #fff;
+    }
+
+    .student-exams__header > .student-exams__header-main > p {
+        color: rgba(255, 255, 255, .78) !important;
+    }
+
     .student-exams__header-main {
         max-width: 46rem;
     }
@@ -51,22 +60,28 @@
 
     .student-exams__summary {
         align-items: center;
-        background: rgb(255 255 255 / 78%);
-        border: 1px solid rgb(255 255 255 / 80%);
+        background: #daf1de;
+        border: 1px solid #b7dfc2;
         border-radius: .9rem;
-        box-shadow: 0 .35rem .9rem rgb(15 23 42 / 5%);
+        box-shadow: 0 .35rem .9rem rgb(35 83 71 / 12%);
+        color: #235347;
         display: flex;
         gap: .75rem;
         min-height: 3.5rem;
         padding: .65rem .85rem;
     }
 
+    .student-exams__summary .text-muted {
+        color: #235347 !important;
+        opacity: .72;
+    }
+
     .student-exams__summary-icon {
         align-items: center;
-        background: color-mix(in srgb, var(--student-theme, #2563eb) 11%, white);
-        border: 1px solid color-mix(in srgb, var(--student-theme, #2563eb) 20%, white);
+        background: #b7dfc2;
+        border: 1px solid #8eb69b;
         border-radius: .7rem;
-        color: var(--student-theme, #2563eb);
+        color: #235347;
         display: inline-flex;
         flex: 0 0 2.25rem;
         height: 2.25rem;
@@ -75,7 +90,7 @@
     }
 
     .student-exams__eyebrow {
-        color: var(--student-theme, #2563eb);
+        color: #daf1de;
         font-size: .72rem;
         font-weight: 800;
         letter-spacing: .14em;
@@ -244,10 +259,10 @@
 
     .student-exams__notice {
         align-items: flex-start;
-        background: color-mix(in srgb, var(--student-theme, #2563eb) 8%, white);
-        border: 1px solid color-mix(in srgb, var(--student-theme, #2563eb) 18%, white);
+        background: #daf1de;
+        border: 1px solid #b7dfc2;
         border-radius: .85rem;
-        color: #334155;
+        color: #235347;
         display: flex;
         gap: .5rem;
         max-width: 24rem;
@@ -290,9 +305,9 @@
     }
 
     .student-exams__tabs .student-exams__tab.active {
-        background: var(--student-theme, #2563eb);
-        box-shadow: 0 .35rem .8rem color-mix(in srgb, var(--student-theme, #2563eb) 28%, transparent);
-        color: #fff;
+        background: #daf1de;
+        box-shadow: 0 .35rem .8rem rgba(35, 83, 71, .16);
+        color: #235347;
     }
 
     .student-exams__tab-count {
@@ -310,8 +325,8 @@
     }
 
     .student-exams__tab.active .student-exams__tab-count {
-        background: rgb(255 255 255 / 22%);
-        color: #fff;
+        background: #235347;
+        color: #daf1de;
     }
 
     .student-exams__program {
@@ -331,19 +346,21 @@
     }
 
     html[data-bs-theme="dark"] .student-exams__header {
-        background: linear-gradient(125deg, #1e293b, #172033);
-        border-color: #334155;
+        background: linear-gradient(125deg, #285249, #265348);
+        border-color: #285249;
+        color: #fff;
     }
 
     html[data-bs-theme="dark"] .student-exams__summary {
-        background: #172033;
-        border-color: #334155;
-        color: #e2e8f0;
+        background: #daf1de;
+        border-color: #b7dfc2;
+        color: #235347;
     }
 
     html[data-bs-theme="dark"] .student-exams__summary-icon {
-        background: color-mix(in srgb, var(--student-theme, #2563eb) 22%, #1e293b);
-        border-color: color-mix(in srgb, var(--student-theme, #2563eb) 38%, #1e293b);
+        background: #b7dfc2;
+        border-color: #8eb69b;
+        color: #235347;
     }
 
     html[data-bs-theme="dark"] .student-exams__tabs-shell {
@@ -361,7 +378,8 @@
     }
 
     html[data-bs-theme="dark"] .student-exams__tabs .student-exams__tab.active {
-        color: #fff;
+        background: #daf1de;
+        color: #235347;
     }
 
     html[data-bs-theme="dark"] .student-exams__tab-count {
@@ -388,9 +406,12 @@
         color: #94a3b8;
     }
 
-    html[data-bs-theme="dark"] .student-exams__detail dd,
-    html[data-bs-theme="dark"] .student-exams__notice {
+    html[data-bs-theme="dark"] .student-exams__detail dd {
         color: #e2e8f0;
+    }
+
+    html[data-bs-theme="dark"] .student-exams__notice {
+        color: #235347;
     }
 
     html[data-bs-theme="dark"] .student-exams__status--active {
@@ -430,8 +451,9 @@
     }
 
     html[data-bs-theme="dark"] .student-exams__notice {
-        background: color-mix(in srgb, var(--student-theme, #2563eb) 18%, #1e293b);
-        border-color: color-mix(in srgb, var(--student-theme, #2563eb) 38%, #1e293b);
+        background: #daf1de;
+        border-color: #b7dfc2;
+        color: #235347;
     }
 
     @media (max-width: 767.98px) {

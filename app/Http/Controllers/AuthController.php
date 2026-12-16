@@ -31,26 +31,6 @@ class AuthController extends Controller
             $user = Auth::user();
 
             if ($user->role === 'student') {
-                if ($user->email_verification_required && $user->email_verified_at === null) {
-                    try {
-                        $user->sendEmailVerificationNotification();
-                    } catch (TransportExceptionInterface $exception) {
-                        report($exception);
-                        $this->clearAuthenticatedSession($request);
-
-                        return back()->withErrors([
-                            'email' => 'Your email is not verified, and the verification link could not be sent. Please try again later.',
-                        ])->onlyInput('email');
-                    }
-
-                    $this->clearAuthenticatedSession($request);
-
-                    return redirect()->route('login')->with(
-                        'success',
-                        'Verify your email using the link we sent before signing in.',
-                    );
-                }
-
                 if ($user->status !== 'approved') {
                     $this->clearAuthenticatedSession($request);
 

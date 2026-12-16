@@ -6,6 +6,7 @@ use App\Models\AcademicTerm;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\Major;
+use App\Models\StudentEnrollment;
 use App\Models\User as Account;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -139,20 +140,17 @@ class GoogleAuthenticationTest extends TestCase
             'department_id' => $department->id,
             'course_id' => $course->id,
             'student_id_number' => null,
-            'email_verification_required' => true,
+            'email_verification_required' => false,
         ]);
-        Notification::assertSentTo($student, VerifyEmail::class);
+        $this->assertNotNull($student->email_verified_at);
+        Notification::assertNotSentTo($student, VerifyEmail::class);
         $this->assertDatabaseHas('student_enrollments', [
             'user_id' => $student->id,
             'academic_term_id' => $term->id,
             'course_id' => $course->id,
             'status' => 'active',
         ]);
-        $student->forceFill([
-            'email_verified_at' => now(),
-            'email_verification_required' => false,
-            'status' => 'approved',
-        ])->save();
+        $student->update(['status' => 'approved']);
 
         $this->post(route('login.submit'), [
             'email' => $student->email,
@@ -160,6 +158,62 @@ class GoogleAuthenticationTest extends TestCase
         ])->assertRedirect(route('student.dashboard'));
 
         $this->assertAuthenticatedAs($student);
+    }
+
+    public function test_rejected_student_can_reapply_with_the_same_email_and_student_id(): void
+    {
+        $department = Department::create(['name' => 'Science', 'code' => 'SCI']);
+        $course = Course::create([
+            'name' => 'Biology',
+            'code' => 'BIO',
+            'department_id' => $department->id,
+        ]);
+        $term = $this->createActiveTerm($department, $course);
+        $student = Account::factory()->create([
+            'role' => 'student',
+            'status' => 'rejected',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'student_id_number' => 'S-1001',
+            'email_verified_at' => null,
+            'email_verification_required' => false,
+        ]);
+        $enrollment = StudentEnrollment::create([
+            'user_id' => $student->id,
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'academic_term_id' => $term->id,
+            'status' => StudentEnrollment::STATUS_WITHDRAWN,
+            'enrolled_at' => now()->subDay(),
+            'ended_at' => now()->subDay(),
+        ]);
+        Notification::fake([VerifyEmail::class]);
+
+        $this->post(route('register.submit'), [
+            'name' => 'Taylor Student Updated',
+            'email' => $student->email,
+            'password' => 'StudentPass!',
+            'password_confirmation' => 'StudentPass!',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+            'student_id_number' => 'S-1001',
+        ])->assertRedirect(route('login'))
+            ->assertSessionHas('success', 'Registration submitted. Please wait for admin approval before signing in.');
+
+        $student->refresh();
+        $this->assertSame('Taylor Student Updated', $student->name);
+        $this->assertSame('pending', $student->status);
+        $this->assertNotNull($student->email_verified_at);
+        $this->assertFalse($student->email_verification_required);
+        $this->assertSame(1, Account::query()->where('email', $student->email)->count());
+        $this->assertDatabaseHas('student_enrollments', [
+            'id' => $enrollment->id,
+            'user_id' => $student->id,
+            'academic_term_id' => $term->id,
+            'status' => StudentEnrollment::STATUS_ACTIVE,
+            'ended_at' => null,
+        ]);
+        Notification::assertNotSentTo($student, VerifyEmail::class);
     }
 
     public function test_registration_requires_and_persists_a_major_only_for_programs_that_define_majors(): void
@@ -363,6 +417,57 @@ class GoogleAuthenticationTest extends TestCase
         ]);
     }
 
+    public function test_rejected_google_student_can_reapply_with_the_same_verified_email(): void
+    {
+        $department = Department::create(['name' => 'Science', 'code' => 'SCI']);
+        $course = Course::create([
+            'name' => 'Biology',
+            'code' => 'BIO',
+            'department_id' => $department->id,
+        ]);
+        $this->createActiveTerm($department, $course);
+        $student = Account::factory()->create([
+            'role' => 'student',
+            'status' => 'rejected',
+            'email' => 'morgan@example.test',
+            'google_id' => 'google-student-rejected',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
+        $this->configureGoogle();
+        Socialite::fake('google', User::fake([
+            'id' => 'google-student-rejected',
+            'name' => 'Morgan Lee',
+            'email' => $student->email,
+            'given_name' => 'Morgan',
+            'family_name' => 'Lee',
+            'email_verified' => true,
+        ]));
+
+        $this->get(route('google.callback'))
+            ->assertRedirect(route('register'))
+            ->assertSessionHas('google_registration');
+
+        $this->post(route('register.submit'), [
+            'name' => 'Morgan Lee',
+            'email' => $student->email,
+            'password' => 'StudentPassword123!',
+            'password_confirmation' => 'StudentPassword123!',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ])->assertRedirect(route('login'))
+            ->assertSessionHas('success', 'Registration submitted. Please wait for admin approval before signing in.');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $student->id,
+            'email' => $student->email,
+            'google_id' => 'google-student-rejected',
+            'status' => 'pending',
+            'email_verification_required' => false,
+        ]);
+        $this->assertNotNull($student->fresh()->email_verified_at);
+    }
+
     public function test_unverified_google_email_cannot_register(): void
     {
         $this->configureGoogle();
@@ -466,7 +571,7 @@ class GoogleAuthenticationTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_email_signup_must_verify_its_email_before_student_can_sign_in(): void
+    public function test_approved_student_can_sign_in_when_legacy_email_verification_is_required(): void
     {
         $student = Account::factory()->create([
             'role' => 'student',
@@ -479,11 +584,10 @@ class GoogleAuthenticationTest extends TestCase
         $this->from(route('login'))->post(route('login.submit'), [
             'email' => $student->email,
             'password' => 'password',
-        ])->assertRedirect(route('login'))
-            ->assertSessionHas('success');
+        ])->assertRedirect(route('student.dashboard'));
 
-        $this->assertGuest();
-        Notification::assertSentTo($student, VerifyEmail::class);
+        $this->assertAuthenticatedAs($student);
+        Notification::assertNotSentTo($student, VerifyEmail::class);
     }
 
     public function test_signed_email_verification_link_verifies_a_student_account(): void

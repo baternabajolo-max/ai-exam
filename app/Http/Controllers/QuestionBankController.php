@@ -59,6 +59,18 @@ class QuestionBankController extends Controller
         }
         $request->query->set('course_id', (string) $topic->course_id);
         $request->query->set('topic_id', (string) $topic->id);
+        $courseHasMajors = Course::query()
+            ->whereKey($topic->course_id)
+            ->whereHas('majors')
+            ->exists();
+        if ($courseHasMajors) {
+            $request->query->set(
+                'program_scope',
+                $topic->course_id.':'.($topic->major_id ?? 'shared'),
+            );
+        } else {
+            $request->query->set('program_scope', (string) $topic->course_id);
+        }
 
         return view('admin.question-bank.index', $this->questionBankData($request) + ['showTopicPage' => true]);
     }
@@ -301,6 +313,12 @@ class QuestionBankController extends Controller
             : Topic::query()
                 ->where('course_id', $selectedCourseId)
                 ->where('is_folder', true)
+                ->when($selectedScopeKind === 'major', fn ($query) => $query
+                    ->where(fn (Builder $scopeQuery) => $scopeQuery
+                        ->whereNull('major_id')
+                        ->orWhere('major_id', $selectedMajorId)))
+                ->when(in_array($selectedScopeKind, ['program', 'shared'], true), fn ($query) => $query
+                    ->whereNull('major_id'))
                 ->when($folderStatus === 'archived', fn ($query) => $query
                     ->whereNotNull('archived_at')
                     ->when($archiveAcademicYear !== null, fn ($query) => $query
@@ -311,7 +329,7 @@ class QuestionBankController extends Controller
                     ->where(fn ($termQuery) => $termQuery
                         ->whereNull('academic_term_id')
                         ->orWhere('academic_term_id', $activeTerm->id)))
-                ->with(['createdBy:id,name', 'academicTerm:id,academic_year,status'])
+                ->with(['createdBy:id,name', 'academicTerm:id,academic_year,status', 'major:id,name'])
                 ->withCount([
                     'bankItems as questions_count' => fn ($query) => $query
                         ->when($selectedFacultyId !== null, fn ($query) => $query->where('author_id', $selectedFacultyId))
@@ -442,6 +460,16 @@ class QuestionBankController extends Controller
         $courseId = (int) $validated['course_id'];
         $this->ensureFacultyCanUseCourse($faculty, $courseId);
         $programScope = $this->validatedProgramScope($validated['program_scope'] ?? null, $courseId, $faculty);
+        $scopePart = $programScope === null ? null : (explode(':', $programScope, 2)[1] ?? null);
+        if (
+            Course::query()->whereKey($courseId)->whereHas('majors')->exists()
+            && ($programScope === null || $scopePart === 'all')
+        ) {
+            throw ValidationException::withMessages([
+                'program_scope' => 'Choose a major or the shared-across-majors scope before creating a folder.',
+            ]);
+        }
+        $majorId = $scopePart !== null && ctype_digit($scopePart) ? (int) $scopePart : null;
         $activeTerm = $faculty->department_id === null
             ? null
             : AcademicTerm::query()
@@ -473,6 +501,7 @@ class QuestionBankController extends Controller
                 ->where('course_id', $courseId)
                 ->when($activeTerm !== null, fn ($query) => $query->where('academic_term_id', $activeTerm->id))
                 ->when($activeTerm === null, fn ($query) => $query->whereNull('academic_term_id'))
+                ->where('major_scope_key', $majorId ?? 0)
                 ->where('is_folder', true)
                 ->where('name_key', $nameKey)
                 ->exists()
@@ -484,6 +513,7 @@ class QuestionBankController extends Controller
 
         $topic = Topic::create([
             'course_id' => $courseId,
+            'major_id' => $majorId,
             'academic_term_id' => $activeTerm?->id,
             'created_by' => $faculty->id,
             'is_folder' => true,
@@ -537,6 +567,7 @@ class QuestionBankController extends Controller
                 ->where('course_id', $topic->course_id)
                 ->when($targetTermId !== null, fn ($query) => $query->where('academic_term_id', $targetTermId))
                 ->when($targetTermId === null, fn ($query) => $query->whereNull('academic_term_id'))
+                ->where('major_scope_key', $topic->major_scope_key)
                 ->where('is_folder', true)
                 ->where('name_key', $nameKey)
                 ->where('id', '!=', $topic->id)
@@ -591,7 +622,12 @@ class QuestionBankController extends Controller
                         ->orWhere('author_id', '!=', $faculty->id);
                 })
                 ->exists();
-            if ($faculty->role !== 'super-admin' && $hasQuestionsByOtherFaculty) {
+            $isSharedAcrossMajors = $lockedTopic->major_id === null
+                && Course::query()
+                    ->whereKey($lockedTopic->course_id)
+                    ->whereHas('majors')
+                    ->exists();
+            if ($faculty->role !== 'super-admin' && $hasQuestionsByOtherFaculty && ! $isSharedAcrossMajors) {
                 throw ValidationException::withMessages([
                     'topic' => 'This shared folder contains questions from other faculty and cannot be deleted.',
                 ]);
@@ -715,6 +751,7 @@ class QuestionBankController extends Controller
                     $hasDuplicateFolder = Topic::query()
                         ->where('course_id', $lockedTopic->course_id)
                         ->where('academic_term_id', $term->id)
+                        ->where('major_scope_key', $lockedTopic->major_scope_key)
                         ->where('name_key', $lockedTopic->name_key)
                         ->where('is_folder', true)
                         ->where('id', '!=', $lockedTopic->id)
@@ -915,6 +952,11 @@ class QuestionBankController extends Controller
         if ($topic->archived_at !== null) {
             throw ValidationException::withMessages([
                 'topic_id' => 'Questions cannot be changed while their topic folder is archived.',
+            ]);
+        }
+        if ($topic->major_id !== $majorId) {
+            throw ValidationException::withMessages([
+                'topic_id' => 'Choose a folder for the selected major or shared scope.',
             ]);
         }
 

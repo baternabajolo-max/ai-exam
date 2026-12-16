@@ -13,6 +13,7 @@ use App\Models\Subtopic;
 use App\Models\Test as StudentTest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -183,7 +184,9 @@ class AdminStudentDirectoryTest extends TestCase
             'department_id' => $department->id,
             'course_id' => $course->id,
             'major_id' => $allowedMajor->id,
+            'email_verified_at' => null,
         ]);
+        $offeredStudent->forceFill(['email_verification_required' => true])->save();
 
         $this->actingAs($faculty)
             ->from(route('admin.students'))
@@ -204,6 +207,15 @@ class AdminStudentDirectoryTest extends TestCase
             'academic_term_id' => $term->id,
             'major_id' => $allowedMajor->id,
         ]);
+
+        Auth::logout();
+
+        $this->post(route('login.submit'), [
+            'email' => $offeredStudent->email,
+            'password' => 'password',
+        ])->assertRedirect(route('student.dashboard'));
+
+        $this->assertAuthenticatedAs($offeredStudent);
     }
 
     public function test_faculty_can_filter_approved_students_by_active_and_archived_academic_years(): void

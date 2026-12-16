@@ -9,8 +9,8 @@
         <a href="{{ route('landing') }}" class="auth-brand-link"><img src="{{ asset('storage/images/systemlogo.jpg') }}" alt="LEMU logo"><span><strong>LEMU</strong><small>Student Learning Platform</small></span></a>
         <div class="auth-brand-copy">
             <span class="auth-kicker">Account security</span>
-            <h1>Recover your faculty or admin account.</h1>
-            <p>We will email a secure password link to the address connected to a faculty or admin account.</p>
+            <h1>Recover your LEMU account.</h1>
+            <p>We will email a secure password link to the address connected to your account.</p>
         </div>
         <small>&copy; {{ date('Y') }} LEMU</small>
     </section>
@@ -21,19 +21,19 @@
             <div class="auth-mobile-brand"><img src="{{ asset('storage/images/systemlogo.jpg') }}" alt="LEMU logo"><strong>LEMU</strong></div>
             <p class="auth-kicker">Password recovery</p>
             <h2>Forgot your password?</h2>
-            <p class="auth-subtitle">Enter your faculty or admin email to receive a secure reset link.</p>
+            <p class="auth-subtitle">Enter your faculty, admin, or student email to receive a secure reset link.</p>
 
             <form action="{{ route('password.email') }}" method="POST">
                 @csrf
                 <div class="auth-field">
-                    <label for="email">Faculty or admin email address</label>
+                    <label for="email">Account email address</label>
                     <div class="auth-input"><i class="bi bi-envelope"></i><input type="email" id="email" name="email" value="{{ old('email') }}" placeholder="name@example.com" autocomplete="email" required autofocus></div>
                 </div>
                 <button type="submit" class="auth-submit">Email recovery link <i class="bi bi-arrow-right"></i></button>
             </form>
-            <p class="auth-switch">Student account? <a href="{{ route('google.redirect') }}">Continue with Google</a></p>
+            <p class="auth-switch">Prefer Google sign-in? <a href="{{ route('google.redirect') }}">Continue with Google</a></p>
         </div>
-        <small class="auth-footer">Secure faculty and admin account recovery · {{ date('Y') }}</small>
+        <small class="auth-footer">Secure account recovery · {{ date('Y') }}</small>
     </section>
 </main>
 @endsection

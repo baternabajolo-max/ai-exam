@@ -154,6 +154,167 @@
     .breakdown-card:hover {
         box-shadow: 0 6px 20px rgba(0, 0, 0, 0.04);
     }
+
+    .result-score-hero {
+        background:
+            radial-gradient(circle at 88% 14%, rgba(218, 241, 222, .16) 0 5.5rem, transparent 5.65rem),
+            linear-gradient(135deg, #051f20, color-mix(in srgb, var(--student-theme, #235347) 88%, #163832));
+        border: 1px solid rgba(255, 255, 255, .12) !important;
+        box-shadow: 0 20px 45px rgba(5, 31, 32, .16) !important;
+        color: #fff;
+    }
+
+    .result-score-hero .result-eyebrow {
+        background: rgba(255, 255, 255, .1);
+        border: 1px solid rgba(255, 255, 255, .16);
+        color: #daf1de;
+    }
+
+    .result-score-ring {
+        --result-progress: 0deg;
+        align-items: center;
+        background:
+            radial-gradient(circle, rgba(5, 31, 32, .88) 58%, transparent 59.5%),
+            conic-gradient(#daf1de var(--result-progress), rgba(255, 255, 255, .16) 0);
+        border: 1px solid rgba(255, 255, 255, .14);
+        border-radius: 50%;
+        box-shadow: 0 14px 34px rgba(0, 0, 0, .18), inset 0 0 0 1px rgba(255, 255, 255, .08);
+        display: flex;
+        flex-direction: column;
+        height: 9.25rem;
+        justify-content: center;
+        margin: 0 auto;
+        width: 9.25rem;
+    }
+
+    .result-score-ring strong {
+        color: #fff;
+        font-size: 2.55rem;
+        letter-spacing: -.06em;
+        line-height: 1;
+    }
+
+    .result-score-ring span {
+        color: rgba(255, 255, 255, .72);
+    }
+
+    .result-status-pill {
+        background: rgba(255, 255, 255, .11);
+        border: 1px solid rgba(255, 255, 255, .16);
+        color: #fff;
+    }
+
+    .result-status-pill.is-passing {
+        background: rgba(218, 241, 222, .16);
+        color: #daf1de;
+    }
+
+    .result-status-pill.is-remediation {
+        background: rgba(254, 205, 211, .12);
+        color: #fecdd3;
+    }
+
+    .result-metric-grid {
+        margin-inline: auto;
+        max-width: 680px;
+    }
+
+    .result-metric {
+        background: rgba(255, 255, 255, .08);
+        border: 1px solid rgba(255, 255, 255, .14);
+        border-radius: 1rem;
+        min-height: 5.25rem;
+        padding: 1rem;
+    }
+
+    .result-metric .result-metric-label {
+        color: rgba(255, 255, 255, .68);
+        font-size: .68rem;
+        font-weight: 800;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+    }
+
+    .result-metric strong {
+        color: #fff;
+        font-size: 1.55rem;
+    }
+
+    .result-metric.is-correct strong { color: #bbf7d0; }
+    .result-metric.is-incorrect strong { color: #fecdd3; }
+
+    .result-action {
+        border-radius: 999px;
+        min-height: 2.75rem;
+    }
+
+    .result-action-primary {
+        background: #daf1de;
+        border-color: #daf1de;
+        color: #051f20;
+        box-shadow: 0 8px 18px rgba(0, 0, 0, .14);
+    }
+
+    .result-action-primary:hover,
+    .result-action-primary:focus-visible {
+        background: #fff;
+        border-color: #fff;
+        color: #051f20;
+        transform: translateY(-1px);
+    }
+
+    .result-advice-card {
+        background: linear-gradient(135deg, rgba(218, 241, 222, .5), #fff 42%) !important;
+        border: 1px solid color-mix(in srgb, var(--student-theme, #235347) 18%, #e2e8f0) !important;
+        border-left: 5px solid var(--student-theme, #235347) !important;
+    }
+
+    html[data-bs-theme="dark"] body {
+        background: #0f172a;
+        color: #e2e8f0;
+    }
+
+    html[data-bs-theme="dark"] .score-hero-container,
+    html[data-bs-theme="dark"] .breakdown-card,
+    html[data-bs-theme="dark"] .stat-pill,
+    html[data-bs-theme="dark"] .card {
+        background: #1e293b;
+        border-color: #334155 !important;
+        color: #e2e8f0;
+    }
+
+    html[data-bs-theme="dark"] .result-score-hero {
+        background: linear-gradient(135deg, #051f20, var(--student-theme, #235347) 70%, #163832);
+        border-color: #235347 !important;
+    }
+
+    html[data-bs-theme="dark"] .result-advice-card {
+        background: linear-gradient(135deg, #17382f, #1e293b 52%) !important;
+        border-color: #334155 !important;
+    }
+
+    html[data-bs-theme="dark"] .breakdown-card h5,
+    html[data-bs-theme="dark"] .breakdown-card h3,
+    html[data-bs-theme="dark"] .result-score-hero h2,
+    html[data-bs-theme="dark"] .result-score-hero p {
+        color: #e2e8f0;
+    }
+
+    @media (max-width: 575.98px) {
+        .result-score-ring {
+            height: 8rem;
+            width: 8rem;
+        }
+
+        .result-score-ring strong {
+            font-size: 2.2rem;
+        }
+
+        .result-metric-grid .col-4 {
+            flex: 0 0 100%;
+            max-width: 100%;
+        }
+    }
 </style>
 
 {{-- ========================================================================= --}}
@@ -229,77 +390,78 @@
         @endphp
 
         <!-- HERO SCORE CARD -->
-        <section class="card border-0 rounded-4 shadow-sm mb-5 overflow-hidden score-hero-container">
+        <section class="card result-score-hero border-0 rounded-4 shadow-sm mb-5 overflow-hidden score-hero-container">
             <div class="p-4 p-md-5 text-center">
+                <span class="result-eyebrow badge rounded-pill px-3 py-1.5 fw-bold text-uppercase mb-3" style="letter-spacing:.08em;font-size:.68rem;">
+                    Performance Summary · {{ $isGeneralTest ? 'General Test' : 'Topic Review' }}
+                </span>
                 
                 <!-- Performance Badge -->
-                <div class="mb-4">
+                <div class="mb-3">
                     @if($isPassing)
-                        <span class="badge rounded-pill px-3 py-1.5 fw-bold text-uppercase" style="background-color: var(--emerald-50); color: var(--emerald-600); border: 1px solid #A7F3D0; letter-spacing: 0.05em; font-size: 0.76rem;">
+                        <span class="result-status-pill is-passing badge rounded-pill px-3 py-1.5 fw-bold text-uppercase" style="letter-spacing: 0.05em; font-size: 0.76rem;">
                             Mastery Threshold Achieved (85%+)
                         </span>
                     @else
-                        <span class="badge rounded-pill px-3 py-1.5 fw-bold text-uppercase" style="background-color: var(--rose-50); color: var(--rose-600); border: 1px solid #FECDD3; letter-spacing: 0.05em; font-size: 0.76rem;">
+                        <span class="result-status-pill is-remediation badge rounded-pill px-3 py-1.5 fw-bold text-uppercase" style="letter-spacing: 0.05em; font-size: 0.76rem;">
                             Remediation Recommended
                         </span>
                     @endif
                 </div>
 
                 <!-- Circular Score Indicator -->
-                <div class="score-circle-badge mb-3" style="background-color: {{ $isPassing ? 'var(--emerald-50)' : 'var(--rose-50)' }}; border: 4px solid {{ $isPassing ? '#10B981' : '#F43F5E' }};">
-                    <span class="display-5 fw-bold mb-0" style="color: {{ $isPassing ? 'var(--emerald-600)' : 'var(--rose-600)' }};">
-                        {{ $currentScore }}
-                    </span>
-                    <span class="text-muted small fw-semibold">out of {{ $totalQuestions }}</span>
+                <div class="result-score-ring mb-3" style="--result-progress: {{ $percentage * 3.6 }}deg;">
+                    <strong>{{ $percentage }}%</strong>
+                    <span class="small fw-semibold">{{ $currentScore }} of {{ $totalQuestions }}</span>
                 </div>
 
-                <h2 class="h3 fw-bold mb-1 d-flex align-items-center justify-content-center gap-2" style="color: var(--slate-900);">
+                <h2 class="h3 fw-bold mb-1 d-flex align-items-center justify-content-center gap-2 text-white">
                     {{ $percentage }}% Overall Accuracy
                     <button type="button" class="kpi-info-trigger" data-kpi-tooltip data-bs-toggle="tooltip" data-bs-placement="top"
                             aria-label="About overall accuracy" title="The percentage of assessment questions answered correctly.">
                         <i class="bi bi-info-circle" aria-hidden="true"></i>
                     </button>
                 </h2>
-                <p class="text-muted small mb-4">
+                <p class="small mb-4" style="color:rgba(255,255,255,.72);">
                     Assessment performance report for <strong>{{ $test->title ?? ($isGeneralTest ? 'General Test' : 'Topic Quiz') }}</strong>
                 </p>
 
                 <!-- 3-Column Score Metrics Strip -->
-                <div class="row g-3 justify-content-center mb-4" style="max-width: 680px; margin: 0 auto;">
+                <div class="result-metric-grid row g-3 justify-content-center mb-4">
                     <div class="col-4">
-                        <div class="stat-pill text-center">
-                            <span class="text-uppercase fw-semibold text-muted d-flex align-items-center justify-content-center gap-1 small" style="font-size: 0.7rem; letter-spacing: 0.04em;">
+                        <div class="result-metric is-correct text-center d-flex flex-column justify-content-center">
+                            <span class="result-metric-label d-flex align-items-center justify-content-center gap-1">
                                 Correct
                                 <button type="button" class="kpi-info-trigger" data-kpi-tooltip data-bs-toggle="tooltip" data-bs-placement="top"
                                         aria-label="About correct answers" title="The number of questions answered correctly.">
                                     <i class="bi bi-info-circle" aria-hidden="true"></i>
                                 </button>
                             </span>
-                            <span class="fs-5 fw-bold text-success">{{ $currentScore }}</span>
+                            <strong>{{ $currentScore }}</strong>
                         </div>
                     </div>
                     <div class="col-4">
-                        <div class="stat-pill text-center">
-                            <span class="text-uppercase fw-semibold text-muted d-flex align-items-center justify-content-center gap-1 small" style="font-size: 0.7rem; letter-spacing: 0.04em;">
+                        <div class="result-metric is-incorrect text-center d-flex flex-column justify-content-center">
+                            <span class="result-metric-label d-flex align-items-center justify-content-center gap-1">
                                 Incorrect
                                 <button type="button" class="kpi-info-trigger" data-kpi-tooltip data-bs-toggle="tooltip" data-bs-placement="top"
                                         aria-label="About incorrect answers" title="The number of questions answered incorrectly.">
                                     <i class="bi bi-info-circle" aria-hidden="true"></i>
                                 </button>
                             </span>
-                            <span class="fs-5 fw-bold text-danger">{{ $incorrectCount }}</span>
+                            <strong>{{ $incorrectCount }}</strong>
                         </div>
                     </div>
                     <div class="col-4">
-                        <div class="stat-pill text-center">
-                            <span class="text-uppercase fw-semibold text-muted d-flex align-items-center justify-content-center gap-1 small" style="font-size: 0.7rem; letter-spacing: 0.04em;">
+                        <div class="result-metric text-center d-flex flex-column justify-content-center">
+                            <span class="result-metric-label d-flex align-items-center justify-content-center gap-1">
                                 Total Items
                                 <button type="button" class="kpi-info-trigger" data-kpi-tooltip data-bs-toggle="tooltip" data-bs-placement="top"
                                         aria-label="About total items" title="The total number of questions included in this assessment.">
                                     <i class="bi bi-info-circle" aria-hidden="true"></i>
                                 </button>
                             </span>
-                            <span class="fs-5 fw-bold" style="color: var(--slate-900);">{{ $totalQuestions }}</span>
+                            <strong>{{ $totalQuestions }}</strong>
                         </div>
                     </div>
                 </div>
@@ -332,7 +494,7 @@
 
                 <!-- Navigation CTAs -->
                 <div class="d-flex flex-wrap justify-content-center align-items-center gap-3 pt-2">
-                    <a href="{{ route('student.learn.index') }}" class="btn btn-outline-secondary px-4 py-2.5 rounded-pill fw-semibold shadow-sm bg-white" style="border-color: #CBD5E1;">
+                    <a href="{{ route('student.learn.index') }}" class="result-action btn btn-outline-light px-4 py-2.5 rounded-pill fw-semibold" style="border-color:rgba(255,255,255,.35);color:#fff;">
                         Return to Modules
                     </a>
                     
@@ -341,7 +503,7 @@
                            data-ai-loading
                            data-ai-loading-title="Preparing your general test"
                            data-ai-loading-message="Setting up your personalized assessment. The AI will generate questions from your module materials next."
-                           class="btn btn-indigo px-4 py-2.5 rounded-pill fw-semibold shadow-sm d-inline-flex align-items-center gap-2">
+                           class="result-action result-action-primary btn px-4 py-2.5 fw-semibold d-inline-flex align-items-center gap-2">
                             <span>Take Another General Test</span>
                             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
                         </a>
@@ -355,12 +517,12 @@
                                data-ai-loading
                                data-ai-loading-title="Preparing your {{ $test->question_type === 'identification' ? 'identification' : 'multiple-choice' }} quiz"
                                data-ai-loading-message="The AI is creating questions from this topic's reviewer material. This may take a moment."
-                               class="btn btn-indigo px-4 py-2.5 rounded-pill fw-semibold shadow-sm d-inline-flex align-items-center gap-2">
+                               class="result-action result-action-primary btn px-4 py-2.5 fw-semibold d-inline-flex align-items-center gap-2">
                                 <span>Take Another Quiz</span>
                                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
                             </a>
                         @else
-                            <a href="{{ url()->current() }}" class="btn btn-indigo px-4 py-2.5 rounded-pill fw-semibold shadow-sm d-inline-flex align-items-center gap-2">
+                            <a href="{{ url()->current() }}" class="result-action result-action-primary btn px-4 py-2.5 fw-semibold d-inline-flex align-items-center gap-2">
                                 <span>Take Another Quiz</span>
                                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
                             </a>
@@ -373,7 +535,7 @@
 
         <!-- AI STUDY ADVICE -->
         @if(session('study_advice'))
-            <section class="card border-0 shadow-sm rounded-4 mb-5 overflow-hidden" style="border-left: 4px solid var(--indigo-600) !important;">
+            <section class="result-advice-card card border-0 shadow-sm rounded-4 mb-5 overflow-hidden">
                 <div class="card-body p-4 p-md-5" style="background-color: #FAFAFC;">
                     <div class="d-flex align-items-center gap-2.5 mb-3">
                         <div class="p-2 rounded-3" style="background-color: #EEF2FF; color: var(--indigo-600);">
