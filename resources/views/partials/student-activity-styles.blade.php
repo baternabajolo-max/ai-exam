@@ -479,6 +479,58 @@
         color: #b91c1c;
     }
 
+    html[data-bs-theme="dark"] .student-activity-scope .activity-card,
+    html[data-bs-theme="dark"] .student-activity-scope .activity-panel,
+    html[data-bs-theme="dark"] .student-activity-scope .activity-bar-row,
+    html[data-bs-theme="dark"] button.student-activity-scope .activity-bar-row,
+    html[data-bs-theme="dark"] .student-activity-scope .activity-quiz-history-item,
+    html[data-bs-theme="dark"] .student-activity-scope .activity-show-more {
+        background: #162638;
+        border-color: #334155;
+        color: #e2e8f0;
+    }
+
+    html[data-bs-theme="dark"] .student-activity-scope .activity-panel {
+        background: #0f172a;
+    }
+
+    html[data-bs-theme="dark"] .student-activity-scope .activity-muted,
+    html[data-bs-theme="dark"] .student-activity-scope .activity-weekday,
+    html[data-bs-theme="dark"] .student-activity-scope .activity-month-label,
+    html[data-bs-theme="dark"] .student-activity-scope .activity-month-seconds,
+    html[data-bs-theme="dark"] .student-activity-scope .activity-month-y-tick,
+    html[data-bs-theme="dark"] .student-activity-scope .activity-column-title,
+    html[data-bs-theme="dark"] .student-activity-scope .activity-topic-meta,
+    html[data-bs-theme="dark"] .student-activity-scope .activity-heatmap-legend {
+        color: #b8c5d6;
+    }
+
+    html[data-bs-theme="dark"] .student-activity-scope .activity-month-axis {
+        background: #162638;
+        border-right-color: #334155;
+    }
+
+    html[data-bs-theme="dark"] .student-activity-scope .activity-month-gridline {
+        border-top-color: #334155;
+    }
+
+    html[data-bs-theme="dark"] .student-activity-scope .activity-day.is-level-0,
+    html[data-bs-theme="dark"] .student-activity-scope .activity-heatmap-swatch.is-level-0 {
+        background: #334155;
+        border-color: #475569;
+        color: #cbd5e1;
+    }
+
+    html[data-bs-theme="dark"] .student-activity-scope .activity-breadcrumbs,
+    html[data-bs-theme="dark"] .student-activity-scope .activity-crumb {
+        color: #cbd5e1;
+    }
+
+    html[data-bs-theme="dark"] .student-activity-scope .activity-status {
+        border-color: #475569;
+        color: #cbd5e1;
+    }
+
     @media (prefers-reduced-motion: reduce) {
         .student-activity-scope *,
         .student-activity-scope *::before,

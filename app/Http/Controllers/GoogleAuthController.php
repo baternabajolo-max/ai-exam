@@ -62,6 +62,10 @@ class GoogleAuthController extends Controller
         $account = User::query()->where('google_id', $googleId)->first()
             ?? User::query()->where('email', $email)->first();
 
+        if ($account?->role === 'student' && $account->status === 'rejected') {
+            $account = null;
+        }
+
         if ($account) {
             if ($account->role !== 'student') {
                 return redirect()->route('login')->withErrors([

@@ -25,17 +25,17 @@ class PasswordRecoveryController extends Controller
         $validated = $request->validate([
             'email' => ['required', 'email', 'max:255'],
         ]);
-        $staff = User::query()
+        $account = User::query()
             ->where('email', $validated['email'])
-            ->whereIn('role', ['admin', 'super-admin'])
+            ->whereIn('role', ['admin', 'super-admin', 'student'])
             ->first();
 
-        if (! $staff) {
-            return back()->with('status', 'If the address belongs to a staff account, a recovery link will be sent.');
+        if (! $account) {
+            return back()->with('status', 'If the address belongs to an account, a recovery link will be sent.');
         }
 
         try {
-            $status = Password::sendResetLink(['email' => $staff->email]);
+            $status = Password::sendResetLink(['email' => $account->email]);
         } catch (TransportExceptionInterface $exception) {
             report($exception);
 
@@ -45,7 +45,7 @@ class PasswordRecoveryController extends Controller
         }
 
         if ($status === Password::ResetLinkSent) {
-            return back()->with('status', 'If the address belongs to a staff account, a recovery link will be sent.');
+            return back()->with('status', 'If the address belongs to an account, a recovery link will be sent.');
         }
 
         return back()->withErrors([
@@ -62,7 +62,7 @@ class PasswordRecoveryController extends Controller
         abort_unless(
             User::query()
                 ->where('email', $request->input('email'))
-                ->whereIn('role', ['admin', 'super-admin'])
+                ->whereIn('role', ['admin', 'super-admin', 'student'])
                 ->exists(),
             404,
         );
@@ -98,21 +98,21 @@ class PasswordRecoveryController extends Controller
     public function resetPassword(Request $request): RedirectResponse
     {
         $validated = $this->validatePasswordRequest($request);
-        $staff = User::query()
+        $account = User::query()
             ->where('email', $validated['email'])
-            ->whereIn('role', ['admin', 'super-admin'])
+            ->whereIn('role', ['admin', 'super-admin', 'student'])
             ->first();
 
-        if (! $staff) {
+        if (! $account) {
             return back()->withErrors([
                 'email' => 'The password reset link is invalid or has expired.',
             ]);
         }
 
-        $status = $this->updateStaffPassword($validated);
+        $status = $this->updatePassword($validated);
 
         if ($status === Password::PasswordReset) {
-            return redirect()->route('login')->with('success', 'Your password is ready. Sign in with your staff credentials.');
+            return redirect()->route('login')->with('success', 'Your password is ready. Sign in with your new password.');
         }
 
         return back()->withErrors([
@@ -134,7 +134,7 @@ class PasswordRecoveryController extends Controller
             ]);
         }
 
-        $status = $this->updateStaffPassword($validated);
+        $status = $this->updatePassword($validated);
 
         if ($status === Password::PasswordReset) {
             return redirect()->route('login')->with('success', 'Your admin account is ready. Sign in with your new password.');
@@ -165,16 +165,24 @@ class PasswordRecoveryController extends Controller
     /**
      * @param  array{token: string, email: string, password: string}  $validated
      */
-    private function updateStaffPassword(array $validated): string
+    private function updatePassword(array $validated): string
     {
         return Password::reset(
             $validated,
             function (User $user, string $password): void {
-                $user->forceFill([
+                $attributes = [
                     'password' => Hash::make($password),
                     'remember_token' => Str::random(60),
-                    'email_verified_at' => $user->email_verified_at ?? now(),
-                ])->save();
+                ];
+
+                if ($user->role === 'student') {
+                    $attributes['email_verified_at'] = $user->email_verified_at ?? now();
+                    $attributes['email_verification_required'] = false;
+                } elseif ($user->email_verified_at === null) {
+                    $attributes['email_verified_at'] = now();
+                }
+
+                $user->forceFill($attributes)->save();
 
                 event(new PasswordReset($user));
             },

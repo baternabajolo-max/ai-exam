@@ -23,7 +23,7 @@
                 if (! $studentTheme) {
                     $studentTheme = str_contains($studentDepartmentName, 'engineering')
                         ? '#0d6efd'
-                        : (str_contains($studentDepartmentName, 'education') ? '#198754' : '#'.substr(md5($studentDepartment?->name ?? 'LEMU'), 0, 6));
+                        : (str_contains($studentDepartmentName, 'education') ? '#235347' : '#'.substr(md5($studentDepartment?->name ?? 'LEMU'), 0, 6));
                 }
             @endphp
             <style>
@@ -607,6 +607,59 @@
         html[data-bs-theme="dark"] .notification-dropdown__trigger:focus-visible,
         html[data-bs-theme="dark"] .notification-dropdown__item.is-unread .notification-dropdown__trigger {
             background: rgba(96, 165, 250, .12);
+        }
+        html[data-bs-theme="dark"] .bg-white,
+        html[data-bs-theme="dark"] .bg-light,
+        html[data-bs-theme="dark"] .offcanvas,
+        html[data-bs-theme="dark"] .accordion-item,
+        html[data-bs-theme="dark"] .accordion-button {
+            background-color: #1e293b !important;
+            color: #e2e8f0 !important;
+        }
+        html[data-bs-theme="dark"] .table,
+        html[data-bs-theme="dark"] .table th,
+        html[data-bs-theme="dark"] .table td {
+            --bs-table-bg: #1e293b;
+            --bs-table-color: #e2e8f0;
+            color: #e2e8f0;
+            border-color: #334155;
+        }
+        html[data-bs-theme="dark"] .border {
+            border-color: #334155 !important;
+        }
+        html[data-bs-theme="dark"] .text-dark,
+        html[data-bs-theme="dark"] .text-body,
+        html[data-bs-theme="dark"] h1,
+        html[data-bs-theme="dark"] h2,
+        html[data-bs-theme="dark"] h3,
+        html[data-bs-theme="dark"] h4,
+        html[data-bs-theme="dark"] h5,
+        html[data-bs-theme="dark"] h6,
+        html[data-bs-theme="dark"] p {
+            color: #e2e8f0;
+        }
+        html[data-bs-theme="dark"] .text-secondary,
+        html[data-bs-theme="dark"] .text-muted,
+        html[data-bs-theme="dark"] .form-label,
+        html[data-bs-theme="dark"] .form-text {
+            color: #aebbd0 !important;
+        }
+        html[data-bs-theme="dark"] .btn-outline-secondary,
+        html[data-bs-theme="dark"] .btn-outline-dark,
+        html[data-bs-theme="dark"] .btn-light {
+            background-color: #1e293b;
+            border-color: #64748b;
+            color: #f8fafc;
+        }
+        html[data-bs-theme="dark"] .alert:not(.alert-danger):not(.alert-success):not(.alert-warning):not(.alert-info) {
+            background-color: #1e293b;
+            border-color: #475569;
+            color: #e2e8f0;
+        }
+        html[data-bs-theme="dark"] .badge.bg-light,
+        html[data-bs-theme="dark"] .badge.text-dark {
+            background-color: #334155 !important;
+            color: #f8fafc !important;
         }
 
         /* Keep page content consistently spaced below the sticky navigation.

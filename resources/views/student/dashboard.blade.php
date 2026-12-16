@@ -41,6 +41,70 @@
         letter-spacing: -.035em;
     }
 
+    .student-dashboard .dashboard-hero {
+        background:
+            radial-gradient(circle at 88% 18%, rgba(218, 241, 222, .22) 0 5rem, transparent 5.15rem),
+            linear-gradient(
+                135deg,
+                color-mix(in srgb, var(--dash-primary) 58%, #051f20),
+                var(--dash-primary) 58%,
+                color-mix(in srgb, var(--dash-primary) 82%, #163832)
+            );
+        border: 1px solid rgba(255, 255, 255, .14);
+        border-radius: 1.25rem;
+        box-shadow: 0 18px 45px rgba(5, 31, 32, .16);
+        color: #fff;
+        overflow: hidden;
+        padding: clamp(1.25rem, 3vw, 2rem);
+        position: relative;
+    }
+
+    .student-dashboard .dashboard-hero::after {
+        background: linear-gradient(145deg, rgba(255, 255, 255, .12), transparent 58%);
+        content: "";
+        inset: 0;
+        pointer-events: none;
+        position: absolute;
+    }
+
+    .student-dashboard .dashboard-hero > * {
+        position: relative;
+        z-index: 1;
+    }
+
+    .student-dashboard .dashboard-hero .department-label,
+    .student-dashboard .dashboard-hero .hero-description {
+        color: rgba(255, 255, 255, .78) !important;
+    }
+
+    .student-dashboard .dashboard-hero .dashboard-heading {
+        color: #fff !important;
+    }
+
+    .student-dashboard .dashboard-hero .college-badge {
+        background: rgba(255, 255, 255, .12);
+        border-color: rgba(255, 255, 255, .22);
+        color: #fff;
+    }
+
+    .student-dashboard .dashboard-hero .college-badge i {
+        color: #daf1de !important;
+    }
+
+    .student-dashboard .dashboard-hero .dashboard-action {
+        background: rgba(255, 255, 255, .96);
+        border-color: rgba(255, 255, 255, .96);
+        color: var(--dash-primary-hover);
+        box-shadow: 0 8px 20px rgba(5, 31, 32, .12);
+    }
+
+    .student-dashboard .dashboard-hero .dashboard-action:hover {
+        background: #fff;
+        border-color: #fff;
+        color: var(--dash-primary-hover);
+        transform: translateY(-1px);
+    }
+
     .student-dashboard .college-badge {
         background: color-mix(in srgb, var(--dash-primary) 24%, white);
         border: 1px solid color-mix(in srgb, var(--dash-primary) 42%, white);
@@ -304,6 +368,74 @@
         display: inline-block;
     }
 
+    html[data-bs-theme="dark"] .student-dashboard {
+        background: linear-gradient(180deg, color-mix(in srgb, var(--dash-primary) 22%, #0f172a), #0f172a 28rem);
+        color: #e2e8f0;
+    }
+
+    html[data-bs-theme="dark"] .student-dashboard .dash-card,
+    html[data-bs-theme="dark"] .student-dashboard .chart-container,
+    html[data-bs-theme="dark"] .student-dashboard .analytics-summary-card,
+    html[data-bs-theme="dark"] .student-dashboard .analytics-chart-card,
+    html[data-bs-theme="dark"] .student-dashboard .history-card,
+    html[data-bs-theme="dark"] .student-dashboard .index-badge {
+        background: #1e293b;
+        border-color: #334155;
+        color: #e2e8f0;
+    }
+
+    html[data-bs-theme="dark"] .student-dashboard .curriculum-progress {
+        background: linear-gradient(115deg, color-mix(in srgb, var(--dash-primary) 20%, #1e293b), #1e293b 54%);
+        border-color: #334155;
+    }
+
+    html[data-bs-theme="dark"] .student-dashboard .analytics-chart-grid,
+    html[data-bs-theme="dark"] .student-dashboard .chart-track-line {
+        stroke: #334155;
+        border-bottom-color: #334155;
+    }
+
+    html[data-bs-theme="dark"] .student-dashboard .bar-val-badge,
+    html[data-bs-theme="dark"] .student-dashboard .bar-day-name,
+    html[data-bs-theme="dark"] .student-dashboard .chart-track-label,
+    html[data-bs-theme="dark"] .student-dashboard .legend-pill {
+        color: #cbd5e1;
+    }
+
+    html[data-bs-theme="dark"] .student-dashboard .legend-pill {
+        background: #334155;
+    }
+
+    html[data-bs-theme="dark"] .student-dashboard .history-card:hover {
+        border-color: #64748b;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, .22);
+    }
+
+    html[data-bs-theme="dark"] .student-dashboard .dashboard-hero {
+        background:
+            radial-gradient(circle at 88% 18%, rgba(218, 241, 222, .12) 0 5rem, transparent 5.15rem),
+            linear-gradient(135deg, #051f20, var(--dash-primary) 58%, #163832);
+        border-color: #235347;
+    }
+
+    html[data-bs-theme="dark"] .student-dashboard .analytics-performance-chart text {
+        fill: #cbd5e1 !important;
+    }
+
+    html[data-bs-theme="dark"] .student-dashboard .analytics-chart-grid {
+        stroke: #334155;
+    }
+
+    html[data-bs-theme="dark"] .student-dashboard .analytics-chart-target {
+        stroke: #86efac;
+    }
+
+    html[data-bs-theme="dark"] .student-dashboard .badge.bg-light {
+        background: #334155 !important;
+        color: #e2e8f0 !important;
+        border-color: #475569 !important;
+    }
+
     @media (max-width: 575.98px) {
         .student-dashboard .activity-calendar {
             grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -330,14 +462,14 @@
 <div class="student-dashboard py-4 py-md-5">
     <div class="container">
         
-        <header class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-4 gap-3">
+        <header class="dashboard-hero d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-4 gap-3">
             <div>
-                <p class="text-primary text-uppercase fw-bold small mb-1">{{ $student->department?->name ?? 'Student' }}</p>
+                <p class="department-label text-uppercase fw-bold small mb-1">{{ $student->department?->name ?? 'Student' }}</p>
                 <h1 class="h2 fw-bold mb-1 dashboard-heading text-slate-900 d-flex align-items-center gap-2">
                     <img src="{{ asset('storage/images/systemlogo.jpg') }}" alt="" width="42" height="42" class="rounded-circle object-fit-cover">
                     <span>Your learning dashboard</span>
                 </h1>
-                <p class="text-secondary mb-0">Track your study progress, activity, and assessment results.</p>
+                <p class="hero-description mb-0">Track your study progress, activity, and assessment results.</p>
             </div>
             <div class="d-flex align-items-center gap-2">
                 <span class="badge college-badge px-3 py-2 rounded-pill small">

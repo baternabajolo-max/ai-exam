@@ -10,7 +10,7 @@
         <div class="auth-brand-copy">
             <span class="auth-kicker">Account security</span>
             <h1>{{ $setupMode ? 'Set up your password.' : 'Choose a new password.' }}</h1>
-            <p>Use a strong password that is unique to your LEMU staff account.</p>
+            <p>Use a strong password that is unique to your LEMU account.</p>
         </div>
         <small>&copy; {{ date('Y') }} LEMU</small>
     </section>
@@ -21,7 +21,7 @@
             <div class="auth-mobile-brand"><img src="{{ asset('storage/images/systemlogo.jpg') }}" alt="LEMU logo"><strong>LEMU</strong></div>
             <p class="auth-kicker">{{ $setupMode ? 'Faculty account setup' : 'Password recovery' }}</p>
             <h2>{{ $setupMode ? 'Create your password' : 'Set a new password' }}</h2>
-            <p class="auth-subtitle">{{ $setupMode ? 'Choose a password to finish setting up your faculty account.' : 'Enter and confirm your new faculty or admin password.' }} Use at least 8 characters, including an uppercase letter and a symbol.</p>
+            <p class="auth-subtitle">{{ $setupMode ? 'Choose a password to finish setting up your faculty account.' : 'Enter and confirm your new account password.' }} Use at least 8 characters, including an uppercase letter and a symbol.</p>
 
             <form action="{{ $setupMode ? route('password.setup.store') : route('password.update') }}" method="POST">
                 @csrf
@@ -39,7 +39,7 @@
             </form>
             <p class="auth-switch">Student account? <a href="{{ route('google.redirect') }}">Continue with Google</a></p>
         </div>
-        <small class="auth-footer">{{ $setupMode ? 'Secure faculty account setup' : 'Secure faculty and admin recovery' }} · {{ date('Y') }}</small>
+        <small class="auth-footer">{{ $setupMode ? 'Secure faculty account setup' : 'Secure account recovery' }} · {{ date('Y') }}</small>
     </section>
 </main>
 @endsection

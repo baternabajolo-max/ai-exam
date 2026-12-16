@@ -499,22 +499,30 @@
                 <span class="badge rounded-pill {{ $isFacultyRequest ? 'text-bg-warning' : 'text-bg-primary' }} mb-2">
                     {{ $isFacultyRequest ? 'Requires Admin approval' : 'Admin-only timed assessment' }}
                 </span>
-                <h2 class="h4 fw-bold mb-1" id="exam-setup-heading">{{ $isFacultyRequest ? 'Choose a program' : 'Start with a college' }}</h2>
+                <h2 class="h4 fw-bold mb-1" id="exam-setup-heading">{{ $isFacultyRequest ? 'Choose a program and major' : 'Start with a college' }}</h2>
                 <p class="text-muted mb-0">
-                    {{ $isFacultyRequest ? 'Select a program in your college to prepare your exam for Admin approval.' : 'Choose a college, then select one of its programs to include Faculty questions in the exam builder.' }}
+                    {{ $isFacultyRequest ? 'Select a program and, when available, its major to prepare your exam for Admin approval.' : 'Choose a college, then select one of its programs to include Faculty questions in the exam builder.' }}
                 </p>
             </div>
             <div class="d-flex flex-column flex-lg-row align-items-stretch align-items-lg-end gap-2">
                 @if ($isFacultyRequest)
                     <form id="exam-course-form" method="GET" action="{{ route('admin.tests.create') }}" class="exam-builder__selector">
-                        <label class="form-label fw-semibold small mb-1" for="exam-course">Program</label>
-                        <select id="exam-course" name="course_id" class="form-select" required @disabled($courses->isEmpty())>
+                        <label class="form-label fw-semibold small mb-1" for="exam-course">Program and major</label>
+                        <select id="exam-course" name="program_scope" class="form-select" required @disabled($courses->isEmpty())>
                             @if ($courses->isEmpty())
                                 <option value="">No programs available</option>
                             @else
-                                <option value="">Choose a program</option>
+                                <option value="">All assigned programs</option>
                                 @foreach($courses as $course)
-                                    <option value="{{ $course->id }}" @selected((string) $selectedCourseId === (string) $course->id)>{{ $course->name }}</option>
+                                    @if($course->majors->isEmpty())
+                                        <option value="{{ $course->id }}" @selected((string) $selectedCourseId === (string) $course->id && $selectedMajorId === null)>{{ $course->name }}</option>
+                                    @endif
+                                    @foreach($course->majors as $major)
+                                        <option
+                                            value="{{ $course->id }}:{{ $major->id }}"
+                                            @selected((string) $selectedCourseId === (string) $course->id && (string) $selectedMajorId === (string) $major->id)
+                                        >{{ $course->name }} — {{ $major->name }}</option>
+                                    @endforeach
                                 @endforeach
                             @endif
                         </select>
@@ -585,7 +593,7 @@
     @if ($isFacultyRequest && $courses->isEmpty())
         <div class="alert alert-info rounded-4 shadow-sm" role="status">No programs are available for your college. Ask an Admin to assign your faculty account to a college.</div>
     @elseif ($isFacultyRequest && !$selectedCourseId)
-        <div class="alert alert-info rounded-4 shadow-sm" role="status">Choose a program in your college to start building an exam.</div>
+        <div class="alert alert-info rounded-4 shadow-sm" role="status">Choose a program or program-major option to start building an exam.</div>
     @elseif (!$isFacultyRequest && $selectedDepartmentId === null)
         <div class="alert alert-info rounded-4 shadow-sm" role="status">Choose a college to view its available programs.</div>
     @elseif (!$isFacultyRequest && !$selectedCourseId && $courses->isEmpty())
@@ -601,7 +609,7 @@
             <span class="exam-builder__bank-summary-icon" aria-hidden="true"><i class="bi bi-collection"></i></span>
             <div class="flex-grow-1">
                 <h2 class="h5 fw-bold mb-1" id="program-question-bank-heading">Question bank ready</h2>
-                <p class="text-muted mb-0">All {{ $questionBankItems->count() }} questions in this program are available to choose in the exam setup for {{ $courses->firstWhere('id', $selectedCourseId)?->name }}.</p>
+                <p class="text-muted mb-0">{{ $questionBankItems->count() }} {{ \Illuminate\Support\Str::plural('question', $questionBankItems->count()) }} available to choose in the exam setup for {{ $courses->firstWhere('id', $selectedCourseId)?->name }}{{ $selectedMajorId !== null ? ' — '.$majors->firstWhere('id', $selectedMajorId)?->name : '' }}.</p>
             </div>
             <span class="badge rounded-pill text-bg-light border px-3 py-2">{{ $questionBankItems->count() }} available</span>
         </section>
@@ -612,6 +620,9 @@
                     <form id="createExamForm" action="{{ route($isFacultyRequest ? 'admin.tests.store-manual' : 'super-admin.tests.store-manual') }}" method="POST">
                         @csrf
                         <input type="hidden" name="course_id" value="{{ $selectedCourseId }}">
+                        @if ($isFacultyRequest && $selectedMajorId !== null)
+                            <input type="hidden" name="major_id" value="{{ $selectedMajorId }}">
+                        @endif
                         <div class="modal-header border-0 px-4 pt-4">
                             <div>
                                 <span class="exam-builder__eyebrow text-primary">Examination setup</span>
@@ -749,7 +760,7 @@
                                 </div>
                             </section>
 
-                            @if ($majors->isNotEmpty())
+                            @if ($majors->isNotEmpty() && !($isFacultyRequest && $selectedMajorId !== null))
                                 <div class="mb-3">
                                     <label for="exam-major" class="form-label">Target major</label>
                                     <select id="exam-major" name="major_id" class="form-select" required>

@@ -563,10 +563,12 @@
                                     @endif
                                 @endforeach
                             </select>
-                            @if ($course !== null && $folderStatus !== 'archived')
+                            @if ($course !== null && $folderStatus !== 'archived' && ($selectedScopeKind !== 'all' || $course->majors->isEmpty()))
                                 <button class="btn btn-primary btn-lg rounded-pill px-4 faculty-question-bank__add-button ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#createTopicModal">
                                     <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Create Bank
                                 </button>
+                            @elseif ($course !== null && $folderStatus !== 'archived')
+                                <span class="small text-muted ms-auto">Choose a major or shared scope to create a folder.</span>
                             @endif
                             <noscript><button class="btn btn-outline-primary" type="submit">Apply filter</button></noscript>
                         </form>
@@ -679,7 +681,7 @@
                 <div>
                     <span class="faculty-question-bank__eyebrow text-primary">{{ $readOnly ? 'Shared collection' : 'Organize your collection' }}</span>
                     <h2 class="h4 fw-bold mb-1" id="topics-heading">{{ $folderStatus === 'archived' ? 'Archived topic folders' : 'Topic folders' }}</h2>
-                    <p class="small text-muted mb-0">{{ $course->name }} · Shared with Faculty in this program.</p>
+                    <p class="small text-muted mb-0">{{ $selectedProgramLabel ?? $course->name }} · Shared with Faculty in this scope.</p>
                 </div>
                 <div class="d-flex flex-wrap align-items-center gap-2">
                     @if ($folderStatus === 'archived')
@@ -714,7 +716,9 @@
                                 || (int) $topic->linked_exam_snapshots_count > 0;
                             $topicHasOtherFacultyQuestions = ! $readOnly
                                 && (int) $topic->other_faculty_questions_count > 0;
-                            $topicCanBeDeleted = ! $topicHasExamUsage && ! $topicHasOtherFacultyQuestions;
+                            $topicIsSharedAcrossMajors = $topic->major_id === null && $course->majors->isNotEmpty();
+                            $topicCanBeDeleted = ! $topicHasExamUsage
+                                && (! $topicHasOtherFacultyQuestions || $topicIsSharedAcrossMajors);
                             $topicCanBeManuallyRestored = $topic->archive_source === 'manual'
                                 && $topic->academicTerm?->status === 'active';
                         @endphp
@@ -730,6 +734,11 @@
                                     <span class="d-flex align-items-center gap-3 faculty-question-bank__topic-copy">
                                         <span class="faculty-question-bank__topic-icon" aria-hidden="true"><i class="bi bi-folder2-open"></i></span>
                                         <span class="fw-bold text-break">{{ $topic->name }}</span>
+                                        @if ($topic->major)
+                                            <span class="badge rounded-pill text-bg-light border text-secondary">{{ $topic->major->name }}</span>
+                                        @elseif ($topicIsSharedAcrossMajors)
+                                            <span class="badge rounded-pill text-bg-light border text-secondary">Shared</span>
+                                        @endif
                                         <span class="badge rounded-pill text-bg-primary">{{ $topic->questions_count }}</span>
                                     </span>
                                 </span>
@@ -803,7 +812,7 @@
                                             <li><hr class="dropdown-divider"></li>
                                             <li>
                                                 @if ($topicCanBeDeleted)
-                                                    <form action="{{ route($readOnly ? 'super-admin.question-bank.topics.destroy' : 'admin.question-bank.topics.destroy', $topic) }}" method="POST" data-confirm-title="Delete this topic folder?" data-confirm-text="This folder and its bank questions will be permanently deleted." data-confirm-button="Delete folder">
+                                                    <form action="{{ route($readOnly ? 'super-admin.question-bank.topics.destroy' : 'admin.question-bank.topics.destroy', $topic) }}" method="POST" data-confirm-title="Delete this topic folder?" data-confirm-text="{{ $topicIsSharedAcrossMajors ? 'This shared-across-majors folder and all questions from every faculty member will be permanently deleted. Exam-linked folders cannot be deleted.' : 'This folder and its bank questions will be permanently deleted.' }}" data-confirm-button="Delete folder">
                                                         @csrf
                                                         @method('DELETE')
                                                         <button class="dropdown-item text-danger" type="submit">
@@ -838,7 +847,7 @@
             @endif
         </section>
 
-        @if (! $readOnly && $folderStatus === 'active')
+        @if (! $readOnly && $folderStatus === 'active' && ($selectedScopeKind !== 'all' || $course->majors->isEmpty()))
         <div class="modal fade" id="createTopicModal" tabindex="-1" aria-labelledby="create-topic-heading" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered question-bank-modal-dialog">
                 <div class="modal-content question-bank-modal border-0 shadow-lg rounded-4">
@@ -884,7 +893,9 @@
     @if ($showTopicPage && $selectedTopic !== null)
         @php
             $selectedTopicIsArchived = $selectedTopic->archived_at !== null;
-            $selectedTopicCanBeDeleted = ! $topicHasOtherFacultyQuestions && ! $topicHasExamUsage;
+            $selectedTopicIsSharedAcrossMajors = $selectedTopic->major_id === null && $course->majors->isNotEmpty();
+            $selectedTopicCanBeDeleted = ! $topicHasExamUsage
+                && (! $topicHasOtherFacultyQuestions || $selectedTopicIsSharedAcrossMajors);
             $selectedTopicCanBeManuallyRestored = $selectedTopic->archive_source === 'manual'
                 && $selectedTopic->academicTerm?->status === 'active';
         @endphp
@@ -893,7 +904,7 @@
                 <i class="bi bi-folder2-open faculty-question-bank__topic-icon" aria-hidden="true"></i>
                 <div>
                     <span class="faculty-question-bank__eyebrow text-primary">
-                        {{ $selectedProgramLabel ?? $course->name }} · Shared topic folder
+                        {{ $selectedProgramLabel ?? $course->name }} · {{ $selectedTopic->major?->name ?? ($selectedTopicIsSharedAcrossMajors ? 'Shared across majors' : 'Program folder') }}
                         @if ($selectedTopicIsArchived)
                             · Archived{{ $selectedTopic->academicTerm ? ' · '.$selectedTopic->academicTerm->academic_year : '' }}
                         @endif
@@ -945,7 +956,7 @@
                     action="{{ route('admin.question-bank.topics.destroy', $selectedTopic) }}"
                     method="POST"
                     data-confirm-title="Delete this topic folder?"
-                    data-confirm-text="This folder and its bank questions will be permanently deleted."
+                    data-confirm-text="{{ $selectedTopicIsSharedAcrossMajors ? 'This shared-across-majors folder and all questions from every faculty member will be permanently deleted. Exam-linked folders cannot be deleted.' : 'This folder and its bank questions will be permanently deleted.' }}"
                     data-confirm-button="Delete folder"
                 >
                     @csrf
@@ -963,8 +974,10 @@
             @endif
         </section>
         @if (! $readOnly && $selectedTopic->created_by === auth()->id())
-            @if ($topicHasOtherFacultyQuestions)
+            @if ($topicHasOtherFacultyQuestions && ! $selectedTopicIsSharedAcrossMajors)
                 <p class="small text-muted mb-3">This folder contains questions from other Faculty, so it cannot be deleted.</p>
+            @elseif ($topicHasOtherFacultyQuestions && $selectedTopicIsSharedAcrossMajors)
+                <p class="small text-muted mb-3">Deleting this shared-across-majors folder removes questions contributed by every faculty member.</p>
             @elseif ($topicHasExamUsage)
                 <p class="small text-muted mb-3">This folder is linked to examination history, so it cannot be permanently deleted. Archive it instead.</p>
             @endif

@@ -53,7 +53,138 @@
         left: 0;
         right: 0;
         height: 5px;
-        background: linear-gradient(90deg, var(--emerald-600), var(--emerald-500));
+        background: linear-gradient(90deg, #051f20, var(--student-theme, #235347), #daf1de);
+    }
+
+    .hero-score-panel {
+        background:
+            radial-gradient(circle at 92% 8%, rgba(255, 255, 255, .72) 0 5.5rem, transparent 5.65rem),
+            linear-gradient(135deg, #f8fbff, #eef6ff 58%, #e6efff) !important;
+        border: 1px solid #bfdbfe !important;
+        color: #1e293b;
+        overflow: visible;
+        box-shadow: 0 24px 55px rgba(37, 99, 235, .10) !important;
+    }
+
+    .hero-score-toolbar {
+        background: #eef6ff !important;
+        border-color: #bfdbfe !important;
+        backdrop-filter: blur(12px);
+    }
+
+    .hero-score-toolbar .result-label {
+        background: #ffffff;
+        border: 1px solid #bfdbfe;
+        color: #2563eb;
+    }
+
+    .hero-score-toolbar .result-type,
+    .hero-score-toolbar .result-separator {
+        color: #64748b !important;
+    }
+
+    .hero-score-toolbar .btn {
+        background: #ffffff !important;
+        border-color: #bfdbfe !important;
+        color: #2563eb !important;
+    }
+
+    .result-score-orbit {
+        --result-progress: 0deg;
+        align-items: center;
+        background:
+            radial-gradient(circle, #f8fbff 58%, transparent 59.5%),
+            conic-gradient(#2563eb var(--result-progress), #dbeafe 0);
+        border: 1px solid #bfdbfe;
+        border-radius: 50%;
+        box-shadow: 0 18px 38px rgba(0, 0, 0, .22), inset 0 0 0 1px rgba(255, 255, 255, .06);
+        display: flex;
+        flex-direction: column;
+        height: 9.75rem;
+        justify-content: center;
+        margin: 0 auto;
+        width: 9.75rem;
+    }
+
+    .result-score-orbit strong {
+        color: #1e293b;
+        font-size: 2.55rem;
+        letter-spacing: -.06em;
+        line-height: 1;
+    }
+
+    .result-score-orbit span {
+        color: #64748b;
+    }
+
+    .result-status-pill {
+        background: #ffffff;
+        border: 1px solid #bfdbfe !important;
+        color: #475569;
+    }
+
+    .result-status-pill.is-passing {
+        background: #ecfdf5;
+        border-color: #a7f3d0 !important;
+        color: #047857;
+    }
+
+    .result-status-pill.is-remediation {
+        background: #fff1f2;
+        border-color: #fecdd3 !important;
+        color: #e11d48;
+    }
+
+    .result-metric-grid {
+        max-width: 680px;
+        margin-inline: auto;
+    }
+
+    .result-metric-grid .metric-badge-box {
+        background: #ffffff;
+        border: 1px solid #bfdbfe;
+        color: #1e293b;
+        min-height: 5.25rem;
+    }
+
+    .result-metric-grid .metric-badge-box strong {
+        color: #1e293b;
+    }
+
+    .result-metric-grid .metric-badge-box.is-correct strong { color: #bbf7d0; }
+    .result-metric-grid .metric-badge-box.is-incorrect strong { color: #fecdd3; }
+
+    .result-return-action {
+        background: #daf1de;
+        border: 1px solid #daf1de;
+        border-radius: 999px;
+        color: #051f20;
+        box-shadow: 0 8px 18px rgba(0, 0, 0, .14);
+        min-height: 2.75rem;
+        padding-inline: 1.25rem;
+        position: relative;
+    }
+
+    .result-return-action::after {
+        background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .42) 50%, transparent 70%);
+        content: "";
+        inset: 0;
+        position: absolute;
+        transform: translateX(-120%);
+        transition: transform .55s ease;
+    }
+
+    .result-return-action:hover,
+    .result-return-action:focus-visible {
+        background: #fff;
+        border-color: #fff;
+        color: #051f20;
+        transform: translateY(-1px);
+    }
+
+    .result-return-action:hover::after,
+    .result-return-action:focus-visible::after {
+        transform: translateX(120%);
     }
 
     .score-meter-circle {
@@ -127,6 +258,66 @@
         box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
     }
 
+    html[data-bs-theme="dark"] body {
+        background: #0f172a;
+        color: #e2e8f0;
+    }
+
+    html[data-bs-theme="dark"] .hero-score-panel,
+    html[data-bs-theme="light"] .hero-score-panel {
+        background:
+            radial-gradient(circle at 92% 8%, rgba(255, 255, 255, .72) 0 5.5rem, transparent 5.65rem),
+            linear-gradient(135deg, #f8fbff, #eef6ff 58%, #e6efff) !important;
+        border-color: #bfdbfe !important;
+        color: #1e293b;
+    }
+
+    html[data-bs-theme="dark"] .hero-score-toolbar {
+        background: rgba(35, 83, 71, .22) !important;
+    }
+
+    html[data-bs-theme="dark"] .hero-score-panel {
+        background: linear-gradient(135deg, #f8fbff, #eef6ff 58%, #e6efff) !important;
+        border-color: #bfdbfe !important;
+    }
+
+    html[data-bs-theme="dark"] .hero-score-toolbar,
+    html[data-bs-theme="dark"] .metric-badge-box {
+        background: #eef6ff !important;
+        border-color: #bfdbfe !important;
+        color: #1e293b;
+    }
+
+    html[data-bs-theme="dark"] .question-review-card {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+        color: #e2e8f0;
+    }
+
+    html[data-bs-theme="dark"] .question-review-card h5,
+    html[data-bs-theme="dark"] .question-review-card h3,
+    html[data-bs-theme="dark"] .question-review-card p,
+    html[data-bs-theme="dark"] .hero-score-panel h2,
+    html[data-bs-theme="dark"] .hero-score-panel p {
+        color: #1e293b;
+    }
+
+    @media (max-width: 575.98px) {
+        .result-score-orbit {
+            height: 8.25rem;
+            width: 8.25rem;
+        }
+
+        .result-score-orbit strong {
+            font-size: 2.2rem;
+        }
+
+        .result-metric-grid .col-4 {
+            flex: 0 0 100%;
+            max-width: 100%;
+        }
+    }
+
     /* Print Styles */
     @media print {
         .no-print, .navbar, footer { display: none !important; }
@@ -148,16 +339,17 @@
 <div class="container-xl py-4 py-md-5">
 
     <!-- HERO SECTION: Score Summary -->
-    <section class="card border-0 rounded-4 shadow-sm mb-5 overflow-hidden hero-score-panel">
+    <section class="card border-0 rounded-4 shadow-sm mb-5 overflow-hidden hero-score-panel"
+             style="background:linear-gradient(135deg,#f8fbff,#eef6ff 58%,#e6efff) !important;color:#1e293b !important;">
         
         <!-- Top Toolbar -->
-        <div class="py-3 px-4 d-flex justify-content-between align-items-center border-bottom bg-white">
+        <div class="hero-score-toolbar py-3 px-4 d-flex justify-content-between align-items-center border-bottom">
             <div class="d-flex align-items-center gap-2">
-                <span class="badge rounded-pill fw-semibold text-uppercase px-2.5 py-1" style="background-color: var(--emerald-50); color: var(--emerald-700); font-size: 0.72rem; letter-spacing: 0.06em; border: 1px solid var(--emerald-100);">
+                <span class="result-label badge rounded-pill fw-semibold text-uppercase px-2.5 py-1" style="font-size: 0.72rem; letter-spacing: 0.06em;">
                     Performance Summary
                 </span>
-                <span class="text-muted small">•</span>
-                <span class="fw-semibold small" style="color: var(--slate-800);">
+                <span class="result-separator text-muted small">•</span>
+                <span class="result-type fw-semibold small">
                     {{ $result->test?->is_general ? 'General Assessment' : 'Topic Review' }}
                 </span>
             </div>
@@ -176,34 +368,32 @@
             
             <!-- Result Tag -->
             <div class="mb-4">
-                <span class="badge rounded-pill px-3 py-1.5 fw-bold text-uppercase" style="background-color: {{ $isPassing ? 'var(--emerald-50)' : 'var(--rose-50)' }}; color: {{ $isPassing ? 'var(--emerald-700)' : 'var(--rose-600)' }}; border: 1px solid {{ $isPassing ? 'var(--emerald-100)' : 'var(--rose-100)' }}; font-size: 0.76rem; letter-spacing: 0.05em;">
+                <span class="result-status-pill {{ $isPassing ? 'is-passing' : 'is-remediation' }} badge rounded-pill px-3 py-1.5 fw-bold text-uppercase" style="font-size: 0.76rem; letter-spacing: 0.05em;">
                     {{ $isPassing ? 'Target Mastery Met' : 'Remediation Recommended' }}
                 </span>
             </div>
 
-            <!-- Emerald Radial Score Circle -->
-            <div class="score-meter-circle mb-3" style="border: 4.5px solid {{ $isPassing ? 'var(--emerald-500)' : 'var(--rose-600)' }};">
-                <span class="display-5 fw-bold mb-0" style="color: {{ $isPassing ? 'var(--emerald-700)' : 'var(--rose-600)' }};">
-                    {{ $currentScore }}
-                </span>
-                <span class="text-muted small fw-semibold">of {{ $totalQuestions }} correct</span>
+            <!-- Radial Score Gauge -->
+            <div class="result-score-orbit mb-3" style="--result-progress: {{ $percentage * 3.6 }}deg;">
+                <strong>{{ $percentage }}%</strong>
+                <span class="small fw-semibold">{{ $currentScore }} of {{ $totalQuestions }} correct</span>
             </div>
 
-            <h2 class="h3 fw-bold mb-1 d-flex align-items-center justify-content-center gap-2" style="color: var(--slate-900);">
+            <h2 class="h3 fw-bold mb-1 d-flex align-items-center justify-content-center gap-2" style="color:#1e293b;">
                 {{ $percentage }}% Overall Accuracy
                 <button type="button" class="kpi-info-trigger" data-kpi-tooltip data-bs-toggle="tooltip" data-bs-placement="top"
                         aria-label="About overall accuracy" title="The percentage of quiz questions answered correctly.">
                     <i class="bi bi-info-circle" aria-hidden="true"></i>
                 </button>
             </h2>
-            <p class="text-muted small mb-4">
+            <p class="small mb-4" style="color:#64748b;">
                 Score recorded for <strong>{{ $result->test->title ?? 'this quiz' }}</strong>
             </p>
 
             <!-- 3 Metric Cards Strip -->
-            <div class="row g-3 justify-content-center mb-4" style="max-width: 600px; margin: 0 auto;">
+            <div class="result-metric-grid row g-3 justify-content-center mb-4">
                 <div class="col-4">
-                    <div class="metric-badge-box text-center">
+                    <div class="metric-badge-box is-correct text-center">
                         <span class="text-uppercase fw-semibold text-muted d-flex align-items-center justify-content-center gap-1 small" style="font-size: 0.7rem; letter-spacing: 0.04em;">
                             Correct
                             <button type="button" class="kpi-info-trigger" data-kpi-tooltip data-bs-toggle="tooltip" data-bs-placement="top"
@@ -211,11 +401,11 @@
                                 <i class="bi bi-info-circle" aria-hidden="true"></i>
                             </button>
                         </span>
-                        <span class="fs-5 fw-bold" style="color: var(--emerald-600);">{{ $currentScore }}</span>
+                        <strong class="fs-5">{{ $currentScore }}</strong>
                     </div>
                 </div>
                 <div class="col-4">
-                    <div class="metric-badge-box text-center">
+                    <div class="metric-badge-box is-incorrect text-center">
                         <span class="text-uppercase fw-semibold text-muted d-flex align-items-center justify-content-center gap-1 small" style="font-size: 0.7rem; letter-spacing: 0.04em;">
                             Incorrect
                             <button type="button" class="kpi-info-trigger" data-kpi-tooltip data-bs-toggle="tooltip" data-bs-placement="top"
@@ -223,7 +413,7 @@
                                 <i class="bi bi-info-circle" aria-hidden="true"></i>
                             </button>
                         </span>
-                        <span class="fs-5 fw-bold" style="color: var(--rose-600);">{{ $incorrectCount }}</span>
+                        <strong class="fs-5">{{ $incorrectCount }}</strong>
                     </div>
                 </div>
                 <div class="col-4">
@@ -235,7 +425,7 @@
                                 <i class="bi bi-info-circle" aria-hidden="true"></i>
                             </button>
                         </span>
-                        <span class="fs-5 fw-bold" style="color: var(--slate-900);">{{ $totalQuestions }}</span>
+                        <strong class="fs-5">{{ $totalQuestions }}</strong>
                     </div>
                 </div>
             </div>
@@ -243,7 +433,7 @@
             <!-- Action Buttons -->
             <div class="d-flex flex-wrap justify-content-center gap-3 no-print pt-2">
                 @if(! $isAdminView && $isPassing && ! $result->test?->is_general && $result->test?->subtopic)
-                    <a href="{{ route('student.learn.review', $result->test->subtopic) }}" class="btn btn-emerald-primary rounded-pill px-5 py-2.5 fw-semibold shadow-sm d-inline-flex align-items-center gap-2">
+                    <a href="{{ route('student.learn.review', $result->test->subtopic) }}" class="result-return-action btn fw-semibold d-inline-flex align-items-center gap-2">
                         <span>Review again</span>
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                             <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
@@ -256,7 +446,7 @@
                        data-ai-loading
                        data-ai-loading-title="Preparing your general test"
                        data-ai-loading-message="Setting up your personalized assessment. The AI will generate questions from your module materials next."
-                       class="btn btn-emerald-primary rounded-pill px-5 py-2.5 fw-semibold shadow-sm d-inline-flex align-items-center gap-2">
+                       class="result-return-action btn fw-semibold d-inline-flex align-items-center gap-2">
                         <span>Take test again</span>
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                             <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
@@ -266,7 +456,7 @@
 
                 <a
                     href="{{ $returnUrl }}"
-                    class="btn btn-emerald-outline rounded-pill px-5 py-2.5 fw-semibold shadow-sm"
+                    class="result-return-action btn fw-semibold"
                     @if (! $isAdminView && $result->test?->is_scheduled_exam)
                         data-close-exam-tab
                     @endif
@@ -279,7 +469,7 @@
     </section>
 
     @if (! $isAdminView && $questionsData !== [])
-        <section class="card border-0 shadow-sm rounded-4 mb-5 overflow-hidden" aria-labelledby="study-advice-heading" style="border-left: 4px solid #2563eb !important;">
+        <section class="card border-0 shadow-sm rounded-4 mb-5 overflow-hidden" aria-labelledby="study-advice-heading" style="background:#eef6ff;border:1px solid #bfdbfe;border-left:4px solid #2563eb !important;">
             <div class="card-body p-4 p-md-5">
                 <div class="d-flex align-items-center gap-2 mb-2">
                     <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

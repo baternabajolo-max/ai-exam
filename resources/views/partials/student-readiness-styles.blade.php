@@ -346,6 +346,64 @@
         color: var(--dash-primary-hover);
     }
 
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-card,
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-panel,
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-simulator {
+        background: #162638;
+        border-color: #334155;
+        color: #e2e8f0;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, .18);
+    }
+
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-card {
+        background: linear-gradient(120deg, color-mix(in srgb, var(--dash-primary) 22%, #162638), #162638 46%);
+    }
+
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-subtitle,
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-caption,
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-legend-item,
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-target-note,
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-subject-name,
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-panel-title {
+        color: #b8c5d6;
+    }
+
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-gauge-track,
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-bar-track {
+        stroke: #334155;
+        background: #334155;
+    }
+
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-gauge-value,
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-gauge-empty {
+        fill: #e2e8f0;
+    }
+
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-status {
+        background: #3f2428;
+        border-color: #7f3a44;
+        color: #fda4af;
+    }
+
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-status.is-passing {
+        background: #12392e;
+        border-color: #2c7659;
+        color: #86efac;
+    }
+
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-status.is-high {
+        background: #12392e;
+        border-color: #2c7659;
+        color: #bbf7d0;
+    }
+
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-empty-state,
+    html[data-bs-theme="dark"] .student-readiness-scope .readiness-reset {
+        background: #0f172a;
+        border-color: #475569;
+        color: #dbeafe;
+    }
+
 @media (max-width: 575.98px) {
     .student-readiness-scope .readiness-panel,
     .student-readiness-scope .readiness-simulator {

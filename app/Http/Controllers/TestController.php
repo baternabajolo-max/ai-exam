@@ -140,7 +140,6 @@ class TestController extends Controller
             'course_id' => ['nullable', 'integer', 'exists:courses,id'],
             'program_scope' => ['nullable', 'regex:/^[1-9][0-9]*(?::[1-9][0-9]*)?$/'],
         ]);
-        abort_if($user->role !== 'super-admin' && isset($validated['program_scope']), 404);
         $departments = $user->role === 'super-admin'
             ? Department::query()->orderBy('name')->get(['id', 'name'])
             : collect();
@@ -211,6 +210,12 @@ class TestController extends Controller
                 ->where('course_id', $selectedCourseId)
                 ->where('is_active', true)
                 ->whereNull('archived_at')
+                ->when(
+                    $user->role === 'admin' && $selectedMajorId !== null,
+                    fn ($query) => $query->where(fn ($majorQuery) => $majorQuery
+                        ->whereNull('major_id')
+                        ->orWhere('major_id', $selectedMajorId)),
+                )
                 ->whereDoesntHave('topicRecord', fn ($query) => $query->whereNotNull('archived_at'))
                 ->with([
                     'course:id,name,department_id',
@@ -311,12 +316,10 @@ class TestController extends Controller
             $creator->role === 'admin' && ! $this->facultyCanUseCourse($creator, $course->id),
             404,
         );
-        $activeTerm = $creator->role === 'admin'
-            ? AcademicTerm::query()
-                ->where('department_id', $course->department_id)
-                ->where('status', AcademicTerm::STATUS_ACTIVE)
-                ->first()
-            : null;
+        $activeTerm = AcademicTerm::query()
+            ->where('department_id', $course->department_id)
+            ->where('status', AcademicTerm::STATUS_ACTIVE)
+            ->first();
         $termSetupExists = $creator->role === 'admin'
             && AcademicTerm::query()->where('department_id', $course->department_id)->exists();
         if ($creator->role === 'admin' && $termSetupExists
