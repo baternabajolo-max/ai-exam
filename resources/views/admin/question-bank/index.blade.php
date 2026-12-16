@@ -827,8 +827,6 @@
                                                         </span>
                                                     @endif
                                                 </li>
-                                            @else
-                                                <li><span class="dropdown-item text-muted">Restored when the academic year is reopened</span></li>
                                             @endif
                                             <li><hr class="dropdown-divider"></li>
                                             <li>

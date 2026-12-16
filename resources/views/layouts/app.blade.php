@@ -795,8 +795,8 @@
                                         </a>
                                     </li>
                                     <li class="nav-item">
-                                        <a class="nav-link {{ request()->routeIs('super-admin.academic-terms*') ? 'active fw-semibold' : '' }}" href="{{ route('super-admin.academic-terms.index') }}" aria-label="Academic terms" data-sidebar-label="Academic terms">
-                                            <i class="bi bi-calendar3 sidebar-nav-icon" aria-hidden="true"></i><span class="sidebar-nav-label">Academic terms</span>
+                                        <a class="nav-link {{ request()->routeIs('super-admin.academic-terms*') ? 'active fw-semibold' : '' }}" href="{{ route('super-admin.academic-terms.index') }}" aria-label="Academic batch" data-sidebar-label="Academic batch">
+                                            <i class="bi bi-calendar3 sidebar-nav-icon" aria-hidden="true"></i><span class="sidebar-nav-label">Academic Batch</span>
                                         </a>
                                     </li>
                                     <li class="nav-item">

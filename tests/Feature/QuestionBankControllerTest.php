@@ -1308,7 +1308,7 @@ class QuestionBankControllerTest extends TestCase
             ->assertOk()
             ->assertSee($topic->name)
             ->assertSee('aria-label="Actions for '.$topic->name.'"', false)
-            ->assertSee('Restored when the academic year is reopened')
+            ->assertDontSee('Restored when the academic year is reopened')
             ->assertDontSee(route('super-admin.question-bank.topics.archive', $topic), false)
             ->assertDontSee(route('admin.question-bank.topics.archive', $topic), false)
             ->assertDontSee('>Actions</button>', false);

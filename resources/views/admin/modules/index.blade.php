@@ -430,7 +430,7 @@
                 @php($isActiveTermModule = $activeTerm && $module->academic_term_id === $activeTerm->id)
                 @php($canUseModuleInActiveTerm = $activeTerm && in_array($module->course_id, $copyAvailableCourseIds, true) && ($module->major_id === null || in_array((int) $module->major_id, $copyAvailableMajorIds, true)))
                 @php($showCopyToActiveTerm = ! $isActiveTermModule || $module->archived_at !== null)
-                @php($canRestoreModule = $module->archived_at !== null && $isActiveTermModule)
+                @php($canRestoreModule = $module->archived_at !== null && $isActiveTermModule && $canUseModuleInActiveTerm)
                 @php($canArchiveModule = $module->archived_at === null)
                 <div class="dropdown module-card-actions position-absolute top-0 end-0 p-3">
                     <button

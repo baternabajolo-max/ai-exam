@@ -53,6 +53,39 @@ class AcademicTermController extends Controller
             ])
             ->groupBy(fn (object $major): string => $major->academic_term_id.':'.$major->course_id)
             ->map(fn ($majors) => $majors->keyBy('major_id'));
+        $endedOfferingsByTerm = $terms
+            ->where('status', AcademicTerm::STATUS_ACTIVE)
+            ->mapWithKeys(function (AcademicTerm $term) use ($majorOfferingsByTermAndCourse): array {
+                $endedOfferings = [];
+
+                foreach ($term->courses as $course) {
+                    $majorOfferings = $majorOfferingsByTermAndCourse->get(
+                        $term->id.':'.$course->id,
+                        collect(),
+                    );
+
+                    if ($course->majors->isNotEmpty()) {
+                        foreach ($course->majors as $major) {
+                            $majorOffering = $majorOfferings->get($major->id);
+                            $majorIsEnded = $course->pivot->ended_at !== null
+                                || ($majorOffering !== null && $majorOffering->ended_at !== null);
+
+                            if ($majorIsEnded) {
+                                $endedOfferings[] = ['course' => $course, 'major' => $major];
+                            }
+                        }
+
+                        continue;
+                    }
+
+                    if ($course->pivot->ended_at !== null) {
+                        $endedOfferings[] = ['course' => $course, 'major' => null];
+                    }
+                }
+
+                return [$term->id => collect($endedOfferings)];
+            })
+            ->filter(fn ($offerings): bool => $offerings->isNotEmpty());
         $latestArchivedTermIdsByDepartment = AcademicTerm::query()
             ->where('status', AcademicTerm::STATUS_ARCHIVED)
             ->orderByDesc('archived_at')
@@ -143,6 +176,7 @@ class AcademicTermController extends Controller
             'departments',
             'terms',
             'majorOfferingsByTermAndCourse',
+            'endedOfferingsByTerm',
             'availableAcademicYearsByDepartment',
             'existingAcademicTermsByDepartmentYear',
             'invalidAcademicTermsByDepartment',
@@ -157,7 +191,7 @@ class AcademicTermController extends Controller
         if (Schema::hasColumn('academic_terms', 'semester')) {
             return back()
                 ->withErrors([
-                    'academic_year' => 'Term creation is paused until the pending academic-term migration is completed.',
+                    'academic_year' => 'Batch creation is paused until the pending system update is completed.',
                 ])
                 ->withInput();
         }
@@ -167,7 +201,7 @@ class AcademicTermController extends Controller
             || ! Department::query()->whereKey($departmentId)->exists()) {
             return back()
                 ->withErrors([
-                    'department_id' => 'Select an existing college before creating an academic term.',
+                    'department_id' => 'Select an existing college before creating an academic batch.',
                 ])
                 ->withInput();
         }
@@ -179,7 +213,7 @@ class AcademicTermController extends Controller
         if ($availableAcademicYears === null) {
             return back()
                 ->withErrors([
-                    'academic_year' => 'Review the existing invalid academic-year record for this college before creating another term.',
+                    'academic_year' => 'Review the existing invalid academic-year record for this college before creating another batch.',
                 ])
                 ->withInput();
         }
@@ -269,7 +303,7 @@ class AcademicTermController extends Controller
 
             if ($term?->status === AcademicTerm::STATUS_ARCHIVED) {
                 throw ValidationException::withMessages([
-                    'academic_year' => 'Programs cannot be added to an ended academic term.',
+                    'academic_year' => 'Programs cannot be added to an ended academic batch.',
                 ]);
             }
 
@@ -284,7 +318,7 @@ class AcademicTermController extends Controller
                 ->all();
             if (array_intersect($courseIds->all(), $existingCourseIds) !== []) {
                 throw ValidationException::withMessages([
-                    'course_ids' => 'Choose programs that are not already included in this academic term.',
+                    'course_ids' => 'Choose programs that are not already included in this academic batch.',
                 ]);
             }
 
@@ -293,7 +327,7 @@ class AcademicTermController extends Controller
                 ->diff($existingCourseIds);
             if ($majorCourseIdsOutsideTerm->isNotEmpty()) {
                 throw ValidationException::withMessages([
-                    'major_ids' => 'Choose majors only for programs included in this term.',
+                    'major_ids' => 'Choose majors only for programs included in this batch.',
                 ]);
             }
 
@@ -319,7 +353,7 @@ class AcademicTermController extends Controller
 
                 if ($alreadyOfferedMajorIds !== []) {
                     throw ValidationException::withMessages([
-                        'major_ids.'.$courseId => 'Choose only majors that are not already included in this term.',
+                        'major_ids.'.$courseId => 'Choose only majors that are not already included in this batch.',
                     ]);
                 }
             }
@@ -372,24 +406,24 @@ class AcademicTermController extends Controller
             }
 
             if ($isNewTerm) {
-                return 'Academic term created as a draft. Activate it when its programs are ready.';
+                return 'Academic batch created as a draft. Activate it when its programs are ready.';
             }
 
             if ($courseIds->isEmpty()) {
                 return $term->status === AcademicTerm::STATUS_ACTIVE
-                    ? 'Majors added to the active academic term.'
-                    : 'Majors added to the existing draft academic term.';
+                    ? 'Majors added to the active academic batch.'
+                    : 'Majors added to the existing draft academic batch.';
             }
 
             if ($selectedMajorCourseIds->isNotEmpty()) {
                 return $term->status === AcademicTerm::STATUS_ACTIVE
-                    ? 'Programs and majors added to the active academic term.'
-                    : 'Programs and majors added to the existing draft academic term.';
+                    ? 'Programs and majors added to the active academic batch.'
+                    : 'Programs and majors added to the existing draft academic batch.';
             }
 
             return $term->status === AcademicTerm::STATUS_ACTIVE
-                ? 'Programs added to the active academic term.'
-                : 'Programs added to the existing draft academic term.';
+                ? 'Programs added to the active academic batch.'
+                : 'Programs added to the existing draft academic batch.';
         });
 
         return redirect()->route('super-admin.academic-terms.index')
@@ -411,7 +445,7 @@ class AcademicTermController extends Controller
 
             if ($termAcademicYear === null) {
                 throw ValidationException::withMessages([
-                    'academic_term' => 'This term has an invalid academic year and cannot be activated.',
+                    'academic_term' => 'This batch has an invalid academic year and cannot be activated.',
                 ]);
             }
 
@@ -427,14 +461,14 @@ class AcademicTermController extends Controller
                     !== $termAcademicYear,
             )) {
                 throw ValidationException::withMessages([
-                    'academic_term' => 'End the active academic year before activating a term for a different year. This term remains a draft.',
+                    'academic_term' => 'End the active academic year before activating a batch for a different year. This batch remains a draft.',
                 ]);
             }
 
             abort_if(
                 $term->activeCourses()->doesntExist(),
                 422,
-                'Keep at least one program active before activating this term.',
+                'Keep at least one program active before activating this batch.',
             );
 
             $archivedAt = now();
@@ -454,7 +488,7 @@ class AcademicTermController extends Controller
         });
 
         return redirect()->route('super-admin.academic-terms.index')
-            ->with('success', 'Academic term activated. Its programs are now available for student registration.');
+            ->with('success', 'Academic batch activated. Its programs are now available for student registration.');
     }
 
     public function endMajor(
@@ -571,7 +605,7 @@ class AcademicTermController extends Controller
         });
 
         return redirect()->route('super-admin.academic-terms.index')
-            ->with('success', $course->name.' — '.$major->name.' ended for this academic term.');
+            ->with('success', $course->name.' — '.$major->name.' ended for this academic batch.');
     }
 
     public function activateMajor(
@@ -742,7 +776,7 @@ class AcademicTermController extends Controller
         });
 
         return redirect()->route('super-admin.academic-terms.index')
-            ->with('success', $course->name.' — '.$major->name.' activated for this academic term.');
+            ->with('success', $course->name.' — '.$major->name.' activated for this academic batch.');
     }
 
     public function endProgram(Request $request, AcademicTerm $academicTerm, Course $course): RedirectResponse
@@ -821,7 +855,7 @@ class AcademicTermController extends Controller
         });
 
         return redirect()->route('super-admin.academic-terms.index')
-            ->with('success', 'Program ended for this academic term. Its student and learning history has been preserved.');
+            ->with('success', 'Program ended for this academic batch. Its student and learning history has been preserved.');
     }
 
     public function activateProgram(AcademicTerm $academicTerm, Course $course): RedirectResponse
@@ -874,7 +908,7 @@ class AcademicTermController extends Controller
         });
 
         return redirect()->route('super-admin.academic-terms.index')
-            ->with('success', 'Program activated for this academic term. Its student and learning history has been preserved.');
+            ->with('success', 'Program activated for this academic batch. Its student and learning history has been preserved.');
     }
 
     public function archive(Request $request, AcademicTerm $academicTerm): RedirectResponse
@@ -889,7 +923,7 @@ class AcademicTermController extends Controller
         });
 
         return redirect()->route('super-admin.academic-terms.index')
-            ->with('success', 'Academic term ended. New registrations and study credit for it are closed.');
+            ->with('success', 'Academic batch ended. New registrations and study credit for it are closed.');
     }
 
     public function destroy(AcademicTerm $academicTerm): RedirectResponse
@@ -900,13 +934,13 @@ class AcademicTermController extends Controller
 
             if ($term->status === AcademicTerm::STATUS_ACTIVE) {
                 throw ValidationException::withMessages([
-                    'academic_term' => 'Archive this active term before deleting it.',
+                    'academic_term' => 'Archive this active batch before deleting it.',
                 ]);
             }
 
             if ($this->hasTermActivity($term)) {
                 throw ValidationException::withMessages([
-                    'academic_term' => 'This term cannot be deleted because learning or assessment activity is attached.',
+                    'academic_term' => 'This batch cannot be deleted because learning or assessment activity is attached.',
                 ]);
             }
 
@@ -916,7 +950,7 @@ class AcademicTermController extends Controller
         });
 
         return redirect()->route('super-admin.academic-terms.index')
-            ->with('success', 'Academic term deleted. Its enrollments and program offerings were removed.');
+            ->with('success', 'Academic batch deleted. Its enrollments and program offerings were removed.');
     }
 
     public function reopen(Request $request, AcademicTerm $academicTerm): RedirectResponse
@@ -933,25 +967,25 @@ class AcademicTermController extends Controller
 
             if (Schema::hasColumn('academic_terms', 'semester')) {
                 throw ValidationException::withMessages([
-                    'academic_term' => 'Term reopening is paused until the pending academic-term migration is completed.',
+                    'academic_term' => 'Batch reopening is paused until the pending system update is completed.',
                 ]);
             }
 
             if ($term->status !== AcademicTerm::STATUS_ARCHIVED) {
                 throw ValidationException::withMessages([
-                    'academic_term' => 'Only archived terms can be reopened.',
+                    'academic_term' => 'Only archived batches can be reopened.',
                 ]);
             }
 
             if ($this->normalizeAcademicYear($term->academic_year) === null) {
                 throw ValidationException::withMessages([
-                    'academic_term' => 'This term has an invalid academic-year value and cannot be reopened.',
+                    'academic_term' => 'This batch has an invalid academic-year value and cannot be reopened.',
                 ]);
             }
 
             if ($term->archived_at === null) {
                 throw ValidationException::withMessages([
-                    'academic_term' => 'This term has no archive record and cannot be reopened.',
+                    'academic_term' => 'This batch has no archive record and cannot be reopened.',
                 ]);
             }
 
@@ -965,7 +999,7 @@ class AcademicTermController extends Controller
 
             if ($activeTerms->contains('department_id', $term->department_id)) {
                 throw ValidationException::withMessages([
-                    'academic_term' => 'Archive the active term for this college before reopening another term.',
+                    'academic_term' => 'Archive the active batch for this college before reopening another batch.',
                 ]);
             }
 
@@ -974,7 +1008,7 @@ class AcademicTermController extends Controller
                     !== $termAcademicYear,
             )) {
                 throw ValidationException::withMessages([
-                    'academic_term' => 'End the active academic year before reopening a term for a different year.',
+                    'academic_term' => 'End the active academic year before reopening a batch for a different year.',
                 ]);
             }
 
@@ -987,13 +1021,13 @@ class AcademicTermController extends Controller
 
             if ((int) $latestArchivedTermId !== (int) $term->id) {
                 throw ValidationException::withMessages([
-                    'academic_term' => 'Only the most recently archived term for this college can be reopened.',
+                    'academic_term' => 'Only the most recently archived batch for this college can be reopened.',
                 ]);
             }
 
             if ($term->activeCourses()->doesntExist()) {
                 throw ValidationException::withMessages([
-                    'academic_term' => 'Keep at least one program active before reopening this term.',
+                    'academic_term' => 'Keep at least one program active before reopening this batch.',
                 ]);
             }
 
@@ -1064,7 +1098,7 @@ class AcademicTermController extends Controller
         });
 
         return redirect()->route('super-admin.academic-terms.index')
-            ->with('success', 'Academic term reopened. Previously ended study sessions remain closed.');
+            ->with('success', 'Academic batch reopened. Previously ended study sessions remain closed.');
     }
 
     private function archiveTerm(AcademicTerm $term, User $actor, Carbon $archivedAt): void

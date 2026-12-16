@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Academic Terms')
+@section('title', 'Academic Batch')
 
 @section('content')
 @php
@@ -341,19 +341,19 @@
     <header class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
         <div>
             <p class="term-eyebrow mb-2">Academic Calendar</p>
-            <h1 class="h2 fw-bold mb-2">Academic Terms</h1>
+            <h1 class="h2 fw-bold mb-2">Academic Batch</h1>
             <p class="text-secondary mb-0" style="max-width: 42rem;">
                 Manage academic-year dates and program offerings across your colleges.
             </p>
         </div>
-        <nav class="term-hero-actions d-flex flex-column flex-sm-row gap-2" aria-label="Academic term actions">
+        <nav class="term-hero-actions d-flex flex-column flex-sm-row gap-2" aria-label="Academic batch actions">
             <a class="btn btn-primary px-4 py-2" href="#create-term">
                 <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
-                Create Term
+                Create Batch
             </a>
             <a class="btn btn-outline-secondary px-4 py-2" href="#term-list">
                 <i class="bi bi-list-ul me-1" aria-hidden="true"></i>
-                Browse Terms
+                Browse Batches
             </a>
         </nav>
     </header>
@@ -366,7 +366,7 @@
     @endif
     @if ($errors->any())
         <div class="alert alert-danger rounded-3" role="alert">
-            <p class="fw-semibold mb-1"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i> The term action could not be completed.</p>
+            <p class="fw-semibold mb-1"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i> The batch action could not be completed.</p>
             <ul class="mb-0">
                 @foreach ($errors->all() as $error)
                     <li>{{ $error }}</li>
@@ -375,12 +375,12 @@
         </div>
     @endif
 
-    <section class="row g-3 mb-4" aria-label="Academic term summary">
+    <section class="row g-3 mb-4" aria-label="Academic batch summary">
         @foreach ([
-            ['label' => 'All Terms', 'value' => $termCounts['total'], 'helper' => 'Across all colleges', 'tone' => 'text-dark'],
+            ['label' => 'All Batches', 'value' => $termCounts['total'], 'helper' => 'Across all colleges', 'tone' => 'text-dark'],
             ['label' => 'Active', 'value' => $termCounts['active'], 'helper' => 'Currently in use', 'tone' => 'text-success'],
             ['label' => 'Drafts', 'value' => $termCounts['draft'], 'helper' => 'Awaiting activation', 'tone' => 'text-warning-emphasis'],
-            ['label' => 'Archived', 'value' => $termCounts['archived'], 'helper' => 'Completed terms', 'tone' => 'text-secondary'],
+            ['label' => 'Archived', 'value' => $termCounts['archived'], 'helper' => 'Completed batches', 'tone' => 'text-secondary'],
         ] as $stat)
             <div class="col-6 col-xl-3">
                 <article class="term-surface term-summary-card rounded-4 p-3 p-lg-4">
@@ -397,15 +397,15 @@
     <section class="mb-4" id="create-term" aria-labelledby="create-term-heading">
         @if ($academicTermMigrationPending)
             <div class="alert alert-warning rounded-4" role="alert">
-                Term creation is paused until the pending academic-term migration is completed. Existing records have not been changed.
+                Batch creation is paused until the pending system update is completed. Existing records have not been changed.
             </div>
         @endif
 
         @if ($departments->isEmpty())
             <div class="term-surface rounded-4 p-4 text-secondary">
-                <p class="term-eyebrow mb-1">Term Setup &amp; Program Offerings</p>
-                <h2 class="h4 term-section-heading mb-2" id="create-term-heading">Set Up New Academic Term</h2>
-                Create or restore a college and add at least one program before setting up academic terms.
+                <p class="term-eyebrow mb-1">Batch Setup &amp; Program Offerings</p>
+                <h2 class="h4 term-section-heading mb-2" id="create-term-heading">Set Up New Academic Batch</h2>
+                Create or restore a college and add at least one program before setting up an academic batch.
             </div>
         @else
             <form
@@ -420,14 +420,14 @@
 
                 <div class="p-3 p-lg-4">
                     <div class="mb-4">
-                        <p class="term-eyebrow mb-1">Term Setup &amp; Program Offerings</p>
-                        <h2 class="h4 term-section-heading mb-1" id="create-term-heading">Set Up New Academic Term</h2>
+                        <p class="term-eyebrow mb-1">Batch Setup &amp; Program Offerings</p>
+                        <h2 class="h4 term-section-heading mb-1" id="create-term-heading">Set Up New Academic Batch</h2>
                         <p class="small text-secondary mb-0" id="term-setup-description">Start with a draft. Review its program offering before activation.</p>
                     </div>
 
                     <section aria-labelledby="shared-period-heading">
                         <div class="mb-3">
-                            <h3 class="h6 fw-bold mb-1" id="shared-period-heading">Shared Term Period</h3>
+                            <h3 class="h6 fw-bold mb-1" id="shared-period-heading">Shared Batch Period</h3>
                             <p class="small text-secondary mb-0">These dates apply to the selected academic year and college.</p>
                         </div>
                         <div class="row g-3">
@@ -479,7 +479,7 @@
                             <div class="term-toolbar-actions">
                                 <button class="btn btn-primary px-3" id="save-draft-term" type="submit">
                                     <i class="bi bi-save me-1" aria-hidden="true"></i>
-                                    <span data-submit-label>Save Draft Term</span>
+                                    <span data-submit-label>Save Draft Batch</span>
                                 </button>
                                 <button class="btn btn-outline-secondary px-3" type="reset">Cancel</button>
                             </div>
@@ -522,7 +522,7 @@
                                                     >
                                                     <span class="small fw-medium">{{ $course->name }}</span>
                                                     <span class="small text-secondary" data-program-in-term hidden>
-                                                        Program included in this term
+                                                        Program included in this batch
                                                     </span>
                                                 </label>
                                                 @if ($course->majors->isNotEmpty())
@@ -562,7 +562,7 @@
                                         All programs in this college are already active or in a draft for this academic year.
                                     </p>
                                 @else
-                                    <p class="small text-secondary mb-0">Add a program to this college before creating its term.</p>
+                                    <p class="small text-secondary mb-0">Add a program to this college before creating its batch.</p>
                                 @endif
                             </fieldset>
                         @endforeach
@@ -576,10 +576,10 @@
         <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-end gap-3 mb-3">
             <div>
                 <p class="term-eyebrow mb-1">Management</p>
-                <h2 class="h4 term-section-heading mb-1" id="term-list-heading">Configured Terms</h2>
-                <p class="text-secondary small mb-0">Review dates, college offerings, and term status.</p>
+                <h2 class="h4 term-section-heading mb-1" id="term-list-heading">Configured Batches</h2>
+                <p class="text-secondary small mb-0">Review dates, college offerings, and batch status.</p>
             </div>
-            <div class="d-flex flex-wrap gap-2" role="group" aria-label="Filter terms by status">
+            <div class="d-flex flex-wrap gap-2" role="group" aria-label="Filter batches by status">
                 @foreach ([
                     ['label' => 'All', 'filter' => 'all'],
                     ['label' => 'Active', 'filter' => 'active'],
@@ -603,7 +603,7 @@
                 <table class="table table-hover align-middle mb-0 term-table">
                     <thead class="table-light">
                         <tr>
-                            <th scope="col">Term &amp; Academic Year</th>
+                            <th scope="col">Batch &amp; Academic Year</th>
                             <th scope="col">Duration</th>
                             <th scope="col">Colleges Configured</th>
                             <th scope="col">Status</th>
@@ -622,6 +622,7 @@
                                 data-term-row
                                 data-status="{{ $term->status }}"
                                 data-term-id="{{ $term->id }}"
+                                data-term-template="{{ $term->id }}"
                                 data-term-title="{{ $term->academic_year }} — {{ $term->department->name }}"
                                 tabindex="0"
                                 aria-expanded="false"
@@ -654,13 +655,50 @@
                         @empty
                             <tr>
                                 <td class="py-5 text-center" colspan="4">
-                                    <span class="fw-semibold d-block mb-1">No academic terms yet</span>
-                                    <span class="small text-secondary">Create a draft above to begin offering programs for a term.</span>
+                                    <span class="fw-semibold d-block mb-1">No academic batches yet</span>
+                                    <span class="small text-secondary">Create a draft above to begin offering programs for a batch.</span>
                                 </td>
                             </tr>
                         @endforelse
+                        @foreach ($terms->where('status', 'active') as $term)
+                            @php
+                                $endedOfferings = $endedOfferingsByTerm->get($term->id, collect());
+                            @endphp
+                            @if ($endedOfferings->isNotEmpty())
+                                <tr
+                                    class="term-list-row"
+                                    data-term-row
+                                    data-status="archived"
+                                    data-term-id="ended-{{ $term->id }}"
+                                    data-term-template="ended-{{ $term->id }}"
+                                    data-term-title="{{ $term->academic_year }} — {{ $term->department->name }} — Ended offerings"
+                                    tabindex="0"
+                                    aria-expanded="false"
+                                    aria-haspopup="dialog"
+                                    aria-controls="academic-term-details-modal"
+                                    aria-label="Show ended offerings for {{ $term->academic_year }} at {{ $term->department->name }}"
+                                >
+                                    <td>
+                                        <span class="fw-semibold d-block">{{ $term->academic_year }}</span>
+                                        <span class="small text-secondary">Ended offerings</span>
+                                    </td>
+                                    <td class="term-tabular">
+                                        <span class="d-block">From active academic batch</span>
+                                    </td>
+                                    <td>
+                                        <span class="fw-medium">{{ $term->department->name }}</span>
+                                        <span class="small text-secondary">
+                                            {{ $endedOfferings->count() }} ended {{ \Illuminate\Support\Str::plural('offering', $endedOfferings->count()) }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span class="badge rounded-pill term-status-badge px-3 py-2 text-bg-secondary">Ended</span>
+                                    </td>
+                                </tr>
+                            @endif
+                        @endforeach
                         <tr id="term-filter-empty" hidden>
-                            <td class="py-5 text-center text-secondary" colspan="4">No terms match this status filter.</td>
+                            <td class="py-5 text-center text-secondary" colspan="4">No batches match this status filter.</td>
                         </tr>
                     </tbody>
                 </table>
@@ -676,56 +714,50 @@
                 <h3 class="h6 fw-semibold">{{ $term->department->name }}</h3>
                 <p class="small text-secondary mb-3">
                     @if ($term->status === 'active')
-                        End or reactivate majors independently. End programs without majors only when another program is active; use the college-term action for the last offering.
+                        End or reactivate majors independently. End programs without majors only when another program is active; use the college-batch action for the last offering.
                     @else
-                        Review this term's program offerings and available actions.
+                        Review this batch's program offerings and available actions.
                     @endif
                 </p>
                 <div class="d-grid gap-2">
                     @foreach ($term->courses as $course)
-                        @if (in_array($term->status, ['active', 'draft'], true) && $course->majors->isNotEmpty())
+                        @if (! ($term->status === 'active' && $course->majors->isEmpty() && $course->pivot->ended_at !== null))
+                            @if (in_array($term->status, ['active', 'draft'], true) && $course->majors->isNotEmpty())
                             @php
                                 $majorOfferings = $majorOfferingsByTermAndCourse->get($term->id.':'.$course->id, collect());
                                 $displayMajors = $term->status === 'draft'
                                     ? ($course->pivot->majors_restricted
                                         ? $course->majors->filter(fn ($major): bool => $majorOfferings->has($major->id))
                                         : $course->majors)
-                                    : $course->majors;
+                                    : ($term->status === 'active'
+                                        ? $course->majors->filter(function ($major) use ($course, $majorOfferings): bool {
+                                            $majorOffering = $majorOfferings->get($major->id);
+
+                                            return $course->pivot->ended_at === null
+                                                && ($majorOffering !== null
+                                                    ? $majorOffering->ended_at === null
+                                                    : ! $course->pivot->majors_restricted);
+                                        })
+                                        : $course->majors);
                             @endphp
                             @foreach ($displayMajors as $major)
-                                @php
-                                    if ($term->status === 'active') {
-                                        $majorOffering = $majorOfferings->get($major->id);
-                                        $majorIsActive = $course->pivot->ended_at === null
-                                            && ($majorOffering !== null
-                                                ? $majorOffering->ended_at === null
-                                                : ! $course->pivot->majors_restricted);
-                                    }
-                                @endphp
                                 <div class="term-program-detail">
                                     <div class="term-program-copy">
                                         <span class="fw-semibold">{{ $course->name }} — {{ $major->name }}</span>
                                     </div>
                                     @if ($term->status === 'active')
                                         <form
-                                            action="{{ route(
-                                                $majorIsActive
-                                                    ? 'super-admin.academic-terms.majors.end'
-                                                    : 'super-admin.academic-terms.majors.activate',
-                                                ['academicTerm' => $term, 'course' => $course, 'major' => $major],
-                                            ) }}"
+                                            action="{{ route('super-admin.academic-terms.majors.end', ['academicTerm' => $term, 'course' => $course, 'major' => $major]) }}"
                                             method="POST"
-                                            data-confirm-title="{{ $majorIsActive ? 'End this major?' : 'Reactivate this major?' }}"
-                                            data-confirm-text="{{ $majorIsActive
-                                                ? 'Only students and major-specific learning content for '.$major->name.' will be affected. Other majors in this program will remain active.'
-                                                : 'Only '.$major->name.' will be reactivated. Other majors in this program will remain unchanged.' }}"
-                                            data-confirm-button="{{ $majorIsActive ? 'End major' : 'Reactivate major' }}"
+                                            data-confirm-title="End this major?"
+                                            data-confirm-text="Only students and major-specific learning content for {{ $major->name }} will be affected. Other majors in this program will remain active."
+                                            data-confirm-button="End major"
                                         >
                                             @csrf
                                             <button
-                                                class="btn btn-sm {{ $majorIsActive ? 'btn-outline-danger' : 'btn-outline-success' }} term-action-button px-3"
+                                                class="btn btn-sm btn-outline-danger term-action-button px-3"
                                                 type="submit"
-                                            >{{ $majorIsActive ? 'End Major' : 'Reactivate Major' }}</button>
+                                            >End Major</button>
                                         </form>
                                     @else
                                         <span class="small text-secondary">Offered in this draft</span>
@@ -743,7 +775,7 @@
                                     @elseif ($term->status === 'draft')
                                         <span class="small text-secondary d-block">Offered in this draft</span>
                                     @elseif ($term->status === 'archived')
-                                        <span class="small text-secondary d-block">Included in archived term</span>
+                                        <span class="small text-secondary d-block">Included in archived batch</span>
                                     @endif
                                 </div>
                                 @if (
@@ -771,6 +803,7 @@
                                     </form>
                                 @endif
                             </div>
+                            @endif
                         @endif
                     @endforeach
                 </div>
@@ -779,22 +812,22 @@
                         <form
                             action="{{ route('super-admin.academic-terms.archive', $term) }}"
                             method="POST"
-                            data-confirm-title="End this college term?"
-                            data-confirm-text="All remaining active programs in this college term will end. Student enrollment and learning history will be preserved."
-                            data-confirm-button="End college term"
+                            data-confirm-title="End this college batch?"
+                            data-confirm-text="All remaining active programs in this college batch will end. Student enrollment and learning history will be preserved."
+                            data-confirm-button="End college batch"
                         >
                             @csrf
-                            <button class="btn btn-sm btn-outline-danger term-action-button px-3" type="submit">End College Term</button>
+                            <button class="btn btn-sm btn-outline-danger term-action-button px-3" type="submit"                            >End College Batch</button>
                         </form>
                     @elseif ($term->status === 'draft')
                         @if ($blockedActivationYearsByTerm->has($term->id))
                             <span class="small text-secondary align-self-center" role="status">
                                 @if ($blockedActivationYearsByTerm->get($term->id) === null)
-                                    Fix the academic year before activating this term.
+                                    Fix the academic year before activating this batch.
                                 @elseif ($blockedActivationYearsByTerm->get($term->id) === 'conflicting active years')
-                                    End terms for conflicting academic years before activating this year.
+                                    End batches for conflicting academic years before activating this year.
                                 @else
-                                    End {{ $blockedActivationYearsByTerm->get($term->id) }} before activating this year.
+                                    End the {{ $blockedActivationYearsByTerm->get($term->id) }} batch before activating this year.
                                 @endif
                             </span>
                         @else
@@ -811,26 +844,77 @@
                         <form
                             action="{{ route('super-admin.academic-terms.reopen', $term) }}"
                             method="POST"
-                            onsubmit="return confirm('Reopen this term? Previously ended study sessions will remain closed.')"
+                            onsubmit="return confirm('Reopen this batch? Previously ended study sessions will remain closed.')"
                         >
                             @csrf
-                            <button class="btn btn-sm btn-outline-primary term-action-button px-3" type="submit">Reopen term</button>
+                            <button class="btn btn-sm btn-outline-primary term-action-button px-3" type="submit">Reopen batch</button>
                         </form>
                     @endif
                     @if ($term->status !== 'active')
                         <form
                             action="{{ route('super-admin.academic-terms.destroy', $term) }}"
                             method="POST"
-                            onsubmit="return confirm('Permanently delete this term and its student enrollment and program offering links? Learning or assessment activity will prevent deletion.')"
+                            onsubmit="return confirm('Permanently delete this batch and its student enrollment and program offering links? Learning or assessment activity will prevent deletion.')"
                         >
                             @csrf
                             @method('DELETE')
-                            <button class="btn btn-sm btn-outline-danger term-action-button px-3" type="submit">Delete term</button>
+                            <button class="btn btn-sm btn-outline-danger term-action-button px-3" type="submit">Delete batch</button>
                         </form>
                     @endif
                 </div>
             </section>
         </template>
+        @php
+            $endedOfferings = $endedOfferingsByTerm->get($term->id, collect());
+        @endphp
+        @if ($term->status === 'active' && $endedOfferings->isNotEmpty())
+            <template data-term-template="ended-{{ $term->id }}">
+                <section aria-label="Ended offerings in {{ $term->department->name }}">
+                    <h3 class="h6 fw-semibold">{{ $term->department->name }}</h3>
+                    <p class="small text-secondary mb-3">
+                        These programs and majors ended during this active academic batch. Reactivate an offering here to return it to the active list.
+                    </p>
+                    <div class="d-grid gap-2">
+                        @foreach ($endedOfferings as $endedOffering)
+                            @php
+                                $course = $endedOffering['course'];
+                                $major = $endedOffering['major'];
+                            @endphp
+                            <div class="term-program-detail">
+                                <div class="term-program-copy">
+                                    <span class="fw-semibold">
+                                        {{ $course->name }}@if ($major !== null) — {{ $major->name }}@endif
+                                    </span>
+                                </div>
+                                @if ($major !== null)
+                                    <form
+                                        action="{{ route('super-admin.academic-terms.majors.activate', ['academicTerm' => $term, 'course' => $course, 'major' => $major]) }}"
+                                        method="POST"
+                                        data-confirm-title="Reactivate this major?"
+                                        data-confirm-text="Only {{ $major->name }} will be reactivated. Other majors in this program will remain unchanged."
+                                        data-confirm-button="Reactivate major"
+                                    >
+                                        @csrf
+                                        <button class="btn btn-sm btn-outline-success term-action-button px-3" type="submit">Reactivate Major</button>
+                                    </form>
+                                @else
+                                    <form
+                                        action="{{ route('super-admin.academic-terms.programs.activate', ['academicTerm' => $term, 'course' => $course]) }}"
+                                        method="POST"
+                                        data-confirm-title="Reactivate this program?"
+                                        data-confirm-text="This program has no majors, so only this program will be affected."
+                                        data-confirm-button="Reactivate program"
+                                    >
+                                        @csrf
+                                        <button class="btn btn-sm btn-outline-success term-action-button px-3" type="submit">Reactivate Program</button>
+                                    </form>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                </section>
+            </template>
+        @endif
     @endforeach
 </div>
 
@@ -839,10 +923,10 @@
         <div class="modal-content">
             <div class="modal-header">
                 <div>
-                    <p class="term-eyebrow mb-1">Academic term</p>
-                    <h2 class="h5 fw-bold mb-0" id="academic-term-details-title">Term details</h2>
+                    <p class="term-eyebrow mb-1">Academic batch</p>
+                    <h2 class="h5 fw-bold mb-0" id="academic-term-details-title">Batch details</h2>
                 </div>
-                <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close term details"></button>
+                <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close batch details"></button>
             </div>
             <div class="modal-body" id="academic-term-details-body"></div>
         </div>
@@ -1013,14 +1097,14 @@
 
                 const existingTerm = selectedCollege.existingTermsByYear[selectedYear];
                 if (existingTerm?.status === 'active') {
-                    setupDescription.textContent = 'Selected programs and unoffered majors will be added to the active academic term immediately.';
-                    submitLabel.textContent = 'Add Programs or Majors to Active Term';
+                    setupDescription.textContent = 'Selected programs and unoffered majors will be added to the active academic batch immediately.';
+                    submitLabel.textContent = 'Add Programs or Majors to Active Batch';
                 } else if (existingTerm) {
-                    setupDescription.textContent = 'Selected programs and unoffered majors will be added to the existing draft term.';
+                    setupDescription.textContent = 'Selected programs and unoffered majors will be added to the existing draft batch.';
                     submitLabel.textContent = 'Add Programs or Majors to Draft';
                 } else {
                     setupDescription.textContent = 'Start with a draft. Review its program offering before activation.';
-                    submitLabel.textContent = 'Save Draft Term';
+                    submitLabel.textContent = 'Save Draft Batch';
                 }
 
                 const hasAvailableYear = selectedCollege.years.length > 0;
@@ -1028,11 +1112,11 @@
                 const hasAvailableCollege = availableCollegeIds.size > 0;
                 if (selectedCollege.invalidYears.length > 0) {
                     const invalidValues = selectedCollege.invalidYears.map((term) => term.academic_year).join(', ');
-                    notice.textContent = `Term creation is paused. Review existing academic-year value(s): ${invalidValues}.`;
+                    notice.textContent = `Batch creation is paused. Review existing academic-year value(s): ${invalidValues}.`;
                 } else if (!hasAvailableYear) {
                     notice.textContent = 'No academic years are available. Archive the current year to roll the available years forward.';
                 } else if (!hasPrograms) {
-                    notice.textContent = 'Add a program to this college before creating its term.';
+                    notice.textContent = 'Add a program to this college before creating its batch.';
                 } else if (selectedYear && !hasAvailableCollege) {
                     notice.textContent = 'No colleges have programs available to add for this academic year.';
                 } else {
@@ -1106,8 +1190,8 @@
             const termRows = [...document.querySelectorAll('[data-term-row]')];
 
             const showTermDetails = (row) => {
-                const template = [...document.querySelectorAll('[data-term-template]')]
-                    .find((item) => item.dataset.termTemplate === row.dataset.termId);
+                const template = [...document.querySelectorAll('template[data-term-template]')]
+                    .find((item) => item.dataset.termTemplate === row.dataset.termTemplate);
                 if (!template) {
                     return;
                 }

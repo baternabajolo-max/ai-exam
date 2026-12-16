@@ -109,14 +109,14 @@ class AcademicTermManagementTest extends TestCase
             'academic_term_id' => $term->id,
         ]);
         $this->get(route('super-admin.academic-terms.index'))
-            ->assertSee('End College Term')
-            ->assertSee('data-confirm-title="End this college term?"', false)
-            ->assertSee('data-confirm-button="End college term"', false)
+            ->assertSee('End College Batch')
+            ->assertSee('data-confirm-title="End this college batch?"', false)
+            ->assertSee('data-confirm-button="End college batch"', false)
             ->assertSee('data-term-row', false)
             ->assertSee('term-program-detail', false)
             ->assertDontSee('data-modal-program-toggle', false)
             ->assertDontSee('data-program-toggle', false)
-            ->assertDontSee('Active in this term')
+            ->assertDontSee('Active in this batch')
             ->assertDontSee('data-term-program-toggle', false)
             ->assertDontSee('data-term-program-list', false)
             ->assertSee('id="academic-term-details-modal"', false)
@@ -135,16 +135,16 @@ class AcademicTermManagementTest extends TestCase
 
         $response = $this->get(route('super-admin.academic-terms.index'))
             ->assertOk()
-            ->assertSee('Academic Terms')
+            ->assertSee('Academic Batch')
             ->assertSee('Academic Calendar')
-            ->assertSee('All Terms')
-            ->assertSee('Set Up New Academic Term')
-            ->assertSee('Shared Term Period')
+            ->assertSee('All Batches')
+            ->assertSee('Set Up New Academic Batch')
+            ->assertSee('Shared Batch Period')
             ->assertSee('College Program')
-            ->assertSee('Configured Terms')
-            ->assertSee('Create Term')
-            ->assertSee('Browse Terms')
-            ->assertSee('Save Draft Term')
+            ->assertSee('Configured Batches')
+            ->assertSee('Create Batch')
+            ->assertSee('Browse Batches')
+            ->assertSee('Save Draft Batch')
             ->assertSee('data-major-options', false)
             ->assertSee('name="major_ids['.$offeredCourse->id.'][]"', false)
             ->assertSee('Software Engineering')
@@ -298,7 +298,7 @@ class AcademicTermManagementTest extends TestCase
                 'major_ids' => [$newCourse->id => [$major->id]],
             ])
             ->assertRedirect(route('super-admin.academic-terms.index'))
-            ->assertSessionHas('success', 'Programs and majors added to the existing draft academic term.');
+            ->assertSessionHas('success', 'Programs and majors added to the existing draft academic batch.');
 
         $this->assertDatabaseCount('academic_terms', 1);
         $this->assertSame(AcademicTerm::STATUS_DRAFT, $term->fresh()->status);
@@ -361,7 +361,7 @@ class AcademicTermManagementTest extends TestCase
                 'major_ids' => [$course->id => [$mathematics->id, $science->id]],
             ])
             ->assertRedirect(route('super-admin.academic-terms.index'))
-            ->assertSessionHas('success', 'Majors added to the existing draft academic term.');
+            ->assertSessionHas('success', 'Majors added to the existing draft academic batch.');
 
         $this->assertSame(AcademicTerm::STATUS_DRAFT, $term->fresh()->status);
         $this->assertDatabaseCount('academic_term_courses', 1);
@@ -423,7 +423,7 @@ class AcademicTermManagementTest extends TestCase
                 'major_ids' => [$course->id => [$mathematics->id]],
             ])
             ->assertRedirect(route('super-admin.academic-terms.index'))
-            ->assertSessionHas('success', 'Majors added to the active academic term.');
+            ->assertSessionHas('success', 'Majors added to the active academic batch.');
 
         $this->assertSame(AcademicTerm::STATUS_ACTIVE, $term->fresh()->status);
         $this->assertDatabaseCount('academic_term_courses', 1);
@@ -465,7 +465,7 @@ class AcademicTermManagementTest extends TestCase
                 'course_ids' => [$newCourse->id],
             ])
             ->assertRedirect(route('super-admin.academic-terms.index'))
-            ->assertSessionHas('success', 'Programs added to the active academic term.');
+            ->assertSessionHas('success', 'Programs added to the active academic batch.');
 
         $this->assertDatabaseCount('academic_terms', 1);
         $this->assertSame(AcademicTerm::STATUS_ACTIVE, $term->fresh()->status);
@@ -498,30 +498,69 @@ class AcademicTermManagementTest extends TestCase
         $term = $this->createTerm($department, $course, '2026-2027', AcademicTerm::STATUS_ACTIVE);
         $term->courses()->updateExistingPivot($course->id, ['majors_restricted' => true]);
         DB::table('academic_term_course_majors')->insert([
-            'academic_term_id' => $term->id,
-            'course_id' => $course->id,
-            'major_id' => $english->id,
-            'created_at' => now(),
-            'updated_at' => now(),
+            [
+                'academic_term_id' => $term->id,
+                'course_id' => $course->id,
+                'major_id' => $english->id,
+                'ended_at' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'academic_term_id' => $term->id,
+                'course_id' => $course->id,
+                'major_id' => $mathematics->id,
+                'ended_at' => now()->subDay(),
+                'created_at' => now()->subDays(2),
+                'updated_at' => now()->subDay(),
+            ],
         ]);
         $superAdmin = User::factory()->create(['role' => 'super-admin']);
 
-        $this->actingAs($superAdmin)
+        $response = $this->actingAs($superAdmin)
             ->get(route('super-admin.academic-terms.index'))
             ->assertSee('Bachelor of Secondary Education — English')
             ->assertSee('Bachelor of Secondary Education — Mathematics')
             ->assertSee('End Major')
-            ->assertSee('Reactivate Major')
             ->assertDontSee('End Program')
             ->assertDontSee('Active Major:')
-            ->assertDontSee('Included in archived term')
-            ->assertViewHas(
-                'majorOfferingsByTermAndCourse',
-                fn ($majorOfferings): bool => $majorOfferings
-                    ->get($term->id.':'.$course->id)
-                    ->has($english->id)
-                    && ! $majorOfferings->get($term->id.':'.$course->id)->has($mathematics->id),
-            );
+            ->assertDontSee('Included in archived batch');
+
+        preg_match(
+            '/<template data-term-template="'.$term->id.'">([\s\S]*?)<\/template>/',
+            $response->getContent(),
+            $activeTermTemplate,
+        );
+        $this->assertNotEmpty($activeTermTemplate);
+        $this->assertStringContainsString('Bachelor of Secondary Education — English', $activeTermTemplate[1]);
+        $this->assertStringNotContainsString('Bachelor of Secondary Education — Mathematics', $activeTermTemplate[1]);
+        $this->assertStringNotContainsString('Reactivate Major', $activeTermTemplate[1]);
+
+        preg_match(
+            '/<template data-term-template="ended-'.$term->id.'">([\s\S]*?)<\/template>/',
+            $response->getContent(),
+            $endedOfferingsTemplate,
+        );
+        $this->assertNotEmpty($endedOfferingsTemplate);
+        $this->assertStringContainsString('Bachelor of Secondary Education — Mathematics', $endedOfferingsTemplate[1]);
+        $this->assertStringContainsString('Reactivate Major', $endedOfferingsTemplate[1]);
+
+        preg_match(
+            '/<tr(?=[^>]*data-term-template="ended-'.$term->id.'")[\s\S]*?<\/tr>/',
+            $response->getContent(),
+            $endedOfferingsRow,
+        );
+        $this->assertNotEmpty($endedOfferingsRow);
+        $this->assertStringContainsString('data-status="archived"', $endedOfferingsRow[0]);
+        $this->assertStringContainsString('Ended offerings', $endedOfferingsRow[0]);
+        $response->assertViewHas(
+            'majorOfferingsByTermAndCourse',
+            fn ($majorOfferings): bool => $majorOfferings
+                ->get($term->id.':'.$course->id)
+                ->has($english->id)
+                && $majorOfferings->get($term->id.':'.$course->id)
+                    ->get($mathematics->id)->ended_at !== null,
+        );
     }
 
     public function test_draft_program_lists_selected_majors_individually_in_term_details(): void
@@ -593,7 +632,7 @@ class AcademicTermManagementTest extends TestCase
         $this->actingAs($superAdmin)
             ->get(route('super-admin.academic-terms.index'))
             ->assertSee('Bachelor of Technology and Livelihood Education')
-            ->assertSee('End College Term')
+            ->assertSee('End College Batch')
             ->assertDontSee('End Program')
             ->assertDontSee('End Major');
     }
@@ -711,13 +750,13 @@ class AcademicTermManagementTest extends TestCase
             'enrolled_at' => now(),
         ]);
         $superAdmin = User::factory()->create(['role' => 'super-admin']);
-        $legacyYearError = 'Review the existing invalid academic-year record for this college before creating another term.';
+        $legacyYearError = 'Review the existing invalid academic-year record for this college before creating another batch.';
 
         $this->actingAs($superAdmin)
             ->get(route('super-admin.academic-terms.index'))
-            ->assertSee('Term creation is paused.')
+            ->assertSee('Batch creation is paused.')
             ->assertSee('lol')
-            ->assertDontSee('Reopen term')
+            ->assertDontSee('Reopen batch')
             ->assertViewHas('availableAcademicYearsByDepartment', fn ($years): bool => $years->get($department->id) === null);
 
         $this->from(route('super-admin.academic-terms.index'))
@@ -769,12 +808,12 @@ class AcademicTermManagementTest extends TestCase
 
         $this->actingAs($superAdmin)
             ->get(route('super-admin.academic-terms.index'))
-            ->assertSee('Delete term')
+            ->assertSee('Delete batch')
             ->assertSee(route('super-admin.academic-terms.destroy', $term), false);
 
         $this->delete(route('super-admin.academic-terms.destroy', $term))
             ->assertRedirect(route('super-admin.academic-terms.index'))
-            ->assertSessionHas('success', 'Academic term deleted. Its enrollments and program offerings were removed.');
+            ->assertSessionHas('success', 'Academic batch deleted. Its enrollments and program offerings were removed.');
 
         $this->assertDatabaseMissing('academic_terms', ['id' => $term->id]);
         $this->assertDatabaseMissing('student_enrollments', ['academic_term_id' => $term->id]);
@@ -807,7 +846,7 @@ class AcademicTermManagementTest extends TestCase
             ->delete(route('super-admin.academic-terms.destroy', $term))
             ->assertRedirect(route('super-admin.academic-terms.index'))
             ->assertSessionHasErrors([
-                'academic_term' => 'This term cannot be deleted because learning or assessment activity is attached.',
+                'academic_term' => 'This batch cannot be deleted because learning or assessment activity is attached.',
             ]);
 
         $this->assertModelExists($term);
@@ -841,7 +880,7 @@ class AcademicTermManagementTest extends TestCase
             ->delete(route('super-admin.academic-terms.destroy', $term))
             ->assertRedirect(route('super-admin.academic-terms.index'))
             ->assertSessionHasErrors([
-                'academic_term' => 'This term cannot be deleted because learning or assessment activity is attached.',
+                'academic_term' => 'This batch cannot be deleted because learning or assessment activity is attached.',
             ]);
 
         $this->assertModelExists($term);
@@ -889,7 +928,7 @@ class AcademicTermManagementTest extends TestCase
             ->delete(route('super-admin.academic-terms.destroy', $term))
             ->assertRedirect(route('super-admin.academic-terms.index'))
             ->assertSessionHasErrors([
-                'academic_term' => 'This term cannot be deleted because learning or assessment activity is attached.',
+                'academic_term' => 'This batch cannot be deleted because learning or assessment activity is attached.',
             ]);
 
         $this->assertModelExists($term);
@@ -944,7 +983,7 @@ class AcademicTermManagementTest extends TestCase
             ->delete(route('super-admin.academic-terms.destroy', $term))
             ->assertRedirect(route('super-admin.academic-terms.index'))
             ->assertSessionHasErrors([
-                'academic_term' => 'This term cannot be deleted because learning or assessment activity is attached.',
+                'academic_term' => 'This batch cannot be deleted because learning or assessment activity is attached.',
             ]);
 
         $this->assertModelExists($term);
@@ -968,7 +1007,7 @@ class AcademicTermManagementTest extends TestCase
             ->delete(route('super-admin.academic-terms.destroy', $term))
             ->assertRedirect(route('super-admin.academic-terms.index'))
             ->assertSessionHasErrors([
-                'academic_term' => 'Archive this active term before deleting it.',
+                'academic_term' => 'Archive this active batch before deleting it.',
             ]);
 
         $this->assertModelExists($term);
@@ -1131,11 +1170,11 @@ class AcademicTermManagementTest extends TestCase
 
         $endedAt = $session->fresh()->ended_at;
         $this->get(route('super-admin.academic-terms.index'))
-            ->assertSee('Reopen term');
+            ->assertSee('Reopen batch');
 
         $this->post(route('super-admin.academic-terms.reopen', $term))
             ->assertRedirect(route('super-admin.academic-terms.index'))
-            ->assertSessionHas('success', 'Academic term reopened. Previously ended study sessions remain closed.');
+            ->assertSessionHas('success', 'Academic batch reopened. Previously ended study sessions remain closed.');
 
         $this->assertSame(AcademicTerm::STATUS_ACTIVE, $term->fresh()->status);
         $this->assertNull($term->fresh()->archived_at);
@@ -1225,7 +1264,7 @@ class AcademicTermManagementTest extends TestCase
         $this->actingAs($superAdmin)
             ->post(route('super-admin.academic-terms.archive', $term))
             ->assertRedirect(route('super-admin.academic-terms.index'))
-            ->assertSessionHas('success', 'Academic term ended. New registrations and study credit for it are closed.');
+            ->assertSessionHas('success', 'Academic batch ended. New registrations and study credit for it are closed.');
 
         $this->assertSame(StudentEnrollment::STATUS_COMPLETED, $enrollment->fresh()->status);
         $this->assertSame(
@@ -1261,7 +1300,7 @@ class AcademicTermManagementTest extends TestCase
             ->post(route('super-admin.academic-terms.reopen', $archivedTerm))
             ->assertRedirect(route('super-admin.academic-terms.index'))
             ->assertSessionHasErrors([
-                'academic_term' => 'Archive the active term for this college before reopening another term.',
+                'academic_term' => 'Archive the active batch for this college before reopening another batch.',
             ]);
 
         $this->assertSame(AcademicTerm::STATUS_ARCHIVED, $archivedTerm->fresh()->status);
@@ -1295,7 +1334,7 @@ class AcademicTermManagementTest extends TestCase
             ->post(route('super-admin.academic-terms.reopen', $archivedTerm))
             ->assertRedirect(route('super-admin.academic-terms.index'))
             ->assertSessionHasErrors([
-                'academic_term' => 'End the active academic year before reopening a term for a different year.',
+                'academic_term' => 'End the active academic year before reopening a batch for a different year.',
             ]);
 
         $this->assertSame(AcademicTerm::STATUS_ACTIVE, $activeTerm->fresh()->status);
@@ -1325,7 +1364,7 @@ class AcademicTermManagementTest extends TestCase
         $this->actingAs($superAdmin)
             ->post(route('super-admin.academic-terms.activate', $engineeringTerm))
             ->assertRedirect(route('super-admin.academic-terms.index'))
-            ->assertSessionHas('success', 'Academic term activated. Its programs are now available for student registration.');
+            ->assertSessionHas('success', 'Academic batch activated. Its programs are now available for student registration.');
 
         $this->assertSame(AcademicTerm::STATUS_ACTIVE, $computingTerm->fresh()->status);
         $this->assertSame(AcademicTerm::STATUS_ACTIVE, $engineeringTerm->fresh()->status);
@@ -1354,14 +1393,14 @@ class AcademicTermManagementTest extends TestCase
             ->post(route('super-admin.academic-terms.activate', $draftTerm))
             ->assertRedirect(route('super-admin.academic-terms.index'))
             ->assertSessionHasErrors([
-                'academic_term' => 'End the active academic year before activating a term for a different year. This term remains a draft.',
+                'academic_term' => 'End the active academic year before activating a batch for a different year. This batch remains a draft.',
             ]);
 
         $this->assertSame(AcademicTerm::STATUS_ACTIVE, $activeTerm->fresh()->status);
         $this->assertSame(AcademicTerm::STATUS_DRAFT, $draftTerm->fresh()->status);
 
         $this->get(route('super-admin.academic-terms.index'))
-            ->assertSee('End 2026-2027 before activating this year.')
+            ->assertSee('End the 2026-2027 batch before activating this year.')
             ->assertDontSee(route('super-admin.academic-terms.activate', $draftTerm));
     }
 
@@ -1481,6 +1520,11 @@ class AcademicTermManagementTest extends TestCase
             ],
         ]);
         $superAdmin = User::factory()->create(['role' => 'super-admin']);
+        $faculty = User::factory()->create([
+            'role' => 'admin',
+            'department_id' => $department->id,
+            'course_id' => $course->id,
+        ]);
         $mathFolder = $this->createQuestionBankFolder(
             $course,
             $superAdmin,
@@ -1531,7 +1575,7 @@ class AcademicTermManagementTest extends TestCase
             ->assertRedirect(route('super-admin.academic-terms.index'))
             ->assertSessionHas(
                 'success',
-                'Bachelor of Secondary Education — Mathematics ended for this academic term.',
+                'Bachelor of Secondary Education — Mathematics ended for this academic batch.',
             );
 
         $this->assertSame(AcademicTerm::STATUS_ACTIVE, $term->fresh()->status);
@@ -1559,6 +1603,15 @@ class AcademicTermManagementTest extends TestCase
         $this->assertDatabaseHas('sessions', ['id' => 'active-other-major-session']);
         $this->assertFalse(Module::forStudent($mathStudent)->exists());
         $this->assertTrue(Module::forStudent($englishStudent)->exists());
+        $this->actingAs($faculty)
+            ->get(route('admin.modules.index', [
+                'archive' => 1,
+                'academic_term_id' => $term->id,
+                'program_scope' => $course->id.':'.$mathematics->id,
+            ]))
+            ->assertSee($mathModule->title)
+            ->assertDontSee('Restore module');
+        $this->actingAs($superAdmin);
         $this->getJson('/api/courses/'.$course->id.'/majors')
             ->assertJsonCount(1)
             ->assertJsonFragment(['id' => $english->id, 'name' => 'English'])
@@ -1719,7 +1772,7 @@ class AcademicTermManagementTest extends TestCase
             ->assertRedirect(route('super-admin.academic-terms.index'))
             ->assertSessionHas(
                 'success',
-                'Bachelor of Secondary Education — Mathematics activated for this academic term.',
+                'Bachelor of Secondary Education — Mathematics activated for this academic batch.',
             );
 
         $this->assertDatabaseHas('academic_term_course_majors', [
@@ -2114,7 +2167,7 @@ class AcademicTermManagementTest extends TestCase
             ->assertRedirect(route('super-admin.academic-terms.index'))
             ->assertSessionHas(
                 'success',
-                'Program ended for this academic term. Its student and learning history has been preserved.',
+                'Program ended for this academic batch. Its student and learning history has been preserved.',
             );
 
         $this->assertSame(AcademicTerm::STATUS_ACTIVE, $term->fresh()->status);
@@ -2142,7 +2195,7 @@ class AcademicTermManagementTest extends TestCase
             ->assertJsonFragment(['id' => $activeCourse->id]);
         $this->get(route('super-admin.academic-terms.index'))
             ->assertSee('Ended')
-            ->assertDontSee('Active in this term');
+            ->assertDontSee('Active in this batch');
     }
 
     public function test_super_admin_can_reactivate_an_ended_program_in_the_same_active_term(): void
@@ -2301,7 +2354,7 @@ class AcademicTermManagementTest extends TestCase
             ->assertRedirect(route('super-admin.academic-terms.index'))
             ->assertSessionHas(
                 'success',
-                'Program activated for this academic term. Its student and learning history has been preserved.',
+                'Program activated for this academic batch. Its student and learning history has been preserved.',
             );
 
         $this->assertSame(AcademicTerm::STATUS_ACTIVE, $term->fresh()->status);
@@ -2445,7 +2498,7 @@ class AcademicTermManagementTest extends TestCase
             ->post(route('super-admin.academic-terms.reopen', $olderTerm))
             ->assertRedirect(route('super-admin.academic-terms.index'))
             ->assertSessionHasErrors([
-                'academic_term' => 'Only the most recently archived term for this college can be reopened.',
+                'academic_term' => 'Only the most recently archived batch for this college can be reopened.',
             ]);
 
         $this->assertSame(AcademicTerm::STATUS_ARCHIVED, $olderTerm->fresh()->status);
@@ -2517,7 +2570,7 @@ class AcademicTermManagementTest extends TestCase
 
         $this->post(route('super-admin.academic-terms.archive', $oldTerm))
             ->assertRedirect(route('super-admin.academic-terms.index'))
-            ->assertSessionHas('success', 'Academic term ended. New registrations and study credit for it are closed.');
+            ->assertSessionHas('success', 'Academic batch ended. New registrations and study credit for it are closed.');
 
         $this->post(route('super-admin.academic-terms.activate', $nextTerm))
             ->assertRedirect(route('super-admin.academic-terms.index'));
