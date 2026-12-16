@@ -872,7 +872,7 @@
                         </div>
                         <div class="modal-footer justify-content-between px-4 py-3">
                             <button class="btn btn-light rounded-pill px-4" type="button" data-bs-dismiss="modal">Cancel</button>
-                            <button class="btn btn-primary rounded-pill px-4 faculty-question-bank__add-button" type="submit">Save Topic</button>
+                            <button class="btn btn-primary rounded-pill px-4 faculty-question-bank__add-button" type="submit">Save Bank</button>
                         </div>
                     </form>
                 </div>
