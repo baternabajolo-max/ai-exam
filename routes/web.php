@@ -22,6 +22,7 @@ use App\Http\Controllers\StudentPasswordController;
 use App\Http\Controllers\StudentResultController;
 use App\Http\Controllers\StudentTestController;
 use App\Http\Controllers\SuperAdmin\AcademicTermController;
+use App\Http\Controllers\SuperAdmin\EnrolledStudentController;
 use App\Http\Controllers\SuperAdminController;
 use App\Http\Controllers\TestController;
 use App\Http\Controllers\TestGenerationController;
@@ -153,6 +154,8 @@ Route::middleware(['auth', 'role:super-admin'])->prefix('super-admin')->name('su
         ->name('academic-terms.destroy');
     Route::post('/academic-terms/{academicTerm}/reopen', [AcademicTermController::class, 'reopen'])
         ->name('academic-terms.reopen');
+    Route::get('/enrolled-students', [EnrolledStudentController::class, 'index'])
+        ->name('enrolled-students.index');
     Route::get('/leaderboard', fn () => redirect()->route('super-admin.results.index', [
         'college_id' => request('department_id'),
     ]))->name('leaderboard');
